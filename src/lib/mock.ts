@@ -13,6 +13,15 @@ import { uid } from "./utils";
 export const MOCK_BASE_PATH = "/api/mock";
 export const MAX_MOCK_DELAY_MS = 30_000;
 
+/**
+ * Always sent with a mock route's response. Mocks share Echoyard's origin, so
+ * the sandbox keeps an HTML mock's scripts away from Echoyard's storage.
+ */
+export const MOCK_SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  "Content-Security-Policy": "sandbox",
+  "X-Content-Type-Options": "nosniff",
+};
+
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
 export function newMockRoute(partial: Partial<MockRoute> = {}): MockRoute {

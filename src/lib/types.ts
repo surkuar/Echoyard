@@ -63,6 +63,12 @@ export interface ProxyRequest {
   timeoutMs?: number;
   /** Follow 3xx redirects (default true). */
   followRedirects?: boolean;
+  /**
+   * Extra headers that carry credentials (e.g. an API key header). Like
+   * Authorization and Cookie, they aren't sent on to another origin when a
+   * redirect leaves the original one.
+   */
+  credentialHeaders?: string[];
 }
 
 export interface ResponseCookie {

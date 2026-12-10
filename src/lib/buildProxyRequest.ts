@@ -33,6 +33,7 @@ export function buildProxyRequest(
 
   // Auth
   const auth = draft.auth;
+  const credentialHeaders: string[] = [];
   if (
     auth.type === "bearer" &&
     auth.token &&
@@ -48,8 +49,10 @@ export function buildProxyRequest(
     }
   } else if (auth.type === "apikey" && auth.key) {
     const [key, value] = [I(auth.key), I(auth.value)];
-    if (auth.addTo === "header") headers.push([key, value]);
-    else {
+    if (auth.addTo === "header") {
+      headers.push([key, value]);
+      credentialHeaders.push(key);
+    } else {
       const enc = (s: string) => encodeURIComponent(s);
       const hash = url.indexOf("#");
       const [path, frag] =
@@ -96,5 +99,6 @@ export function buildProxyRequest(
     headers,
     body,
     ...(draft.followRedirects === false ? { followRedirects: false } : {}),
+    ...(credentialHeaders.length ? { credentialHeaders } : {}),
   };
 }

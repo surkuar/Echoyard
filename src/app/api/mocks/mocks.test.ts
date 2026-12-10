@@ -151,6 +151,32 @@ describe("/api/mock/<server>/...", () => {
     expect(res.headers.get("x-echoyard-mock")).toBe("Get%20user");
   });
 
+  it("sandboxes mock responses, even when a route sets those headers", async () => {
+    await save({
+      id: "h1",
+      slug: "html",
+      routes: [
+        newMockRoute({
+          bodyLanguage: "text",
+          body: "<script>alert(1)</script>",
+          headers: [
+            { id: "a", key: "Content-Type", value: "text/html", enabled: true },
+            {
+              id: "b",
+              key: "Content-Security-Policy",
+              value: "default-src *",
+              enabled: true,
+            },
+          ],
+        }),
+      ],
+    });
+    const res = await call("GET", "html");
+    expect(res.headers.get("content-type")).toBe("text/html");
+    expect(res.headers.get("content-security-policy")).toBe("sandbox");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
   it("templates from the request body", async () => {
     const res = await call("POST", "store", ["users"], {
       body: JSON.stringify({ name: "Ada" }),

@@ -123,6 +123,7 @@ describe("buildProxyRequest", () => {
       { k: "abc" },
     );
     expect(header.headers).toEqual([["X-Key", "abc"]]);
+    expect(header.credentialHeaders).toEqual(["X-Key"]);
 
     const query = buildProxyRequest(
       newRequest({
@@ -131,6 +132,7 @@ describe("buildProxyRequest", () => {
       }),
     );
     expect(query.url).toBe("https://a.test/p?x=1&api%20key=a%26b#top");
+    expect(query.credentialHeaders).toBeUndefined();
   });
 });
 

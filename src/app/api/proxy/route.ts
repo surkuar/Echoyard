@@ -36,6 +36,10 @@ const HOP_BY_HOP = new Set([
   "upgrade",
 ]);
 
+// Headers that carry credentials, always dropped when a redirect goes to
+// another origin. The request can name more (e.g. an API key header).
+const CREDENTIAL_HEADERS = ["authorization", "cookie"];
+
 const DEFAULT_TIMEOUT_MS = 30_000;
 export const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -131,10 +135,17 @@ export async function POST(request: Request) {
     MAX_TIMEOUT_MS,
   );
 
+  const credentialHeaders = [
+    ...CREDENTIAL_HEADERS,
+    ...(Array.isArray(input.credentialHeaders)
+      ? input.credentialHeaders.filter((h) => typeof h === "string" && h)
+      : []),
+  ];
   const follow = input.followRedirects !== false;
   const signal = AbortSignal.timeout(timeoutMs);
   // The user's own Cookie header; cookies set during redirects are added to it.
-  const userCookie = headers.get("cookie");
+  // It's dropped once a redirect leaves the original origin.
+  let userCookie = headers.get("cookie");
   const jar: JarCookie[] = [];
   const redirects: RedirectHop[] = [];
   let url = target;
@@ -206,8 +217,17 @@ export async function POST(request: Request) {
       body = undefined;
       headers.delete("content-type");
     }
-    // Don't leak credentials to another origin.
-    if (next.origin !== url.origin) headers.delete("authorization");
+    // Don't leak credentials to another origin (curl does the same).
+    if (next.origin !== url.origin) {
+      for (const name of credentialHeaders) {
+        try {
+          headers.delete(name);
+        } catch {
+          // Not a valid header name, so it was never sent.
+        }
+      }
+      userCookie = null;
+    }
 
     const fromJar = cookieHeaderFor(next, jar);
     const cookie = [userCookie, fromJar].filter(Boolean).join("; ");

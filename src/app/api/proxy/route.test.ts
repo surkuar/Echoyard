@@ -238,6 +238,34 @@ describe("POST /api/proxy", () => {
       expect(JSON.parse(json.body).headers.authorization).toBeUndefined();
     });
 
+    it("drops the Cookie and API key headers on another origin (but keeps them on the same one)", async () => {
+      const headers: [string, string][] = [
+        ["Cookie", "session=secret"],
+        ["X-Api-Key", "k1"],
+        ["X-Other", "kept"],
+      ];
+      const away = await call({
+        method: "GET",
+        url: `${base}/elsewhere`,
+        headers,
+        credentialHeaders: ["X-Api-Key", "not a header"],
+      });
+      const sent = JSON.parse(away.json.body).headers;
+      expect(sent.cookie).toBeUndefined();
+      expect(sent["x-api-key"]).toBeUndefined();
+      expect(sent["x-other"]).toBe("kept");
+
+      const home = await call({
+        method: "GET",
+        url: `${base}/see-other`,
+        headers,
+        credentialHeaders: ["X-Api-Key"],
+      });
+      const kept = JSON.parse(home.json.body).headers;
+      expect(kept.cookie).toBe("session=secret");
+      expect(kept["x-api-key"]).toBe("k1");
+    });
+
     it("stops after too many redirects", async () => {
       const { status, json } = await call({
         method: "GET",

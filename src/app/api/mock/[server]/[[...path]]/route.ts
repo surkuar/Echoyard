@@ -2,6 +2,7 @@ import {
   defaultContentType,
   findRoute,
   MAX_MOCK_DELAY_MS,
+  MOCK_SECURITY_HEADERS,
   renderTemplate,
   routeLabel,
 } from "@/lib/mock";
@@ -89,6 +90,10 @@ async function handle(request: Request, ctx: Ctx): Promise<Response> {
   }
   if (!headers.has("content-type"))
     headers.set("Content-Type", defaultContentType(route.bodyLanguage));
+  // Mocks are served from Echoyard's own origin. Sandbox them so an HTML mock
+  // (or one that echoes request values) can't run script with access to
+  // Echoyard's storage. These are set last so a route can't override them.
+  for (const [k, v] of Object.entries(MOCK_SECURITY_HEADERS)) headers.set(k, v);
 
   if (route.delayMs > 0)
     await new Promise((r) =>
