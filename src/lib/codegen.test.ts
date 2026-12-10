@@ -1,0 +1,172 @@
+import { describe, expect, it } from "vitest";
+import {
+  generateSnippet,
+  shellQuote,
+  toCurl,
+  toFetch,
+  toPython,
+} from "./codegen";
+import type { ProxyRequest } from "./types";
+
+const json: ProxyRequest = {
+  method: "POST",
+  url: "https://a.test/users?x=1",
+  headers: [
+    ["Authorization", "Bearer t"],
+    ["Content-Type", "application/json"],
+  ],
+  body: { type: "text", text: `{"name":"O'Brien"}` },
+};
+
+describe("shellQuote", () => {
+  it("escapes single quotes", () => {
+    expect(shellQuote("it's")).toBe(`'it'\\''s'`);
+  });
+});
+
+describe("toCurl", () => {
+  it("builds a POST with headers and a raw body", () => {
+    expect(toCurl(json)).toBe(
+      [
+        "curl \\",
+        "  -X POST \\",
+        "  'https://a.test/users?x=1' \\",
+        "  -H 'Authorization: Bearer t' \\",
+        "  -H 'Content-Type: application/json' \\",
+        `  --data-raw '{"name":"O'\\''Brien"}'`,
+      ].join("\n"),
+    );
+  });
+
+  it("uses no -X for GET, --head for HEAD, and never sends a GET body", () => {
+    expect(
+      toCurl({
+        method: "GET",
+        url: "https://a.test",
+        headers: [],
+        body: { type: "text", text: "x" },
+      }),
+    ).toBe("curl 'https://a.test'");
+    expect(toCurl({ method: "HEAD", url: "https://a.test", headers: [] })).toBe(
+      "curl \\\n  --head \\\n  'https://a.test'",
+    );
+  });
+
+  it("encodes form bodies field by field and drops a manual multipart Content-Type", () => {
+    expect(
+      toCurl({
+        method: "POST",
+        url: "https://a.test",
+        headers: [],
+        body: { type: "urlencoded", fields: [["a", "b c"]] },
+      }),
+    ).toContain("--data-urlencode 'a=b c'");
+    const form = toCurl({
+      method: "POST",
+      url: "https://a.test",
+      headers: [["Content-Type", "multipart/form-data"]],
+      body: { type: "form-data", fields: [["file", "@/etc/passwd"]] },
+    });
+    expect(form).toContain("--form-string 'file=@/etc/passwd'");
+    expect(form).not.toContain("Content-Type");
+  });
+});
+
+describe("toFetch", () => {
+  it("produces runnable JavaScript", () => {
+    expect(toFetch(json)).toBe(
+      [
+        'const response = await fetch("https://a.test/users?x=1", {',
+        '  method: "POST",',
+        "  headers: {",
+        '    "Authorization": "Bearer t",',
+        '    "Content-Type": "application/json",',
+        "  },",
+        `  body: "{\\"name\\":\\"O'Brien\\"}",`,
+        "});",
+        "",
+        "console.log(response.status);",
+        "console.log(await response.text());",
+      ].join("\n"),
+    );
+  });
+
+  it("uses URLSearchParams and FormData for form bodies", () => {
+    expect(
+      toFetch({
+        method: "POST",
+        url: "u",
+        headers: [],
+        body: { type: "urlencoded", fields: [["a", "1"]] },
+      }),
+    ).toContain('body: new URLSearchParams([["a", "1"]]),');
+    const form = toFetch({
+      method: "POST",
+      url: "u",
+      headers: [],
+      body: { type: "form-data", fields: [["a", "1"]] },
+    });
+    expect(form).toContain('form.append("a", "1");');
+    expect(form).toContain("body: form,");
+  });
+
+  it("is valid JavaScript", () => {
+    // Parse it as the body of an async function to check syntax.
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+    expect(() => new AsyncFunction(toFetch(json))).not.toThrow();
+  });
+});
+
+describe("toPython", () => {
+  it("produces a requests call", () => {
+    expect(toPython(json)).toBe(
+      [
+        "import requests",
+        "",
+        'url = "https://a.test/users?x=1"',
+        "headers = {",
+        '    "Authorization": "Bearer t",',
+        '    "Content-Type": "application/json",',
+        "}",
+        `payload = "{\\"name\\":\\"O'Brien\\"}"`,
+        "",
+        'response = requests.request("POST", url, headers=headers, data=payload.encode())',
+        "",
+        "print(response.status_code)",
+        "print(response.text)",
+      ].join("\n"),
+    );
+  });
+
+  it("sends form-data as plain multipart fields", () => {
+    expect(
+      toPython({
+        method: "POST",
+        url: "u",
+        headers: [],
+        body: { type: "form-data", fields: [["a", "1"]] },
+      }),
+    ).toContain('("a", (None, "1")),');
+    expect(
+      toPython({
+        method: "POST",
+        url: "u",
+        headers: [],
+        body: { type: "urlencoded", fields: [["a", "1"]] },
+      }),
+    ).toContain("data=payload)");
+  });
+});
+
+describe("generateSnippet", () => {
+  it("dispatches by language", () => {
+    const r: ProxyRequest = {
+      method: "GET",
+      url: "https://a.test",
+      headers: [],
+    };
+    expect(generateSnippet("curl", r)).toBe(toCurl(r));
+    expect(generateSnippet("fetch", r)).toBe(toFetch(r));
+    expect(generateSnippet("python", r)).toBe(toPython(r));
+  });
+});

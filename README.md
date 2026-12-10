@@ -46,6 +46,11 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Headers** with autocomplete for common names and values.
 - **Body:** none, form-data, x-www-form-urlencoded, or raw JSON/XML/Text in a CodeMirror editor with syntax highlighting and a Beautify button (which keeps bare `{{variables}}` intact).
 - **Environments:** switch between Development, Staging, Production or your own, and manage their variables. Variables are resolved in the URL, params, headers, auth and body when you send.
+- **Collections:** a collapsible tree of collections and folders. Create, rename, duplicate, delete and drag items to reorganise them. Save with the Save button or Ctrl/⌘+S; an "Unsaved changes" marker shows when the open request differs from its saved copy.
+- **History:** every sent request with its method, URL, status, time and timestamp, grouped by day. Click one to reopen it.
+- **Code snippets:** a Code drawer that generates cURL, JavaScript (fetch) and Python (requests) for the current request, with or without variables resolved.
+- **Postman import/export:** export any collection as Postman Collection v2.1 JSON, and import v2.0/v2.1 collections (folders, params, headers, auth and bodies), with warnings for anything unsupported.
+- **Themes:** Light, Dark, or Auto (follows your OS setting and updates live).
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies.
 
 ## How it works
@@ -60,5 +65,5 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 
 - [x] **Step 1:** Project setup, persisted store, `/api/proxy`, 3-pane layout, theme toggle
 - [x] **Step 2:** Params (synced with the URL), Auth, Headers, Body editors; environments and `{{variable}}` interpolation; response viewer with JSON tree, search, copy, headers, cookies
-- [ ] **Step 3:** Collections, history, cURL / fetch / Python snippets, Postman collection import/export
+- [x] **Step 3:** Collections, history, cURL / fetch / Python snippets, Postman collection import/export
 - [ ] **Step 4:** API virtualization: mock endpoints served by the app, switchable per environment

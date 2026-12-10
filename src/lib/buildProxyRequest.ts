@@ -81,7 +81,10 @@ export function buildProxyRequest(
     };
   }
 
-  if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`;
+  // Default to https:// for bare hosts, but not for unresolved {{variables}}.
+  if (url && !url.startsWith("{{") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
+    url = `https://${url}`;
+  }
 
   return { method: draft.method, url, headers, body };
 }

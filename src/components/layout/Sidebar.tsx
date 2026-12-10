@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { FolderTree, History } from "lucide-react";
 import { cn } from "@/lib/utils";
+import CollectionsPanel from "@/components/sidebar/CollectionsPanel";
+import HistoryPanel from "@/components/sidebar/HistoryPanel";
 
 type Tab = "collections" | "history";
 
@@ -11,7 +13,11 @@ export default function Sidebar() {
 
   return (
     <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
-      <div className="flex border-b border-zinc-200 text-sm dark:border-zinc-800">
+      <div
+        role="tablist"
+        aria-label="Sidebar"
+        className="flex border-b border-zinc-200 text-sm dark:border-zinc-800"
+      >
         {(
           [
             ["collections", "Collections", FolderTree],
@@ -20,6 +26,8 @@ export default function Sidebar() {
         ).map(([id, label, Icon]) => (
           <button
             key={id}
+            role="tab"
+            aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={cn(
               "flex flex-1 items-center justify-center gap-1.5 py-2.5",
@@ -34,11 +42,7 @@ export default function Sidebar() {
         ))}
       </div>
 
-      <div className="flex flex-1 items-center justify-center p-6 text-center text-sm text-zinc-500">
-        {tab === "collections"
-          ? "No collections yet. Saved requests will appear here."
-          : "No history yet. Requests you send will appear here."}
-      </div>
+      {tab === "collections" ? <CollectionsPanel /> : <HistoryPanel />}
     </aside>
   );
 }

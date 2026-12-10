@@ -1,0 +1,212 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { ECHO_PORT } from "../playwright.config";
+
+const ECHO = `http://localhost:${ECHO_PORT}`;
+
+async function send(page: Page) {
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByLabel("Response status")).toContainText("200");
+}
+
+async function saveAs(page: Page, name: string, collection?: string) {
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Save request" });
+  await dialog.getByLabel("Request name").fill(name);
+  if (collection) await dialog.getByLabel("Collection name").fill(collection);
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+const tree = (page: Page) => page.getByRole("tree", { name: "Collections" });
+const item = (page: Page, name: string) =>
+  tree(page).getByRole("treeitem", { name, exact: true });
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Request URL")).toBeVisible();
+});
+
+test("save, reopen, update and organise requests in collections", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/users`);
+  await saveAs(page, "List users", "Demo API");
+  await expect(item(page, "Demo API")).toBeVisible();
+  await expect(item(page, "List users")).toBeVisible();
+  await expect(page.getByLabel("Request name")).toHaveValue("List users");
+
+  // Editing marks the request dirty; Save (or Ctrl+S) updates it in place.
+  await page.getByLabel("HTTP method").selectOption("POST");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  // A new request, saved alongside.
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByLabel("Request URL").fill(`${ECHO}/health`);
+  await saveAs(page, "Health");
+
+  // Reopen the first one.
+  await item(page, "List users").click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/users`);
+  await expect(page.getByLabel("HTTP method")).toHaveValue("POST");
+
+  // Add a folder, rename it, and drag a request into it.
+  await item(page, "Demo API").hover();
+  await page.getByRole("button", { name: "Actions for Demo API" }).click();
+  await page.getByRole("menuitem", { name: "Add folder" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Admin");
+  await page.keyboard.press("Enter");
+  await item(page, "Health")
+    .locator("> div")
+    .dragTo(item(page, "Admin").locator("> div"));
+  await expect(
+    item(page, "Admin").getByRole("treeitem", { name: "Health" }),
+  ).toBeVisible();
+
+  // Rename and duplicate.
+  await item(page, "List users").hover();
+  await page.getByRole("button", { name: "Actions for List users" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
+  await page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("All users");
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("Request name")).toHaveValue("All users");
+  await item(page, "All users").hover();
+  await page.getByRole("button", { name: "Actions for All users" }).click();
+  await page.getByRole("menuitem", { name: "Duplicate" }).click();
+  await expect(item(page, "All users copy")).toBeVisible();
+
+  // Delete needs a confirming click.
+  await item(page, "All users copy").hover();
+  await page
+    .getByRole("button", { name: "Actions for All users copy" })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await item(page, "All users copy")
+    .getByRole("button", { name: "Delete" })
+    .click();
+  await expect(item(page, "All users copy")).toHaveCount(0);
+
+  // Everything survives a reload.
+  await page.reload();
+  await expect(item(page, "All users")).toBeVisible();
+  await expect(
+    item(page, "Admin").getByRole("treeitem", { name: "Health" }),
+  ).toBeVisible();
+});
+
+test("history records sent requests and reopens them", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/one`);
+  await send(page);
+  await page.getByLabel("HTTP method").selectOption("DELETE");
+  await page.getByLabel("Request URL").fill(`${ECHO}/two?status=404`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("404 Not Found")).toBeVisible();
+
+  await page.getByRole("tab", { name: "History" }).click();
+  const history = page.getByLabel("History");
+  await expect(history.getByRole("button")).toHaveCount(4); // 2 entries + 2 delete buttons
+  await expect(history.getByRole("button").first()).toContainText("DEL");
+  await expect(history.getByRole("button").first()).toContainText("404");
+
+  await history
+    .getByRole("button", { name: new RegExp(`${ECHO}/one`) })
+    .click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/one`);
+  await expect(page.getByLabel("HTTP method")).toHaveValue("GET");
+
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await expect(page.getByText("No history yet")).toBeVisible();
+});
+
+test("code drawer shows cURL, fetch and Python snippets", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Manage environments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage environments" });
+  await dialog
+    .getByRole("button", { name: "Development", exact: true })
+    .click();
+  await dialog.getByRole("button", { name: "Set active" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await page.getByLabel("HTTP method").selectOption("POST");
+  await page.getByLabel("Request URL").fill("{{baseUrl}}/items");
+  await page.getByRole("tab", { name: /Auth/ }).click();
+  await page.getByLabel("Auth type").selectOption("bearer");
+  await page.getByLabel("Bearer token").fill("{{token}}");
+
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  const code = page.getByRole("textbox", { name: "Generated code" });
+  await expect(code).toContainText("curl");
+  await expect(code).toContainText("'http://localhost:4000/items'");
+  await expect(code).toContainText("Authorization: Bearer dev-token");
+
+  await page.getByLabel("Resolve variables").uncheck();
+  await expect(code).toContainText("'{{baseUrl}}/items'");
+
+  await page.getByRole("tab", { name: "Python (requests)" }).click();
+  await expect(code).toContainText("import requests");
+  await page.getByRole("tab", { name: "JavaScript (fetch)" }).click();
+  await expect(code).toContainText("await fetch(");
+
+  await page.getByRole("button", { name: "Copy" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+    "await fetch(",
+  );
+
+  await page.getByRole("button", { name: "Close code snippet" }).click();
+  await expect(code).toBeHidden();
+});
+
+test("collections export to and import from Postman JSON", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/export-me`);
+  await saveAs(page, "Exported request", "Round trip");
+
+  await item(page, "Round trip").hover();
+  await page.getByRole("button", { name: "Actions for Round trip" }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export as Postman" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(
+    "Round_trip.postman_collection.json",
+  );
+  const exported = JSON.parse(readFileSync(await download.path(), "utf8"));
+  expect(exported.info.schema).toContain("v2.1.0");
+  expect(exported.item[0]).toMatchObject({
+    name: "Exported request",
+    request: { method: "GET", url: { raw: `${ECHO}/export-me` } },
+  });
+
+  // Import a hand-written collection with a folder.
+  exported.info.name = "Imported copy";
+  exported.item = [{ name: "Nested", item: exported.item }];
+  await page.getByLabel("Import Postman collection").setInputFiles({
+    name: "copy.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(exported)),
+  });
+  await expect(page.getByRole("status")).toContainText(
+    'Imported "Imported copy"',
+  );
+  const imported = item(page, "Imported copy");
+  await expect(
+    imported.getByRole("treeitem", { name: "Nested" }),
+  ).toBeVisible();
+  await imported.getByRole("treeitem", { name: "Exported request" }).click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/export-me`);
+
+  // Bad files get a readable error.
+  await page.getByLabel("Import Postman collection").setInputFiles({
+    name: "bad.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{nope"),
+  });
+  await expect(page.getByRole("status")).toContainText("isn't valid JSON");
+});

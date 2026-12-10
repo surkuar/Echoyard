@@ -10,6 +10,7 @@ import ResponsePane from "@/components/response/ResponsePane";
 /** The 3-pane workspace: sidebar | (request builder / response viewer). */
 export default function Workspace() {
   const theme = useAppStore((s) => s.theme);
+  const setResolvedTheme = useAppStore((s) => s.setResolvedTheme);
   const [hydrated, setHydrated] = useState(false);
 
   // Load persisted state from localStorage once we're in the browser.
@@ -19,10 +20,21 @@ export default function Workspace() {
     );
   }, []);
 
+  // Apply the theme; in "system" mode, follow the OS setting live.
   useEffect(() => {
     if (!hydrated) return;
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme, hydrated]);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const resolved =
+        theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      document.documentElement.classList.toggle("dark", resolved === "dark");
+      setResolvedTheme(resolved);
+    };
+    apply();
+    if (theme !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [theme, hydrated, setResolvedTheme]);
 
   // Draggable split between request and response (percent of height).
   const [split, setSplit] = useState(50);

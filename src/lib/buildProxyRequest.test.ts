@@ -19,6 +19,12 @@ describe("buildProxyRequest", () => {
     );
   });
 
+  it("doesn't add https:// in front of an unresolved variable", () => {
+    expect(buildProxyRequest(newRequest({ url: "{{baseUrl}}/x" })).url).toBe(
+      "{{baseUrl}}/x",
+    );
+  });
+
   it("sends only enabled headers with a key", () => {
     const req = newRequest({
       headers: [row("A", "1"), row("B", "2", false), row("", "3")],

@@ -26,7 +26,7 @@ export default function CodeEditor({
   placeholder,
   ...rest
 }: Props) {
-  const theme = useAppStore((s) => s.theme);
+  const theme = useAppStore((s) => s.resolvedTheme);
   const label = rest["aria-label"];
 
   const extensions = useMemo(() => {

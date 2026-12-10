@@ -38,15 +38,27 @@ test("shows a readable error when the host is unreachable", async ({
   await expect(page.getByText("Request failed")).toBeVisible();
 });
 
-test("theme and request survive a reload", async ({ page }) => {
+test("theme can be light, dark or follow the system, and survives a reload", async ({
+  page,
+}) => {
   const html = page.locator("html");
-  const wasDark = await html.evaluate((el) => el.classList.contains("dark"));
 
-  await page.getByRole("button", { name: /Switch to/ }).click();
+  await page.getByRole("radio", { name: "Light" }).click();
+  await expect(html).not.toHaveClass(/dark/);
+  await page.getByRole("radio", { name: "Dark" }).click();
+  await expect(html).toHaveClass(/dark/);
+
+  // Auto follows the OS setting, live.
+  await page.getByRole("radio", { name: /Auto/ }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(html).not.toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveClass(/dark/);
+
+  await page.getByRole("radio", { name: "Light" }).click();
   await page.getByLabel("Request URL").fill(`${ECHO}/persisted`);
   await page.reload();
-
   await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/persisted`);
-  if (wasDark) await expect(html).not.toHaveClass(/dark/);
-  else await expect(html).toHaveClass(/dark/);
+  await expect(html).not.toHaveClass(/dark/);
+  await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
 });

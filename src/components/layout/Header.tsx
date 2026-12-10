@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Moon, Settings2, Sun, Zap } from "lucide-react";
+import { Globe, Monitor, Moon, Settings2, Sun, Zap } from "lucide-react";
+import { cn } from "@/lib/utils";
+import type { Theme } from "@/store/useAppStore";
 import { useAppStore } from "@/store/useAppStore";
 import EnvironmentModal from "@/components/environments/EnvironmentModal";
 
 export default function Header() {
   const theme = useAppStore((s) => s.theme);
-  const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const setTheme = useAppStore((s) => s.setTheme);
   const environments = useAppStore((s) => s.environments);
   const activeId = useAppStore((s) => s.activeEnvironmentId);
   const setActive = useAppStore((s) => s.setActiveEnvironment);
@@ -46,18 +48,36 @@ export default function Header() {
           <Settings2 className="h-4 w-4" />
         </button>
 
-        <button
-          onClick={toggleTheme}
-          className="rounded-md p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-          aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-          title="Toggle theme"
+        <div
+          role="radiogroup"
+          aria-label="Theme"
+          className="flex rounded-md border border-zinc-200 p-0.5 dark:border-zinc-800"
         >
-          {theme === "dark" ? (
-            <Sun className="h-4 w-4" />
-          ) : (
-            <Moon className="h-4 w-4" />
-          )}
-        </button>
+          {(
+            [
+              ["light", "Light", Sun],
+              ["dark", "Dark", Moon],
+              ["system", "Auto (match system)", Monitor],
+            ] as [Theme, string, typeof Sun][]
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              role="radio"
+              aria-checked={theme === value}
+              aria-label={label}
+              title={label}
+              onClick={() => setTheme(value)}
+              className={cn(
+                "rounded p-1.5",
+                theme === value
+                  ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100"
+                  : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
       </div>
 
       <EnvironmentModal open={managing} onClose={() => setManaging(false)} />

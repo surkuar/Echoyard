@@ -1,0 +1,257 @@
+import { describe, expect, it } from "vitest";
+import { fromPostman, POSTMAN_SCHEMA, toPostman } from "./postman";
+import type { CollectionFolder, CollectionRequest } from "./types";
+import { newRequest } from "./utils";
+
+const row = (key: string, value: string, enabled = true) => ({
+  id: key,
+  key,
+  value,
+  enabled,
+});
+
+function sample(): CollectionFolder {
+  const base = newRequest();
+  return {
+    id: "c1",
+    type: "folder",
+    name: "Demo API",
+    children: [
+      {
+        id: "f1",
+        type: "folder",
+        name: "Users",
+        children: [
+          {
+            id: "r1",
+            type: "request",
+            request: newRequest({
+              name: "Create user",
+              method: "POST",
+              url: "{{baseUrl}}/users?notify=true",
+              params: [row("notify", "true"), row("debug", "1", false)],
+              headers: [row("X-Trace", "abc")],
+              auth: { type: "bearer", token: "{{token}}" },
+              body: {
+                ...base.body,
+                mode: "raw",
+                raw: '{"name":"Ada"}',
+                rawLanguage: "json",
+              },
+            }),
+          },
+        ],
+      },
+      {
+        id: "r2",
+        type: "request",
+        request: newRequest({
+          name: "Login",
+          method: "POST",
+          url: "https://a.test/login",
+          auth: { type: "basic", username: "u", password: "p" },
+          body: {
+            ...base.body,
+            mode: "urlencoded",
+            urlencoded: [row("remember", "yes")],
+          },
+        }),
+      },
+      {
+        id: "r3",
+        type: "request",
+        request: newRequest({
+          name: "Upload",
+          method: "PUT",
+          url: "https://a.test/files",
+          auth: { type: "apikey", key: "X-Key", value: "k", addTo: "query" },
+          body: {
+            ...base.body,
+            mode: "form-data",
+            formData: [row("title", "doc")],
+          },
+        }),
+      },
+    ],
+  };
+}
+
+describe("toPostman", () => {
+  it("writes a v2.1 collection with folders, auth and bodies", () => {
+    const pm = toPostman(sample());
+    expect(pm.info).toEqual({
+      _postman_id: "c1",
+      name: "Demo API",
+      schema: POSTMAN_SCHEMA,
+    });
+    const [users, login, upload] = pm.item;
+    expect(users.name).toBe("Users");
+    const create = users.item![0].request as Record<string, unknown>;
+    expect(create).toMatchObject({
+      method: "POST",
+      header: [{ key: "X-Trace", value: "abc" }],
+      url: {
+        raw: "{{baseUrl}}/users?notify=true",
+        query: [
+          { key: "notify", value: "true" },
+          { key: "debug", value: "1", disabled: true },
+        ],
+      },
+      auth: {
+        type: "bearer",
+        bearer: [{ key: "token", value: "{{token}}", type: "string" }],
+      },
+      body: {
+        mode: "raw",
+        raw: '{"name":"Ada"}',
+        options: { raw: { language: "json" } },
+      },
+    });
+    expect(login.request).toMatchObject({
+      auth: { type: "basic" },
+      body: {
+        mode: "urlencoded",
+        urlencoded: [{ key: "remember", value: "yes" }],
+      },
+    });
+    expect(upload.request).toMatchObject({
+      auth: {
+        type: "apikey",
+        apikey: expect.arrayContaining([
+          { key: "in", value: "query", type: "string" },
+        ]),
+      },
+      body: {
+        mode: "formdata",
+        formdata: [{ key: "title", value: "doc", type: "text" }],
+      },
+    });
+  });
+});
+
+describe("fromPostman", () => {
+  it("round-trips our own export", () => {
+    const original = sample();
+    const { collection, warnings } = fromPostman(
+      JSON.parse(JSON.stringify(toPostman(original))),
+    );
+    expect(warnings).toEqual([]);
+    expect(collection.name).toBe("Demo API");
+
+    const strip = (r: CollectionRequest["request"]) => ({
+      name: r.name,
+      method: r.method,
+      url: r.url,
+      params: r.params.map(({ key, value, enabled }) => ({
+        key,
+        value,
+        enabled,
+      })),
+      headers: r.headers.map(({ key, value, enabled }) => ({
+        key,
+        value,
+        enabled,
+      })),
+      auth: r.auth,
+      body: {
+        ...r.body,
+        formData: r.body.formData.map(({ key, value }) => ({ key, value })),
+        urlencoded: r.body.urlencoded.map(({ key, value }) => ({ key, value })),
+      },
+    });
+    const users = collection.children[0] as CollectionFolder;
+    const imported = users.children[0] as CollectionRequest;
+    const source = (original.children[0] as CollectionFolder)
+      .children[0] as CollectionRequest;
+    expect(strip(imported.request)).toEqual(strip(source.request));
+    expect(imported.request.savedId).toBe(imported.id);
+    for (const i of [1, 2]) {
+      expect(
+        strip((collection.children[i] as CollectionRequest).request),
+      ).toEqual(strip((original.children[i] as CollectionRequest).request));
+    }
+  });
+
+  it("handles string URLs, URL parts and unsupported features with warnings", () => {
+    const { collection, warnings } = fromPostman({
+      info: {
+        name: "Ext",
+        schema:
+          "https://schema.getpostman.com/json/collection/v2.0.0/collection.json",
+      },
+      item: [
+        { name: "Plain", request: "https://a.test/ping" },
+        {
+          name: "Parts",
+          request: {
+            method: "get",
+            url: {
+              protocol: "https",
+              host: ["api", "test"],
+              path: ["v1", "items"],
+              query: [{ key: "q", value: "x" }],
+            },
+            auth: { type: "oauth2" },
+            body: { mode: "graphql" },
+          },
+        },
+        {
+          name: "Files",
+          request: {
+            method: "POST",
+            url: "https://a.test/up",
+            body: {
+              mode: "formdata",
+              formdata: [
+                { key: "f", type: "file", src: "/x" },
+                { key: "t", value: "1", type: "text" },
+              ],
+            },
+            auth: {
+              type: "basic",
+              basic: { username: "legacy", password: "pw" },
+            },
+          },
+        },
+        { name: "Weird", request: { method: "TRACE", url: "https://a.test" } },
+      ],
+    });
+    const [plain, parts, files, weird] =
+      collection.children as CollectionRequest[];
+    expect(plain.request).toMatchObject({
+      method: "GET",
+      url: "https://a.test/ping",
+    });
+    expect(parts.request.url).toBe("https://api.test/v1/items?q=x");
+    expect(parts.request.params.map((p) => p.key)).toEqual(["q"]);
+    expect(parts.request.auth).toEqual({ type: "none" });
+    expect(files.request.body.formData.map((f) => f.key)).toEqual(["t"]);
+    expect(files.request.auth).toEqual({
+      type: "basic",
+      username: "legacy",
+      password: "pw",
+    });
+    expect(weird.request.method).toBe("GET");
+    expect(warnings).toEqual([
+      'Auth type "oauth2" isn\'t supported, so it was set to No Auth',
+      '"Parts": body mode "graphql" isn\'t supported, so the body was dropped',
+      '"Files": 1 file field(s) in form-data were skipped',
+      '"Weird": method TRACE isn\'t supported, so it was changed to GET',
+    ]);
+  });
+
+  it("rejects files that aren't Postman collections", () => {
+    expect(() => fromPostman({ hello: "world" })).toThrow(
+      /isn't a Postman collection/,
+    );
+    expect(() =>
+      fromPostman({
+        info: {
+          name: "x",
+          schema: "https://schema.getpostman.com/json/collection/v1.0.0/",
+        },
+        item: [],
+      }),
+    ).toThrow(/Unsupported Postman schema/);
+  });
+});

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Loader2, Save, Send } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Check, Code2, FilePlus2, Loader2, Save, Send } from "lucide-react";
+import { findNode } from "@/lib/tree";
 import {
   COMMON_HEADERS,
   headerValueSuggestions,
@@ -14,6 +15,8 @@ import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
 import BodyEditor from "./BodyEditor";
+import CodeDrawer from "./CodeDrawer";
+import SaveDialog from "./SaveDialog";
 
 const TABS = ["Params", "Auth", "Headers", "Body"] as const;
 type Tab = (typeof TABS)[number];
@@ -27,6 +30,42 @@ export default function RequestPane() {
   const sending = useAppStore((s) => s.sending);
   const env = useAppStore(selectActiveEnvironment);
   const [tab, setTab] = useState<Tab>("Params");
+  const collections = useAppStore((s) => s.collections);
+  const saveDraft = useAppStore((s) => s.saveDraft);
+  const newDraft = useAppStore((s) => s.newDraft);
+  const [saving, setSaving] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [codeOpen, setCodeOpen] = useState(false);
+
+  const saved = draft.savedId
+    ? findNode(collections, draft.savedId)
+    : undefined;
+  const isSaved = saved?.type === "request";
+  const dirty = useMemo(() => {
+    if (saved?.type !== "request") return false;
+    const strip = (r: typeof draft) =>
+      JSON.stringify({ ...r, savedId: undefined });
+    return strip(saved.request) !== strip(draft);
+  }, [saved, draft]);
+
+  const save = () => {
+    if (saveDraft()) {
+      setSavedFlash(true);
+      setTimeout(() => setSavedFlash(false), 1200);
+    } else setSaving(true);
+  };
+
+  // Ctrl/Cmd+S saves.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        save();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   const vars = variableMap(env);
 
@@ -42,8 +81,36 @@ export default function RequestPane() {
 
   return (
     <div className="flex h-full flex-col">
+      <div className="flex items-center gap-2 px-3 pt-2 text-sm">
+        <input
+          value={draft.name}
+          onChange={(e) => updateDraft({ name: e.target.value })}
+          aria-label="Request name"
+          className="min-w-0 flex-1 truncate rounded bg-transparent px-1 py-0.5 font-medium outline-none hover:bg-zinc-100 focus:bg-zinc-100 dark:hover:bg-zinc-900 dark:focus:bg-zinc-900"
+        />
+        {isSaved ? (
+          dirty && (
+            <span
+              className="text-xs text-amber-600 dark:text-amber-400"
+              title="Unsaved changes"
+            >
+              ● Unsaved changes
+            </span>
+          )
+        ) : (
+          <span className="text-xs text-zinc-500">Not saved</span>
+        )}
+        <button
+          onClick={newDraft}
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          title="New request"
+        >
+          <FilePlus2 className="h-3.5 w-3.5" />
+          New
+        </button>
+      </div>
       <form
-        className="flex gap-2 p-3"
+        className="flex gap-2 px-3 pt-1.5 pb-3"
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -89,14 +156,37 @@ export default function RequestPane() {
         </button>
         <button
           type="button"
-          disabled
-          title="Saving to collections arrives in step 3"
-          className="flex items-center gap-1.5 rounded-md border border-zinc-300 px-3 text-sm disabled:opacity-50 dark:border-zinc-700"
+          onClick={save}
+          title={
+            isSaved ? "Save (Ctrl/⌘+S)" : "Save to a collection (Ctrl/⌘+S)"
+          }
+          className="flex items-center gap-1.5 rounded-md border border-zinc-300 px-3 text-sm hover:border-orange-500 dark:border-zinc-700"
         >
-          <Save className="h-4 w-4" />
-          Save
+          {savedFlash ? (
+            <Check className="h-4 w-4 text-emerald-500" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          {savedFlash ? "Saved" : "Save"}
+        </button>
+        <button
+          type="button"
+          onClick={() => setCodeOpen((o) => !o)}
+          aria-pressed={codeOpen}
+          title="Generate code"
+          className={cn(
+            "flex items-center gap-1.5 rounded-md border px-3 text-sm hover:border-orange-500",
+            codeOpen
+              ? "border-orange-500"
+              : "border-zinc-300 dark:border-zinc-700",
+          )}
+        >
+          <Code2 className="h-4 w-4" />
+          Code
         </button>
       </form>
+      {saving && <SaveDialog open onClose={() => setSaving(false)} />}
+      <CodeDrawer open={codeOpen} onClose={() => setCodeOpen(false)} />
 
       <div
         role="tablist"

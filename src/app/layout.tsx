@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 // Applies the saved theme before first paint so there's no light/dark flash.
-const themeScript = `(function(){try{var s=JSON.parse(localStorage.getItem("api-tester")||"{}");var t=(s.state&&s.state.theme)||"dark";if(t==="dark")document.documentElement.classList.add("dark");}catch(e){document.documentElement.classList.add("dark");}})();`;
+const themeScript = `(function(){var d=document.documentElement;try{var s=JSON.parse(localStorage.getItem("api-tester")||"{}");var t=(s.state&&s.state.theme)||"system";if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")d.classList.add("dark");}catch(e){d.classList.add("dark");}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

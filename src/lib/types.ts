@@ -45,6 +45,8 @@ export interface RequestDraft {
   headers: KeyValue[];
   auth: AuthConfig;
   body: BodyConfig;
+  /** Id of the collection item this draft was opened from or saved to. */
+  savedId?: string;
 }
 
 /** What the browser sends to /api/proxy (already interpolated). */
@@ -97,4 +99,30 @@ export interface Environment {
   id: string;
   name: string;
   variables: KeyValue[];
+}
+
+/** A saved request inside a collection. Its name is `request.name`. */
+export interface CollectionRequest {
+  id: string;
+  type: "request";
+  request: RequestDraft;
+}
+
+/** A folder. Top-level folders are collections. */
+export interface CollectionFolder {
+  id: string;
+  type: "folder";
+  name: string;
+  children: CollectionNode[];
+}
+
+export type CollectionNode = CollectionFolder | CollectionRequest;
+
+export interface HistoryEntry {
+  id: string;
+  sentAt: string;
+  request: RequestDraft;
+  status?: number;
+  timeMs?: number;
+  error?: string;
 }

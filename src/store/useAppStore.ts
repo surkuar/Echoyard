@@ -4,22 +4,40 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import type {
+  CollectionFolder,
+  CollectionNode,
   Environment,
+  HistoryEntry,
   KeyValue,
+  ProxyRequest,
   ProxyResult,
   RequestDraft,
 } from "@/lib/types";
+import {
+  cloneWithNewIds,
+  findNode,
+  findPath,
+  insertNode,
+  moveNode,
+  removeNode,
+  renameNode,
+  updateNode,
+} from "@/lib/tree";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
 import { variableMap } from "@/lib/variables";
 
-export type Theme = "light" | "dark";
+/** "system" follows the OS colour scheme. */
+export type Theme = "light" | "dark" | "system";
 
 export const STORAGE_KEY = "api-tester";
 
 export interface AppState {
   theme: Theme;
-  toggleTheme: () => void;
+  setTheme: (theme: Theme) => void;
+  /** The theme actually shown ("system" resolved). Not persisted. */
+  resolvedTheme: "light" | "dark";
+  setResolvedTheme: (theme: "light" | "dark") => void;
 
   /** The request currently open in the builder. */
   draft: RequestDraft;
@@ -38,6 +56,30 @@ export interface AppState {
     patch: Partial<Omit<Environment, "id">>,
   ) => void;
   deleteEnvironment: (id: string) => void;
+
+  /** Saved requests. Top-level folders are collections. */
+  collections: CollectionFolder[];
+  addCollection: (name: string) => string;
+  importCollection: (collection: CollectionFolder) => void;
+  addFolder: (parentId: string, name: string) => string;
+  renameItem: (id: string, name: string) => void;
+  deleteItem: (id: string) => void;
+  duplicateItem: (id: string) => void;
+  moveItem: (id: string, targetFolderId: string | null, index?: number) => void;
+  /** Overwrite the saved copy of the open draft (if it has one). */
+  saveDraft: () => boolean;
+  /** Save the open draft as a new request in `folderId`. */
+  saveDraftAs: (folderId: string, name: string) => void;
+  openRequest: (id: string) => void;
+  newDraft: () => void;
+
+  history: HistoryEntry[];
+  openHistory: (id: string) => void;
+  deleteHistory: (id: string) => void;
+  clearHistory: () => void;
+
+  /** The draft resolved against the active environment, as sent. */
+  resolvedRequest: () => ProxyRequest;
 
   /** Last result from the proxy. Not persisted. */
   result: ProxyResult | null;
@@ -78,6 +120,25 @@ function defaultEnvironments(): Environment[] {
   ];
 }
 
+export const HISTORY_LIMIT = 100;
+
+/** Prepend a sent request to history, newest first, capped at HISTORY_LIMIT. */
+export function addToHistory(
+  history: HistoryEntry[],
+  draft: RequestDraft,
+  result: ProxyResult,
+): HistoryEntry[] {
+  const entry: HistoryEntry = {
+    id: uid(),
+    sentAt: new Date().toISOString(),
+    request: structuredClone({ ...draft, savedId: undefined }),
+    ...(result.ok
+      ? { status: result.status, timeMs: result.timeMs }
+      : { error: result.error, timeMs: result.timeMs }),
+  };
+  return [entry, ...history].slice(0, HISTORY_LIMIT);
+}
+
 export function selectActiveEnvironment(s: AppState): Environment | undefined {
   return s.environments.find((e) => e.id === s.activeEnvironmentId);
 }
@@ -85,9 +146,10 @@ export function selectActiveEnvironment(s: AppState): Environment | undefined {
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      theme: "dark",
-      toggleTheme: () =>
-        set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
+      theme: "system",
+      setTheme: (theme) => set({ theme }),
+      resolvedTheme: "dark",
+      setResolvedTheme: (resolvedTheme) => set({ resolvedTheme }),
 
       draft: newRequest({
         url: "https://jsonplaceholder.typicode.com/todos?userId=1",
@@ -132,6 +194,143 @@ export const useAppStore = create<AppState>()(
             s.activeEnvironmentId === id ? null : s.activeEnvironmentId,
         })),
 
+      collections: [],
+      addCollection: (name) => {
+        const c: CollectionFolder = {
+          id: uid(),
+          type: "folder",
+          name,
+          children: [],
+        };
+        set((s) => ({ collections: [...s.collections, c] }));
+        return c.id;
+      },
+      importCollection: (collection) =>
+        set((s) => ({ collections: [...s.collections, collection] })),
+      addFolder: (parentId, name) => {
+        const folder: CollectionFolder = {
+          id: uid(),
+          type: "folder",
+          name,
+          children: [],
+        };
+        set((s) => ({
+          collections: insertNode(s.collections, parentId, folder),
+        }));
+        return folder.id;
+      },
+      renameItem: (id, name) =>
+        set((s) => ({
+          collections: renameNode(s.collections, id, name),
+          draft: s.draft.savedId === id ? { ...s.draft, name } : s.draft,
+        })),
+      deleteItem: (id) =>
+        set((s) => {
+          const collections = removeNode(s.collections, id);
+          // The open draft stays, but is no longer linked to a saved copy.
+          const stillSaved =
+            s.draft.savedId && findNode(collections, s.draft.savedId);
+          return {
+            collections,
+            draft: stillSaved ? s.draft : { ...s.draft, savedId: undefined },
+          };
+        }),
+      duplicateItem: (id) =>
+        set((s) => {
+          const node = findNode(s.collections, id);
+          if (!node) return {};
+          const copy = cloneWithNewIds(node, uid);
+          const renamed: CollectionNode =
+            copy.type === "folder"
+              ? { ...copy, name: `${copy.name} copy` }
+              : {
+                  ...copy,
+                  request: {
+                    ...copy.request,
+                    name: `${copy.request.name} copy`,
+                  },
+                };
+          const isRoot = s.collections.some((c) => c.id === id);
+          if (isRoot)
+            return {
+              collections: [...s.collections, renamed as CollectionFolder],
+            };
+          const parentId = findPath(s.collections, id)?.at(-1);
+          if (!parentId) return {};
+          const parent = findNode(s.collections, parentId) as CollectionFolder;
+          const at = parent.children.findIndex((c) => c.id === id) + 1;
+          return {
+            collections: insertNode(s.collections, parentId, renamed, at),
+          };
+        }),
+      moveItem: (id, targetFolderId, index) =>
+        set((s) => ({
+          collections: moveNode(s.collections, id, targetFolderId, index),
+        })),
+      saveDraft: () => {
+        const { draft, collections } = get();
+        if (
+          !draft.savedId ||
+          findNode(collections, draft.savedId)?.type !== "request"
+        ) {
+          return false;
+        }
+        set({
+          collections: updateNode(collections, draft.savedId, (n) => ({
+            ...n,
+            type: "request",
+            request: structuredClone(draft),
+          })),
+        });
+        return true;
+      },
+      saveDraftAs: (folderId, name) =>
+        set((s) => {
+          const id = uid();
+          const draft: RequestDraft = {
+            ...s.draft,
+            id: uid(),
+            name,
+            savedId: id,
+          };
+          return {
+            draft,
+            collections: insertNode(s.collections, folderId, {
+              id,
+              type: "request",
+              request: structuredClone(draft),
+            }),
+          };
+        }),
+      openRequest: (id) => {
+        const node = findNode(get().collections, id);
+        if (node?.type !== "request") return;
+        set({
+          draft: { ...structuredClone(node.request), savedId: id },
+          result: null,
+        });
+      },
+      newDraft: () => set({ draft: newRequest(), result: null }),
+
+      history: [],
+      openHistory: (id) => {
+        const entry = get().history.find((h) => h.id === id);
+        if (!entry) return;
+        set({
+          draft: { ...structuredClone(entry.request), savedId: undefined },
+          result: null,
+        });
+      },
+      deleteHistory: (id) =>
+        set((s) => ({ history: s.history.filter((h) => h.id !== id) })),
+      clearHistory: () => set({ history: [] }),
+
+      resolvedRequest: () =>
+        buildProxyRequest(
+          get().draft,
+          variableMap(selectActiveEnvironment(get())),
+        ),
+
       result: null,
       sending: false,
       send: async () => {
@@ -139,22 +338,26 @@ export const useAppStore = create<AppState>()(
         set({ sending: true });
         const started = performance.now();
         try {
-          const vars = variableMap(selectActiveEnvironment(get()));
           const res = await fetch("/api/proxy", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(buildProxyRequest(get().draft, vars)),
+            body: JSON.stringify(get().resolvedRequest()),
           });
           const result = (await res.json()) as ProxyResult;
-          set({ result });
+          set((s) => ({
+            result,
+            history: addToHistory(s.history, s.draft, result),
+          }));
         } catch (err) {
-          set({
-            result: {
-              ok: false,
-              error: `Could not reach the local proxy: ${(err as Error).message}`,
-              timeMs: Math.round(performance.now() - started),
-            },
-          });
+          const result: ProxyResult = {
+            ok: false,
+            error: `Could not reach the local proxy: ${(err as Error).message}`,
+            timeMs: Math.round(performance.now() - started),
+          };
+          set((s) => ({
+            result,
+            history: addToHistory(s.history, s.draft, result),
+          }));
         } finally {
           set({ sending: false });
         }
@@ -162,13 +365,15 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: STORAGE_KEY,
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => ({
         theme: s.theme,
         draft: s.draft,
         environments: s.environments,
         activeEnvironmentId: s.activeEnvironmentId,
+        collections: s.collections,
+        history: s.history,
       }),
       migrate: (persisted, version) => {
         const state = persisted as Partial<AppState>;
