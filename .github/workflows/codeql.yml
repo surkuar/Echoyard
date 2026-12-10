@@ -10,6 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   security-events: write
 
@@ -18,6 +19,11 @@ jobs:
     name: Analyze JavaScript/TypeScript
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Uploading results to the Security tab needs code scanning, which is
+      # free for public repos but needs GitHub Advanced Security on private
+      # ones. While the repo is private, analyze locally and fail on findings.
+      UPLOAD: ${{ github.event.repository.private && 'never' || 'always' }}
     steps:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
@@ -25,3 +31,15 @@ jobs:
           languages: javascript-typescript
           queries: security-and-quality
       - uses: github/codeql-action/analyze@v4
+        with:
+          upload: ${{ env.UPLOAD }}
+          output: sarif-results
+      - name: Fail on findings
+        if: env.UPLOAD == 'never'
+        run: |
+          count=$(jq '[.runs[].results[]] | length' sarif-results/*.sarif)
+          echo "CodeQL findings: $count"
+          if [ "$count" -gt 0 ]; then
+            jq -r '.runs[].results[] | "::error file=\(.locations[0].physicalLocation.artifactLocation.uri),line=\(.locations[0].physicalLocation.region.startLine)::\(.message.text)"' sarif-results/*.sarif
+            exit 1
+          fi
