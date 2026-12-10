@@ -1,13 +1,16 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newMockRoute } from "@/lib/mock";
 import { listMockServers } from "@/lib/mockStore";
 import type { MockServer } from "@/lib/types";
 import { GET as list } from "./route";
 import { DELETE as remove, PUT as put } from "./[id]/route";
 import * as serve from "../mock/[server]/[[...path]]/route";
+
+// connection() needs a Next.js request scope, which unit tests don't have.
+vi.mock("next/server", () => ({ connection: () => Promise.resolve() }));
 
 let dir: string;
 
