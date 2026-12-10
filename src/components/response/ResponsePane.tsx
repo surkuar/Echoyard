@@ -17,7 +17,7 @@ import { beautifyXml } from "@/lib/format";
 import { containerPaths, matchingPaths, type Json } from "@/lib/jsonTree";
 import type { ProxyResponse } from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
-import { useAppStore } from "@/store/useAppStore";
+import { selectSending, useAppStore } from "@/store/useAppStore";
 import CodeEditor, { type CodeLanguage } from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
 import MockRouteDialog, {
@@ -47,7 +47,7 @@ function languageOf(contentType: string): CodeLanguage {
 
 export default function ResponsePane() {
   const result = useAppStore((s) => s.result);
-  const sending = useAppStore((s) => s.sending);
+  const sending = useAppStore(selectSending);
   const [tab, setTab] = useState<Tab>("Body");
   const [mockTarget, setMockTarget] = useState<MockRouteTarget | null>(null);
 

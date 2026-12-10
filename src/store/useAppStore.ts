@@ -46,6 +46,33 @@ export function migrateLegacyStorage(storage: Storage = localStorage): void {
   storage.removeItem(LEGACY_STORAGE_KEY);
 }
 
+/** Something that can replace the open draft. */
+export type OpenTarget =
+  | { kind: "request"; id: string }
+  | { kind: "history"; id: string }
+  | { kind: "new" };
+
+/** A draft as compared for unsaved changes (its collection link aside). */
+export const draftSnapshot = (draft: RequestDraft): string =>
+  JSON.stringify({ ...draft, savedId: undefined });
+
+/**
+ * Whether the open draft has edits that replacing it would lose: compared to
+ * its saved copy when it has one, otherwise to how it was when opened.
+ */
+export function isDraftDirty(
+  s: Pick<AppState, "draft" | "collections" | "draftBaseline">,
+): boolean {
+  const saved = s.draft.savedId
+    ? findNode(s.collections, s.draft.savedId)
+    : undefined;
+  if (saved?.type === "request")
+    return draftSnapshot(saved.request) !== draftSnapshot(s.draft);
+  return (
+    s.draftBaseline !== undefined && s.draftBaseline !== draftSnapshot(s.draft)
+  );
+}
+
 export interface AppState {
   theme: Theme;
   setTheme: (theme: Theme) => void;
@@ -55,6 +82,15 @@ export interface AppState {
 
   /** The request currently open in the builder. */
   draft: RequestDraft;
+  /** draftSnapshot() of the draft when it was opened, for unsaved drafts. */
+  draftBaseline?: string;
+  /**
+   * Set when opening something else was put on hold because the draft has
+   * unsaved changes. Resolve with continueOpen() or cancelOpen().
+   */
+  pendingOpen: OpenTarget | null;
+  continueOpen: () => void;
+  cancelOpen: () => void;
   updateDraft: (patch: Partial<RequestDraft>) => void;
   /** Set the URL and re-derive params from its query string. */
   setUrl: (url: string) => void;
@@ -117,9 +153,10 @@ export interface AppState {
   deleteMockRoute: (serverId: string, routeId: string) => void;
   duplicateMockRoute: (serverId: string, routeId: string) => void;
 
-  /** Last result from the proxy. Not persisted. */
+  /** Last result from the proxy for the open draft. Not persisted. */
   result: ProxyResult | null;
-  sending: boolean;
+  /** Ids of drafts with a request in flight. */
+  sendingIds: string[];
   send: () => Promise<void>;
 }
 
@@ -202,6 +239,10 @@ export function addToHistory(
   return [entry, ...history].slice(0, HISTORY_LIMIT);
 }
 
+/** True while the open draft's request is in flight. */
+export const selectSending = (s: AppState): boolean =>
+  s.sendingIds.includes(s.draft.id);
+
 export function selectActiveEnvironment(s: AppState): Environment | undefined {
   return s.environments.find((e) => e.id === s.activeEnvironmentId);
 }
@@ -240,6 +281,31 @@ export const useAppStore = create<AppState>()(
         });
       };
 
+      /** Replace the open draft with `target`, discarding unsaved edits. */
+      const openTarget = (target: OpenTarget) => {
+        let draft: RequestDraft;
+        if (target.kind === "new") draft = newRequest();
+        else if (target.kind === "request") {
+          const node = findNode(get().collections, target.id);
+          if (node?.type !== "request") return;
+          draft = { ...structuredClone(node.request), savedId: target.id };
+        } else {
+          const entry = get().history.find((h) => h.id === target.id);
+          if (!entry) return;
+          draft = { ...structuredClone(entry.request), savedId: undefined };
+        }
+        set({ draft, draftBaseline: draftSnapshot(draft), result: null });
+      };
+
+      /** Open `target`, first asking (via pendingOpen) if edits would be lost. */
+      const requestOpen = (target: OpenTarget) => {
+        const s = get();
+        // Re-opening the request that's already open keeps its edits.
+        if (target.kind === "request" && s.draft.savedId === target.id) return;
+        if (isDraftDirty(s)) set({ pendingOpen: target });
+        else openTarget(target);
+      };
+
       const mapServer = (id: string, fn: (s: MockServer) => MockServer) => {
         set((s) => ({
           mockServers: s.mockServers.map((m) => (m.id === id ? fn(m) : m)),
@@ -253,10 +319,20 @@ export const useAppStore = create<AppState>()(
         resolvedTheme: "dark",
         setResolvedTheme: (resolvedTheme) => set({ resolvedTheme }),
 
-        draft: newRequest({
-          url: "https://jsonplaceholder.typicode.com/todos?userId=1",
-          params: [row("userId", "1")],
-        }),
+        ...(() => {
+          const draft = newRequest({
+            url: "https://jsonplaceholder.typicode.com/todos?userId=1",
+            params: [row("userId", "1")],
+          });
+          return { draft, draftBaseline: draftSnapshot(draft) };
+        })(),
+        pendingOpen: null,
+        continueOpen: () => {
+          const target = get().pendingOpen;
+          set({ pendingOpen: null });
+          if (target) openTarget(target);
+        },
+        cancelOpen: () => set({ pendingOpen: null }),
         updateDraft: (patch) =>
           set((s) => ({ draft: { ...s.draft, ...patch } })),
         setUrl: (url) =>
@@ -401,6 +477,7 @@ export const useAppStore = create<AppState>()(
             };
             return {
               draft,
+              draftBaseline: draftSnapshot(draft),
               collections: insertNode(s.collections, folderId, {
                 id,
                 type: "request",
@@ -408,25 +485,11 @@ export const useAppStore = create<AppState>()(
               }),
             };
           }),
-        openRequest: (id) => {
-          const node = findNode(get().collections, id);
-          if (node?.type !== "request") return;
-          set({
-            draft: { ...structuredClone(node.request), savedId: id },
-            result: null,
-          });
-        },
-        newDraft: () => set({ draft: newRequest(), result: null }),
+        openRequest: (id) => requestOpen({ kind: "request", id }),
+        newDraft: () => requestOpen({ kind: "new" }),
 
         history: [],
-        openHistory: (id) => {
-          const entry = get().history.find((h) => h.id === id);
-          if (!entry) return;
-          set({
-            draft: { ...structuredClone(entry.request), savedId: undefined },
-            result: null,
-          });
-        },
+        openHistory: (id) => requestOpen({ kind: "history", id }),
         deleteHistory: (id) =>
           set((s) => ({ history: s.history.filter((h) => h.id !== id) })),
         clearHistory: () => set({ history: [] }),
@@ -537,14 +600,32 @@ export const useAppStore = create<AppState>()(
           }),
 
         result: null,
-        sending: false,
+        sendingIds: [],
         send: async () => {
-          if (get().sending) return;
-          set({ sending: true });
+          // Record what was sent, even if the user switches requests or keeps
+          // editing while it's in flight (#13).
+          const sent = structuredClone(get().draft);
+          if (get().sendingIds.includes(sent.id)) return;
+          set((s) => ({
+            sendingIds: [...s.sendingIds, sent.id],
+            // A sent draft can be reopened from history, so it isn't lost.
+            ...(isDraftDirty(s) && !s.draft.savedId
+              ? { draftBaseline: draftSnapshot(sent) }
+              : {}),
+          }));
+          const finish = (result: ProxyResult) =>
+            set((s) => ({
+              history: addToHistory(s.history, sent, result),
+              // Only show it if that request is still the one open.
+              ...(s.draft.id === sent.id ? { result } : {}),
+            }));
           const started = performance.now();
           try {
             await flushMockSyncs();
-            const request = get().resolvedRequest();
+            const request = buildProxyRequest(
+              sent,
+              variableMap(selectActiveEnvironment(get())),
+            );
             const plan = planMockRequest({
               url: request.url,
               method: request.method,
@@ -559,22 +640,18 @@ export const useAppStore = create<AppState>()(
             });
             let result = (await res.json()) as ProxyResult;
             if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
-            set((s) => ({
-              result,
-              history: addToHistory(s.history, s.draft, result),
-            }));
+            finish(result);
           } catch (err) {
             const result: ProxyResult = {
               ok: false,
               error: `Could not reach the local proxy: ${(err as Error).message}`,
               timeMs: Math.round(performance.now() - started),
             };
-            set((s) => ({
-              result,
-              history: addToHistory(s.history, s.draft, result),
-            }));
+            finish(result);
           } finally {
-            set({ sending: false });
+            set((s) => ({
+              sendingIds: s.sendingIds.filter((id) => id !== sent.id),
+            }));
           }
         },
       };
@@ -586,6 +663,7 @@ export const useAppStore = create<AppState>()(
       partialize: (s) => ({
         theme: s.theme,
         draft: s.draft,
+        draftBaseline: s.draftBaseline,
         environments: s.environments,
         activeEnvironmentId: s.activeEnvironmentId,
         collections: s.collections,
