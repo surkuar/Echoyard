@@ -255,3 +255,99 @@ describe("fromPostman", () => {
     ).toThrow(/Unsupported Postman schema/);
   });
 });
+
+describe("fromPostman inherited auth, variables and scripts (#18)", () => {
+  const issueSample = {
+    info: { name: "c", schema: POSTMAN_SCHEMA },
+    auth: { type: "bearer", bearer: [{ key: "token", value: "T" }] },
+    variable: [
+      { key: "baseUrl", value: "https://api.example.com" },
+      { key: "", value: "ignored" },
+    ],
+    item: [
+      {
+        name: "r",
+        event: [{ listen: "test", script: { exec: ["pm.test()"] } }],
+        request: {
+          method: "GET",
+          url: "{{baseUrl}}/u",
+          auth: { type: "inherit" },
+        },
+      },
+    ],
+  };
+
+  const requests = (folder: CollectionFolder): CollectionRequest[] =>
+    folder.children.flatMap((c) => (c.type === "request" ? [c] : requests(c)));
+
+  it("imports the example from the issue", () => {
+    const { collection, variables, warnings } = fromPostman(issueSample);
+    const [r] = requests(collection);
+    expect(r.request.auth).toEqual({ type: "bearer", token: "T" });
+    expect(variables).toEqual([
+      expect.objectContaining({
+        key: "baseUrl",
+        value: "https://api.example.com",
+        enabled: true,
+      }),
+    ]);
+    expect(warnings).toEqual([
+      "1 pre-request/test script(s) were skipped, because scripts aren't supported",
+    ]);
+  });
+
+  it("uses the nearest folder's auth, and keeps a request's own or noauth", () => {
+    const { collection } = fromPostman({
+      info: { name: "c", schema: POSTMAN_SCHEMA },
+      auth: { type: "bearer", bearer: [{ key: "token", value: "outer" }] },
+      item: [
+        {
+          name: "F",
+          auth: {
+            type: "basic",
+            basic: [
+              { key: "username", value: "u" },
+              { key: "password", value: "p" },
+            ],
+          },
+          event: [{ listen: "prerequest", script: { exec: [""] } }],
+          item: [
+            { name: "missing", request: { url: "a" } },
+            {
+              name: "own",
+              request: {
+                url: "b",
+                auth: {
+                  type: "bearer",
+                  bearer: [{ key: "token", value: "own" }],
+                },
+              },
+            },
+            { name: "none", request: { url: "c", auth: { type: "noauth" } } },
+          ],
+        },
+        { name: "top", request: { url: "d" } },
+      ],
+    });
+    const auths = Object.fromEntries(
+      requests(collection).map((r) => [r.request.name, r.request.auth]),
+    );
+    expect(auths).toEqual({
+      missing: { type: "basic", username: "u", password: "p" },
+      own: { type: "bearer", token: "own" },
+      none: { type: "none" },
+      top: { type: "bearer", token: "outer" },
+    });
+  });
+
+  it("round-trips resolved auth through export", () => {
+    const { collection } = fromPostman(issueSample);
+    const again = fromPostman(
+      JSON.parse(JSON.stringify(toPostman(collection))),
+    );
+    expect(requests(again.collection)[0].request.auth).toEqual({
+      type: "bearer",
+      token: "T",
+    });
+  });
+});

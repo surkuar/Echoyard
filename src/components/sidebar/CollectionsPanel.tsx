@@ -30,6 +30,7 @@ export default function CollectionsPanel() {
   const collections = useAppStore((s) => s.collections);
   const addCollection = useAppStore((s) => s.addCollection);
   const importCollection = useAppStore((s) => s.importCollection);
+  const importEnvironment = useAppStore((s) => s.importEnvironment);
   const [renaming, setRenaming] = useState<string | null>(null);
   // Folders start open; this tracks the ones the user collapsed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -49,15 +50,20 @@ export default function CollectionsPanel() {
 
   const onImport = async (file: File) => {
     try {
-      const { collection, warnings } = fromPostman(
+      const { collection, variables, warnings } = fromPostman(
         JSON.parse(await file.text()),
       );
       importCollection(collection);
       toggle(collection.id, true);
-      setNotice({
-        kind: "ok",
-        lines: [`Imported "${collection.name}".`, ...warnings],
-      });
+      const lines = [`Imported "${collection.name}".`];
+      if (variables.length) {
+        // Echoyard has no collection variables, so they become an environment.
+        const env = importEnvironment(collection.name, variables);
+        lines.push(
+          `Its ${variables.length} variable(s) were added as the environment "${env.name}"${env.activated ? ", now active" : ". Select it to use them"}.`,
+        );
+      }
+      setNotice({ kind: "ok", lines: [...lines, ...warnings] });
     } catch (err) {
       const msg =
         err instanceof SyntaxError

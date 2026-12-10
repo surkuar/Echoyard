@@ -79,3 +79,19 @@ test("data saved under the old app name carries over", async ({ page }) => {
   await expect(page.getByText("Echoyard", { exact: true })).toBeVisible();
   await expect(page).toHaveTitle("Echoyard");
 });
+
+test("deleting an environment asks first", async ({ page }) => {
+  await page.getByRole("button", { name: "Manage environments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage environments" });
+  const staging = dialog.getByRole("button", { name: "Staging", exact: true });
+  await staging.click();
+
+  await dialog.getByRole("button", { name: "Delete Staging" }).click();
+  await expect(dialog.getByText("Delete with 2 variables?")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(staging).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Delete Staging" }).click();
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(staging).toBeHidden();
+});

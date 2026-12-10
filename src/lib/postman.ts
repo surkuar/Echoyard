@@ -61,16 +61,27 @@ interface PmRequest {
   description?: string;
 }
 
+interface PmEvent {
+  listen?: string;
+  script?: { exec?: string[] | string };
+}
+
 interface PmItem {
   id?: string;
   name?: string;
   item?: PmItem[];
   request?: PmRequest | string;
+  /** Folder-level auth, inherited by the folder's requests. */
+  auth?: PmAuth;
+  event?: PmEvent[];
 }
 
 export interface PostmanCollection {
   info: { _postman_id?: string; name: string; schema: string };
   item: PmItem[];
+  auth?: PmAuth;
+  variable?: PmKV[];
+  event?: PmEvent[];
 }
 
 // ---------- export ----------
@@ -186,12 +197,17 @@ function authParams(auth: PmAuth, scheme: string): Record<string, string> {
   return out;
 }
 
+/**
+ * A request's auth. Postman requests with no auth or `inherit` use their
+ * folder's or collection's auth, passed in as `inherited`.
+ */
 function importAuth(
   auth: PmAuth | undefined,
   warn: (m: string) => void,
+  inherited: AuthConfig = { type: "none" },
 ): AuthConfig {
-  if (!auth || auth.type === "noauth" || auth.type === "inherit")
-    return { type: "none" };
+  if (!auth || auth.type === "inherit") return structuredClone(inherited);
+  if (auth.type === "noauth") return { type: "none" };
   if (auth.type === "bearer") {
     return { type: "bearer", token: authParams(auth, "bearer").token ?? "" };
   }
@@ -288,7 +304,24 @@ function importBody(
   }
 }
 
-function importRequest(item: PmItem, warn: (m: string) => void): RequestDraft {
+/** Pre-request and test scripts with code in them. */
+const scriptCount = (events: PmEvent[] | undefined): number =>
+  (Array.isArray(events) ? events : []).filter((e) => {
+    const exec = e?.script?.exec;
+    const code = Array.isArray(exec) ? exec.join("\n") : str(exec);
+    return code.trim() !== "";
+  }).length;
+
+interface ImportContext {
+  warn: (m: string) => void;
+  /** Auth of the nearest folder or collection that sets one. */
+  auth: AuthConfig;
+  /** Number of scripts skipped so far. */
+  scripts: { count: number };
+}
+
+function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
+  const warn = ctx.warn;
   const name = item.name || "Untitled request";
   const req: PmRequest =
     typeof item.request === "string"
@@ -313,35 +346,37 @@ function importRequest(item: PmItem, warn: (m: string) => void): RequestDraft {
     url: raw,
     params: paramsFromUrl(raw, disabled),
     headers,
-    auth: importAuth(req.auth, warn),
+    auth: importAuth(req.auth, warn, ctx.auth),
     body: importBody(req.body, warn, name),
   });
 }
 
-function importItems(
-  items: PmItem[],
-  warn: (m: string) => void,
-): CollectionNode[] {
+function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
   return items.map((item): CollectionNode => {
+    ctx.scripts.count += scriptCount(item.event);
     if (Array.isArray(item.item)) {
+      // Folders have no auth of their own here, so their requests get it.
+      const auth = importAuth(item.auth, ctx.warn, ctx.auth);
       return {
         id: uid(),
         type: "folder",
         name: item.name || "Folder",
-        children: importItems(item.item, warn),
+        children: importItems(item.item, { ...ctx, auth }),
       };
     }
     const id = uid();
     return {
       id,
       type: "request",
-      request: { ...importRequest(item, warn), savedId: id },
+      request: { ...importRequest(item, ctx), savedId: id },
     };
   });
 }
 
 export interface ImportResult {
   collection: CollectionFolder;
+  /** The collection's variables, to add as an environment. */
+  variables: KeyValue[];
   warnings: string[];
 }
 
@@ -365,7 +400,18 @@ export function fromPostman(json: unknown): ImportResult {
     );
   }
   const warnings: string[] = [];
-  const children = importItems(data.item, (m) => warnings.push(m));
+  const warn = (m: string) => warnings.push(m);
+  const scripts = { count: scriptCount(data.event) };
+  const children = importItems(data.item, {
+    warn,
+    auth: importAuth(data.auth, warn),
+    scripts,
+  });
+  if (scripts.count) {
+    warn(
+      `${scripts.count} pre-request/test script(s) were skipped, because scripts aren't supported`,
+    );
+  }
   return {
     collection: {
       id: uid(),
@@ -373,6 +419,7 @@ export function fromPostman(json: unknown): ImportResult {
       name: str(data.info.name) || "Imported collection",
       children,
     },
+    variables: rows(data.variable).filter((v) => v.key),
     warnings,
   };
 }

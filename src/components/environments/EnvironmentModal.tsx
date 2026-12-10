@@ -22,6 +22,8 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   const mockServers = useAppStore((s) => s.mockServers);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  /** Id of the environment whose delete is waiting for confirmation. */
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -114,16 +116,41 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                 >
                   {selected.id === activeId ? "Active" : "Set active"}
                 </button>
-                <button
-                  onClick={() => {
-                    deleteEnvironment(selected.id);
-                    setSelectedId(null);
-                  }}
-                  aria-label={`Delete ${selected.name}`}
-                  className="rounded-md border border-zinc-300 p-1.5 text-zinc-500 hover:border-rose-500 hover:text-rose-500 dark:border-zinc-700"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {confirmDelete === selected.id ? (
+                  <span className="flex items-center gap-1 text-sm">
+                    <span className="text-zinc-500">
+                      Delete with {selected.variables.length}{" "}
+                      {selected.variables.length === 1
+                        ? "variable"
+                        : "variables"}
+                      ?
+                    </span>
+                    <button
+                      onClick={() => {
+                        deleteEnvironment(selected.id);
+                        setSelectedId(null);
+                        setConfirmDelete(null);
+                      }}
+                      className="rounded-md bg-rose-600 px-2 py-1.5 text-white"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      onClick={() => setConfirmDelete(null)}
+                      className="px-1.5 py-1.5 text-zinc-500"
+                    >
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    onClick={() => setConfirmDelete(selected.id)}
+                    aria-label={`Delete ${selected.name}`}
+                    className="rounded-md border border-zinc-300 p-1.5 text-zinc-500 hover:border-rose-500 hover:text-rose-500 dark:border-zinc-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
               <KeyValueEditor
                 label="Variables"

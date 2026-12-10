@@ -70,6 +70,14 @@ export interface AppState {
     patch: Partial<Omit<Environment, "id">>,
   ) => void;
   deleteEnvironment: (id: string) => void;
+  /**
+   * Add an environment with these variables (e.g. a Postman collection's)
+   * and make it active if none is.
+   */
+  importEnvironment: (
+    name: string,
+    variables: KeyValue[],
+  ) => { id: string; name: string; activated: boolean };
 
   /** Saved requests. Top-level folders are collections. */
   collections: CollectionFolder[];
@@ -296,6 +304,19 @@ export const useAppStore = create<AppState>()(
             activeEnvironmentId:
               s.activeEnvironmentId === id ? null : s.activeEnvironmentId,
           })),
+
+        importEnvironment: (name, variables) => {
+          const taken = new Set(get().environments.map((e) => e.name));
+          let unique = name || "Imported";
+          for (let n = 2; taken.has(unique); n++) unique = `${name} (${n})`;
+          const env: Environment = { id: uid(), name: unique, variables };
+          const activated = get().activeEnvironmentId === null;
+          set((s) => ({
+            environments: [...s.environments, env],
+            ...(activated ? { activeEnvironmentId: env.id } : {}),
+          }));
+          return { id: env.id, name: unique, activated };
+        },
 
         collections: [],
         addCollection: (name) => {
