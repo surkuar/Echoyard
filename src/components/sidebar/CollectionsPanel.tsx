@@ -22,7 +22,7 @@ import { cn, METHOD_COLORS } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 
-const DRAG_TYPE = "application/x-api-tester-node";
+const DRAG_TYPE = "application/x-echoyard-node";
 
 type DropTarget = { id: string; mode: "into" | "before" } | null;
 

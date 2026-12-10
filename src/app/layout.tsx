@@ -13,12 +13,12 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "API Tester",
-  description: "A web-based API testing client built with Next.js",
+  title: "Echoyard",
+  description: "Echoyard: a web-based API testing client",
 };
 
 // Applies the saved theme before first paint so there's no light/dark flash.
-const themeScript = `(function(){var d=document.documentElement;try{var s=JSON.parse(localStorage.getItem("api-tester")||"{}");var t=(s.state&&s.state.theme)||"system";if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")d.classList.add("dark");}catch(e){d.classList.add("dark");}})();`;
+const themeScript = `(function(){var d=document.documentElement;try{var s=JSON.parse((localStorage.getItem("echoyard")||localStorage.getItem("api-tester"))||"{}");var t=(s.state&&s.state.theme)||"system";if(t==="system")t=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";if(t==="dark")d.classList.add("dark");}catch(e){d.classList.add("dark");}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

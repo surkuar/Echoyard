@@ -19,7 +19,7 @@ export default function Header() {
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-zinc-800">
       <div className="flex items-center gap-2 font-semibold">
         <Zap className="h-5 w-5 text-orange-500" />
-        <span>API Tester</span>
+        <span>Echoyard</span>
       </div>
 
       <div className="flex items-center gap-2">

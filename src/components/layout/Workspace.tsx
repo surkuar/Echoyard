@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useAppStore } from "@/store/useAppStore";
+import { migrateLegacyStorage, useAppStore } from "@/store/useAppStore";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import RequestPane from "@/components/request/RequestPane";
@@ -15,6 +15,7 @@ export default function Workspace() {
 
   // Load persisted state from localStorage once we're in the browser.
   useEffect(() => {
+    migrateLegacyStorage();
     Promise.resolve(useAppStore.persist.rehydrate()).then(() =>
       setHydrated(true),
     );

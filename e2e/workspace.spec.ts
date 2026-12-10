@@ -62,3 +62,20 @@ test("theme can be light, dark or follow the system, and survives a reload", asy
   await expect(html).not.toHaveClass(/dark/);
   await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
 });
+
+test("data saved under the old app name carries over", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem(
+      "api-tester",
+      JSON.stringify({ state: { theme: "light" }, version: 3 }),
+    );
+  });
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Light" })).toBeChecked();
+  expect(
+    await page.evaluate(() => localStorage.getItem("api-tester")),
+  ).toBeNull();
+  await expect(page.getByText("Echoyard", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("Echoyard");
+});

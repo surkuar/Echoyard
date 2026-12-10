@@ -30,7 +30,18 @@ import { variableMap } from "@/lib/variables";
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
 
-export const STORAGE_KEY = "api-tester";
+export const STORAGE_KEY = "echoyard";
+/** Where data was saved before the app was renamed to Echoyard. */
+export const LEGACY_STORAGE_KEY = "api-tester";
+
+/** Move data saved under the old name to the new key, once. */
+export function migrateLegacyStorage(storage: Storage = localStorage): void {
+  const legacy = storage.getItem(LEGACY_STORAGE_KEY);
+  if (legacy === null) return;
+  if (storage.getItem(STORAGE_KEY) === null)
+    storage.setItem(STORAGE_KEY, legacy);
+  storage.removeItem(LEGACY_STORAGE_KEY);
+}
 
 export interface AppState {
   theme: Theme;
