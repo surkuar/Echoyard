@@ -8,7 +8,7 @@ import {
   Server,
   Settings2,
   Sun,
-  Zap,
+  AudioWaveform,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Theme } from "@/store/useAppStore";
@@ -29,10 +29,14 @@ export default function Header() {
     : undefined;
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-zinc-800">
-      <div className="flex items-center gap-2 font-semibold">
-        <Zap className="h-5 w-5 text-orange-500" />
-        <span>Echoyard</span>
+    <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-panel px-4">
+      <div className="flex items-center gap-2.5">
+        <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
+          <AudioWaveform className="h-4 w-4" />
+        </span>
+        <span className="text-[15px] font-semibold tracking-tight">
+          Echoyard
+        </span>
       </div>
 
       <div className="flex items-center gap-2">
@@ -51,8 +55,8 @@ export default function Header() {
             Mock: {mockServer.name}
           </button>
         )}
-        <label className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-sm dark:border-zinc-800">
-          <Globe className="h-4 w-4 text-zinc-500" />
+        <label className="flex items-center gap-1.5 rounded-md border border-line bg-canvas px-2 py-1 text-sm focus-within:border-brand-500">
+          <Globe className="h-4 w-4 text-muted" />
           <select
             value={activeId ?? ""}
             onChange={(e) => setActive(e.target.value || null)}
@@ -69,7 +73,7 @@ export default function Header() {
         </label>
         <button
           onClick={() => setManaging(true)}
-          className="rounded-md p-2 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          className="rounded-md p-2 text-fg-soft hover:bg-hover"
           aria-label="Manage environments"
           title="Manage environments"
         >
@@ -79,13 +83,13 @@ export default function Header() {
         <div
           role="radiogroup"
           aria-label="Theme"
-          className="flex rounded-md border border-zinc-200 p-0.5 dark:border-zinc-800"
+          className="flex rounded-lg bg-hover p-0.5"
         >
           {(
             [
               ["light", "Light", Sun],
               ["dark", "Dark", Moon],
-              ["system", "Auto (match system)", Monitor],
+              ["system", "Auto (follow system)", Monitor],
             ] as [Theme, string, typeof Sun][]
           ).map(([value, label, Icon]) => (
             <button
@@ -96,10 +100,10 @@ export default function Header() {
               title={label}
               onClick={() => setTheme(value)}
               className={cn(
-                "rounded p-1.5",
+                "rounded-md p-1.5",
                 theme === value
-                  ? "bg-zinc-200 text-zinc-900 dark:bg-zinc-700 dark:text-zinc-100"
-                  : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                  ? "bg-thumb text-fg shadow-sm"
+                  : "text-muted hover:text-fg",
               )}
             >
               <Icon className="h-3.5 w-3.5" />

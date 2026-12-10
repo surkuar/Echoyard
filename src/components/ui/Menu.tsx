@@ -52,14 +52,14 @@ export default function Menu({
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="rounded p-0.5 text-zinc-500 hover:bg-zinc-200 hover:text-zinc-800 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+        className="rounded p-0.5 text-muted hover:bg-selected hover:text-fg"
       >
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {open && (
         <div
           role="menu"
-          className="absolute top-full right-0 z-40 mt-1 min-w-40 rounded-md border border-zinc-200 bg-white py-1 text-sm shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
+          className="absolute top-full right-0 z-40 mt-1 min-w-40 rounded-md border border-line bg-raised p-1 text-sm shadow-float"
         >
           {items.map((item) => (
             <button
@@ -71,7 +71,7 @@ export default function Menu({
                 item.onSelect();
               }}
               className={cn(
-                "flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800",
+                "flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-hover",
                 item.danger && "text-rose-600 dark:text-rose-400",
               )}
             >

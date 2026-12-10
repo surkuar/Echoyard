@@ -58,7 +58,7 @@ export default function VariableInput({
         autoComplete="off"
         className={cn(
           text,
-          "relative w-full bg-transparent text-transparent caret-zinc-900 outline-none placeholder:text-zinc-400 dark:caret-zinc-100",
+          "relative w-full bg-transparent text-transparent caret-fg outline-none placeholder:text-subtle",
         )}
       />
       <div
@@ -106,11 +106,11 @@ export default function VariableInput({
         <div
           role="tooltip"
           style={{ left: hover.x, top: hover.y }}
-          className="fixed z-50 max-w-sm rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-800 shadow-lg dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+          className="fixed z-50 max-w-sm rounded-md border border-line bg-raised px-2 py-1 text-xs text-fg shadow-float"
         >
           {hover.variable.resolved ? (
             <>
-              <span className="text-zinc-500">{hover.variable.name} = </span>
+              <span className="text-muted">{hover.variable.name} = </span>
               <span className="font-mono break-all">
                 {hover.variable.value || "(empty)"}
               </span>

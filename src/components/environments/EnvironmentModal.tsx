@@ -42,22 +42,22 @@ export default function EnvironmentModal({ open, onClose }: Props) {
       onClose={onClose}
       onClick={(e) => e.target === dialogRef.current && onClose()}
       aria-label="Manage environments"
-      className="m-auto h-[70vh] w-[min(56rem,92vw)] rounded-lg border border-zinc-200 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-black/50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+      className="m-auto h-[70vh] w-[min(56rem,92vw)] rounded-xl border border-line bg-raised p-0 text-fg shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       <div className="flex h-full flex-col">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <h2 className="font-semibold">Environments</h2>
           <button
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="rounded p-1 hover:bg-hover"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="flex min-h-0 flex-1">
-          <nav className="flex w-56 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
+          <nav className="flex w-56 shrink-0 flex-col border-r border-line">
             <ul className="flex-1 overflow-auto p-2">
               {environments.map((env) => (
                 <li key={env.id}>
@@ -66,8 +66,8 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                     className={cn(
                       "flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm",
                       selected?.id === env.id
-                        ? "bg-orange-500/10 font-medium"
-                        : "hover:bg-zinc-100 dark:hover:bg-zinc-900",
+                        ? "bg-brand-500/10 font-medium"
+                        : "hover:bg-hover",
                     )}
                   >
                     <span className="truncate">{env.name || "Untitled"}</span>
@@ -83,7 +83,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
             </ul>
             <button
               onClick={() => setSelectedId(addEnvironment("New environment"))}
-              className="m-2 flex items-center justify-center gap-1.5 rounded-md border border-dashed border-zinc-300 py-1.5 text-sm text-zinc-600 hover:border-orange-500 dark:border-zinc-700 dark:text-zinc-300"
+              className="m-2 flex items-center justify-center gap-1.5 rounded-md border border-dashed border-line-strong py-1.5 text-sm text-fg-soft hover:bg-hover"
             >
               <Plus className="h-4 w-4" />
               Add environment
@@ -99,7 +99,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                     updateEnvironment(selected.id, { name: e.target.value })
                   }
                   aria-label="Environment name"
-                  className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm font-medium outline-none focus:border-orange-500 dark:border-zinc-700"
+                  className="min-w-0 flex-1 rounded-md border border-line-strong bg-transparent px-2.5 py-1.5 text-sm font-medium outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                 />
                 <button
                   onClick={() =>
@@ -109,7 +109,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                     "rounded-md px-3 py-1.5 text-sm",
                     selected.id === activeId
                       ? "bg-emerald-600 text-white"
-                      : "border border-zinc-300 hover:border-orange-500 dark:border-zinc-700",
+                      : "border border-line-strong hover:bg-hover",
                   )}
                 >
                   {selected.id === activeId ? "Active" : "Set active"}
@@ -120,7 +120,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                     setSelectedId(null);
                   }}
                   aria-label={`Delete ${selected.name}`}
-                  className="rounded-md border border-zinc-300 p-1.5 text-zinc-500 hover:border-rose-500 hover:text-rose-500 dark:border-zinc-700"
+                  className="rounded-md border border-line-strong p-1.5 text-muted hover:border-rose-500 hover:text-rose-500"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -134,16 +134,16 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                   updateEnvironment(selected.id, { variables })
                 }
               />
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-muted">
                 Use variables as {"{{name}}"} in the URL, params, headers, auth
                 and body. They are replaced with the active environment&apos;s
                 values when you send.
               </p>
 
-              <fieldset className="mt-2 flex flex-col gap-2 rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+              <fieldset className="mt-2 flex flex-col gap-2 rounded-md border border-line p-3">
                 <legend className="px-1 text-sm font-medium">Mocking</legend>
                 <label className="flex items-center gap-2 text-sm">
-                  <span className="shrink-0 text-zinc-500">
+                  <span className="shrink-0 text-muted">
                     Answer requests with
                   </span>
                   <select
@@ -157,7 +157,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                       })
                     }
                     aria-label="Mock server"
-                    className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-orange-500 dark:border-zinc-700"
+                    className="min-w-0 flex-1 rounded-md border border-line-strong bg-transparent px-2 py-1 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                   >
                     <option value="">The real API (mocking off)</option>
                     {mockServers.map((m) => (
@@ -185,11 +185,11 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                         },
                       })
                     }
-                    className="accent-orange-500"
+                    className="accent-brand-500"
                   />
                   Send requests that no mock route matches to the real API
                 </label>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-muted">
                   Mock routes match on method and path only, so{" "}
                   <code>{"{{baseUrl}}"}/users/1</code> is answered by a{" "}
                   <code>GET /users/1</code> or <code>GET /users/:id</code>{" "}
@@ -198,7 +198,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
               </fieldset>
             </section>
           ) : (
-            <p className="m-auto text-sm text-zinc-500">No environments yet.</p>
+            <p className="m-auto text-sm text-muted">No environments yet.</p>
           )}
         </div>
       </div>

@@ -19,7 +19,7 @@ export type MockRouteTarget =
   | { kind: "create"; serverId?: string; route: Partial<MockRoute> };
 
 const input =
-  "w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-orange-500 dark:border-zinc-700";
+  "w-full rounded-md border border-line-strong bg-transparent px-2.5 py-1.5 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20";
 
 /** Edit a mock route: method, path, status, delay, headers and body. */
 export default function MockRouteDialog({
@@ -45,7 +45,7 @@ export default function MockRouteDialog({
       onClose={onClose}
       onClick={(e) => e.target === dialogRef.current && onClose()}
       aria-label={target?.kind === "create" ? "New mock route" : "Mock route"}
-      className="m-auto h-[80vh] w-[min(48rem,94vw)] rounded-lg border border-zinc-200 bg-white p-0 text-zinc-900 shadow-2xl backdrop:bg-black/50 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100"
+      className="m-auto h-[80vh] w-[min(48rem,94vw)] rounded-xl border border-line bg-raised p-0 text-fg shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       {target && <Form target={target} onClose={onClose} />}
     </dialog>
@@ -112,7 +112,7 @@ function Form({
   };
 
   if (target.kind === "edit" && !existing) {
-    return <p className="p-6 text-sm text-zinc-500">This route was deleted.</p>;
+    return <p className="p-6 text-sm text-muted">This route was deleted.</p>;
   }
 
   return (
@@ -123,7 +123,7 @@ function Form({
         save();
       }}
     >
-      <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h2 className="font-semibold">
           {target.kind === "create" ? "New mock route" : "Edit mock route"}
         </h2>
@@ -131,7 +131,7 @@ function Form({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="rounded p-1 hover:bg-hover"
         >
           <X className="h-4 w-4" />
         </button>
@@ -141,7 +141,7 @@ function Form({
         {target.kind === "create" && (
           <div className="flex gap-2">
             <label className="flex flex-1 flex-col gap-1 text-sm">
-              <span className="text-zinc-500">Mock server</span>
+              <span className="text-muted">Mock server</span>
               <select
                 value={serverId}
                 onChange={(e) => setServerId(e.target.value)}
@@ -158,7 +158,7 @@ function Form({
             </label>
             {serverId === NEW_SERVER && (
               <label className="flex flex-1 flex-col gap-1 text-sm">
-                <span className="text-zinc-500">New server name</span>
+                <span className="text-muted">New server name</span>
                 <input
                   value={newServerName}
                   onChange={(e) => setNewServerName(e.target.value)}
@@ -171,7 +171,7 @@ function Form({
         )}
 
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-zinc-500">Name (optional)</span>
+          <span className="text-muted">Name (optional)</span>
           <input
             value={route.name}
             onChange={(e) => patch({ name: e.target.value })}
@@ -182,7 +182,7 @@ function Form({
 
         <div className="flex gap-2">
           <label className="flex w-32 flex-col gap-1 text-sm">
-            <span className="text-zinc-500">Method</span>
+            <span className="text-muted">Method</span>
             <select
               value={route.method}
               onChange={(e) =>
@@ -198,7 +198,7 @@ function Form({
             </select>
           </label>
           <label className="flex flex-1 flex-col gap-1 text-sm">
-            <span className="text-zinc-500">Path</span>
+            <span className="text-muted">Path</span>
             <input
               value={route.path}
               onChange={(e) => patch({ path: e.target.value })}
@@ -208,7 +208,7 @@ function Form({
             />
           </label>
           <label className="flex w-24 flex-col gap-1 text-sm">
-            <span className="text-zinc-500">Status</span>
+            <span className="text-muted">Status</span>
             <input
               type="number"
               min={200}
@@ -220,7 +220,7 @@ function Form({
             />
           </label>
           <label className="flex w-28 flex-col gap-1 text-sm">
-            <span className="text-zinc-500">Delay (ms)</span>
+            <span className="text-muted">Delay (ms)</span>
             <input
               type="number"
               min={0}
@@ -239,12 +239,12 @@ function Form({
             type="checkbox"
             checked={route.enabled}
             onChange={(e) => patch({ enabled: e.target.checked })}
-            className="accent-orange-500"
+            className="accent-brand-500"
           />
           Enabled
         </label>
 
-        <div className="flex items-center justify-between border-b border-zinc-200 dark:border-zinc-800">
+        <div className="flex items-center justify-between border-b border-line">
           <div role="tablist" className="flex gap-4 text-sm">
             {(["Body", "Headers"] as const).map((t) => (
               <button
@@ -256,8 +256,8 @@ function Form({
                 className={cn(
                   "py-2",
                   tab === t
-                    ? "border-b-2 border-orange-500 font-medium"
-                    : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                    ? "border-b-2 border-brand-500 font-medium"
+                    : "text-muted hover:text-fg",
                 )}
               >
                 {t}
@@ -275,7 +275,7 @@ function Form({
                   patch({ bodyLanguage: e.target.value as RawLanguage })
                 }
                 aria-label="Mock body language"
-                className="rounded border border-zinc-300 bg-transparent px-1.5 py-0.5 dark:border-zinc-700"
+                className="rounded border border-line-strong bg-transparent px-1.5 py-0.5"
               >
                 <option value="json">JSON</option>
                 <option value="xml">XML</option>
@@ -287,7 +287,7 @@ function Form({
                   const r = beautify(route.body, route.bodyLanguage);
                   if (r.ok) patch({ body: r.text });
                 }}
-                className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-hover"
               >
                 <Wand2 className="h-3.5 w-3.5" />
                 Beautify
@@ -297,7 +297,7 @@ function Form({
         </div>
 
         {tab === "Body" ? (
-          <div className="min-h-48 flex-1 rounded-md border border-zinc-200 dark:border-zinc-800">
+          <div className="min-h-48 flex-1 rounded-md border border-line">
             <CodeEditor
               value={route.body}
               onChange={(body) => patch({ body })}
@@ -316,7 +316,7 @@ function Form({
           />
         )}
 
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           Paths can capture segments with <code>:name</code> and the rest with a
           final <code>*</code>. In the body and header values you can use{" "}
           <code>{"{{params.id}}"}</code>, <code>{"{{query.page}}"}</code>,{" "}
@@ -326,7 +326,7 @@ function Form({
         </p>
       </div>
 
-      <div className="flex items-center justify-end gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
+      <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-3">
         {error && (
           <p role="alert" className="mr-auto text-sm text-rose-500">
             {error}
@@ -335,13 +335,13 @@ function Form({
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm dark:border-zinc-700"
+          className="rounded-md border border-line-strong px-3 py-1.5 text-sm"
         >
           Cancel
         </button>
         <button
           type="submit"
-          className="rounded-md bg-orange-500 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-600"
+          className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
         >
           {target.kind === "create" ? "Create mock" : "Save"}
         </button>

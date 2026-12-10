@@ -1,5 +1,6 @@
 "use client";
 
+import EmptyState from "@/components/ui/EmptyState";
 import { useRef, useState } from "react";
 import {
   Check,
@@ -44,13 +45,13 @@ export default function MocksPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-1.5 dark:border-zinc-800">
+      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
         <button
           onClick={() => {
             const id = addMockServer("New mock server");
             setEditing({ id, field: "name" });
           }}
-          className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-hover"
         >
           <Plus className="h-3.5 w-3.5" />
           New mock server
@@ -60,13 +61,13 @@ export default function MocksPanel() {
       {error && <ErrorNotice message={error} />}
 
       {!loaded ? (
-        <p className="m-auto text-sm text-zinc-500">Loading mocks…</p>
+        <p className="m-auto text-sm text-muted">Loading mocks…</p>
       ) : servers.length === 0 ? (
-        <p className="m-auto max-w-60 p-6 text-center text-sm text-zinc-500">
-          No mock servers yet. Create one and add routes, or send a request and
-          click <strong>Mock</strong> on its response. Then pick the server for
-          an environment to answer its requests with mocks.
-        </p>
+        <EmptyState icon={Server} title="No mock servers yet">
+          Create one and add routes, or click{" "}
+          <strong className="text-fg-soft">Mock</strong> on any response. Then
+          pick the server in an environment to serve its requests.
+        </EmptyState>
       ) : (
         <ul aria-label="Mock servers" className="flex-1 overflow-auto py-1">
           {servers.map((server) => (
@@ -107,7 +108,7 @@ function ErrorNotice({ message }: { message: string }) {
       <button
         onClick={() => useAppStore.setState({ mockError: null })}
         aria-label="Dismiss"
-        className="absolute top-1 right-1 text-zinc-500"
+        className="absolute top-1 right-1 text-muted"
       >
         <X className="h-3.5 w-3.5" />
       </button>
@@ -165,14 +166,14 @@ function ServerItem({
 
   return (
     <li>
-      <div className="group flex items-center gap-1 px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+      <div className="group flex items-center gap-1 px-2 py-1 hover:bg-hover">
         <button
           onClick={onToggle}
           aria-label={
             open ? `Collapse ${server.name}` : `Expand ${server.name}`
           }
           aria-expanded={open}
-          className="text-zinc-500"
+          className="text-muted"
         >
           {open ? (
             <ChevronDown className="h-4 w-4" />
@@ -180,7 +181,7 @@ function ServerItem({
             <ChevronRight className="h-4 w-4" />
           )}
         </button>
-        <Server className="h-4 w-4 shrink-0 text-orange-500" />
+        <Server className="h-4 w-4 shrink-0 text-brand-500" />
         {editing === "name" ? (
           <InlineInput
             initial={server.name}
@@ -200,7 +201,7 @@ function ServerItem({
           onClick={onAddRoute}
           aria-label={`Add route to ${server.name}`}
           title="Add route"
-          className="rounded p-0.5 text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-200 focus:opacity-100 dark:hover:bg-zinc-700"
+          className="rounded p-0.5 text-muted opacity-0 group-hover:opacity-100 hover:bg-selected focus:opacity-100"
         >
           <Plus className="h-4 w-4" />
         </button>
@@ -242,7 +243,7 @@ function ServerItem({
 
       {open && (
         <>
-          <div className="flex items-center gap-1 pr-2 pl-8 text-[11px] text-zinc-500">
+          <div className="flex items-center gap-1 pr-2 pl-8 text-[11px] text-muted">
             {editing === "slug" ? (
               <InlineInput
                 initial={server.slug}
@@ -259,7 +260,7 @@ function ServerItem({
                   onClick={copyUrl}
                   aria-label={`Copy URL of ${server.name}`}
                   title="Copy URL"
-                  className="rounded p-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                  className="rounded p-0.5 hover:bg-selected"
                 >
                   {copied ? (
                     <Check className="h-3.5 w-3.5 text-emerald-500" />
@@ -271,7 +272,7 @@ function ServerItem({
             )}
           </div>
           {server.routes.length === 0 ? (
-            <p className="py-1 pl-8 text-xs text-zinc-500">No routes yet.</p>
+            <p className="py-1 pl-8 text-xs text-muted">No routes yet.</p>
           ) : (
             <ul aria-label={`Routes of ${server.name}`}>
               {server.routes.map((r) => {
@@ -279,7 +280,7 @@ function ServerItem({
                 return (
                   <li
                     key={r.id}
-                    className="group flex items-center gap-1.5 py-1 pr-2 pl-7 hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    className="group flex items-center gap-1.5 py-1 pr-2 pl-7 hover:bg-hover"
                   >
                     <input
                       type="checkbox"
@@ -290,7 +291,7 @@ function ServerItem({
                         })
                       }
                       aria-label={`Enable ${label}`}
-                      className="accent-orange-500"
+                      className="accent-brand-500"
                     />
                     <button
                       onClick={() => onOpenRoute(r.id)}
@@ -304,7 +305,7 @@ function ServerItem({
                         className={cn(
                           "w-12 shrink-0 font-mono text-[10px] font-bold",
                           r.method === "ANY"
-                            ? "text-zinc-500"
+                            ? "text-muted"
                             : METHOD_COLORS[r.method as HttpMethod],
                         )}
                       >
@@ -313,7 +314,7 @@ function ServerItem({
                       <span className="min-w-0 flex-1 truncate font-mono">
                         {r.name || r.path}
                       </span>
-                      <span className="text-zinc-500">{r.status}</span>
+                      <span className="text-muted">{r.status}</span>
                     </button>
                     <Menu
                       label={`Actions for ${label}`}
@@ -380,7 +381,7 @@ function InlineInput({
         if (e.key === "Enter") finish(true);
         if (e.key === "Escape") finish(false);
       }}
-      className="min-w-0 flex-1 rounded border border-orange-500 bg-transparent px-1 py-0.5 font-sans text-sm text-zinc-900 outline-none dark:text-zinc-100"
+      className="min-w-0 flex-1 rounded border border-brand-500 bg-transparent px-1 py-0.5 font-sans text-sm text-fg outline-none"
     />
   );
 }

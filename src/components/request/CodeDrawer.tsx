@@ -44,24 +44,24 @@ export default function CodeDrawer({
   return (
     <aside
       aria-label="Code snippet"
-      className="fixed top-12 right-0 bottom-0 z-30 flex w-[min(36rem,90vw)] flex-col border-l border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950"
+      className="fixed top-12 right-0 bottom-0 z-30 flex w-[min(36rem,90vw)] flex-col border-l border-line bg-raised shadow-2xl"
     >
-      <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-2 dark:border-zinc-800">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2">
         <h2 className="text-sm font-semibold">Code snippet</h2>
         <button
           onClick={onClose}
           aria-label="Close code snippet"
-          className="rounded p-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="rounded p-1 hover:bg-hover"
         >
           <X className="h-4 w-4" />
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 text-xs dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs">
         <div
           role="tablist"
           aria-label="Language"
-          className="flex overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-800"
+          className="flex rounded-md bg-hover p-0.5"
         >
           {SNIPPET_LANGUAGES.map((l) => (
             <button
@@ -70,22 +70,22 @@ export default function CodeDrawer({
               aria-selected={lang === l.id}
               onClick={() => setLang(l.id)}
               className={cn(
-                "px-2 py-1",
+                "rounded px-2 py-1",
                 lang === l.id
-                  ? "bg-orange-500 text-white"
-                  : "hover:bg-zinc-100 dark:hover:bg-zinc-800",
+                  ? "bg-thumb font-medium text-fg shadow-sm"
+                  : "text-muted hover:text-fg",
               )}
             >
               {l.label}
             </button>
           ))}
         </div>
-        <label className="flex items-center gap-1.5 text-zinc-600 dark:text-zinc-300">
+        <label className="flex items-center gap-1.5 text-fg-soft">
           <input
             type="checkbox"
             checked={resolve}
             onChange={(e) => setResolve(e.target.checked)}
-            className="accent-orange-500"
+            className="accent-brand-500"
           />
           Resolve variables
         </label>
@@ -95,7 +95,7 @@ export default function CodeDrawer({
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           }}
-          className="ml-auto flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 hover:border-orange-500 dark:border-zinc-700"
+          className="ml-auto flex items-center gap-1 rounded-md border border-line-strong px-2 py-1 hover:bg-hover"
         >
           {copied ? (
             <Check className="h-3.5 w-3.5 text-emerald-500" />

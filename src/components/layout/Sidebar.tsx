@@ -13,11 +13,11 @@ export default function Sidebar() {
   const [tab, setTab] = useState<Tab>("collections");
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
+    <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-panel">
       <div
         role="tablist"
         aria-label="Sidebar"
-        className="flex border-b border-zinc-200 text-sm dark:border-zinc-800"
+        className="m-2 flex rounded-lg bg-hover p-0.5 text-xs"
       >
         {(
           [
@@ -32,13 +32,13 @@ export default function Sidebar() {
             aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={cn(
-              "flex flex-1 items-center justify-center gap-1.5 py-2.5",
+              "flex flex-1 items-center justify-center gap-1 rounded-md py-1.5",
               tab === id
-                ? "border-b-2 border-orange-500 font-medium"
-                : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                ? "bg-thumb font-medium text-fg shadow-sm"
+                : "text-muted hover:text-fg",
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className="h-3.5 w-3.5" />
             {label}
           </button>
         ))}

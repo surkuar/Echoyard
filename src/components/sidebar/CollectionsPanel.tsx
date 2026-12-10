@@ -1,7 +1,9 @@
 "use client";
 
+import EmptyState from "@/components/ui/EmptyState";
 import { useRef, useState } from "react";
 import {
+  FolderTree,
   ChevronDown,
   ChevronRight,
   Copy,
@@ -72,21 +74,21 @@ export default function CollectionsPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-1.5 dark:border-zinc-800">
+      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
         <button
           onClick={() => {
             const id = addCollection("New collection");
             setRenaming(id);
             toggle(id, true);
           }}
-          className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-hover"
         >
           <Plus className="h-3.5 w-3.5" />
           New collection
         </button>
         <button
           onClick={() => fileRef.current?.click()}
-          className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-hover"
           title="Import a Postman v2.1 collection"
         >
           <Upload className="h-3.5 w-3.5" />
@@ -122,7 +124,7 @@ export default function CollectionsPanel() {
           <button
             onClick={() => setNotice(null)}
             aria-label="Dismiss"
-            className="absolute top-1 right-1 text-zinc-500"
+            className="absolute top-1 right-1 text-muted"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -130,10 +132,9 @@ export default function CollectionsPanel() {
       )}
 
       {collections.length === 0 ? (
-        <p className="m-auto max-w-56 p-6 text-center text-sm text-zinc-500">
-          No collections yet. Create one, import a Postman collection, or click
-          Save on a request.
-        </p>
+        <EmptyState icon={FolderTree} title="No collections yet">
+          Save a request to start one, or import a Postman collection.
+        </EmptyState>
       ) : (
         <ul
           role="tree"
@@ -313,26 +314,24 @@ function TreeNode({
         style={{ paddingLeft: `${depth * 14 + 6}px` }}
         className={cn(
           "group flex cursor-pointer items-center gap-1.5 py-1 pr-2",
-          node.id === activeId
-            ? "bg-orange-500/10"
-            : "hover:bg-zinc-100 dark:hover:bg-zinc-900",
+          node.id === activeId ? "bg-brand-500/10" : "hover:bg-hover",
           drop?.mode === "into" &&
-            "bg-orange-500/15 ring-1 ring-orange-500 ring-inset",
+            "bg-brand-500/15 ring-1 ring-brand-500 ring-inset",
           drop?.mode === "before" &&
-            "shadow-[inset_0_2px_0_0_var(--color-orange-500)]",
+            "shadow-[inset_0_2px_0_0_var(--color-brand-500)]",
         )}
       >
         {isFolder ? (
           <>
             {open ? (
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-subtle" />
             ) : (
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-subtle" />
             )}
             {open ? (
-              <FolderOpen className="h-4 w-4 shrink-0 text-zinc-500" />
+              <FolderOpen className="h-4 w-4 shrink-0 text-muted" />
             ) : (
-              <Folder className="h-4 w-4 shrink-0 text-zinc-500" />
+              <Folder className="h-4 w-4 shrink-0 text-muted" />
             )}
           </>
         ) : (
@@ -376,7 +375,7 @@ function TreeNode({
             </button>
             <button
               onClick={() => setConfirmDelete(false)}
-              className="px-1 text-zinc-500"
+              className="px-1 text-muted"
             >
               Cancel
             </button>
@@ -395,7 +394,7 @@ function TreeNode({
           {node.children.length === 0 ? (
             <li
               style={{ paddingLeft: `${(depth + 1) * 14 + 26}px` }}
-              className="py-1 text-xs text-zinc-400"
+              className="py-1 text-xs text-subtle"
             >
               Empty
             </li>
@@ -439,7 +438,7 @@ function RenameInput({
       }}
       onBlur={() => onDone(value)}
       aria-label="Name"
-      className="min-w-0 flex-1 rounded border border-orange-500 bg-transparent px-1 text-sm outline-none"
+      className="min-w-0 flex-1 rounded border border-brand-500 bg-transparent px-1 text-sm outline-none"
     />
   );
 }

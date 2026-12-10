@@ -1,7 +1,8 @@
 "use client";
 
+import EmptyState from "@/components/ui/EmptyState";
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import type { HistoryEntry } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
@@ -37,9 +38,9 @@ export default function HistoryPanel() {
 
   if (history.length === 0) {
     return (
-      <p className="m-auto max-w-56 p-6 text-center text-sm text-zinc-500">
-        No history yet. Requests you send will appear here.
-      </p>
+      <EmptyState icon={History} title="No history yet">
+        Every request you send is logged here, newest first.
+      </EmptyState>
     );
   }
 
@@ -53,8 +54,8 @@ export default function HistoryPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between border-b border-zinc-200 px-3 py-1.5 text-xs dark:border-zinc-800">
-        <span className="text-zinc-500">{history.length} requests</span>
+      <div className="flex items-center justify-between border-b border-line px-3 py-1.5 text-xs">
+        <span className="text-muted">{history.length} requests</span>
         {confirmClear ? (
           <span className="flex items-center gap-1">
             <button
@@ -68,7 +69,7 @@ export default function HistoryPanel() {
             </button>
             <button
               onClick={() => setConfirmClear(false)}
-              className="px-1 text-zinc-500"
+              className="px-1 text-muted"
             >
               Cancel
             </button>
@@ -76,7 +77,7 @@ export default function HistoryPanel() {
         ) : (
           <button
             onClick={() => setConfirmClear(true)}
-            className="rounded px-1.5 py-0.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
           >
             Clear
           </button>
@@ -86,7 +87,7 @@ export default function HistoryPanel() {
       <div className="min-h-0 flex-1 overflow-auto" aria-label="History">
         {groups.map((g) => (
           <section key={g.label}>
-            <h3 className="sticky top-0 bg-white/90 px-3 py-1 text-xs font-medium text-zinc-500 backdrop-blur dark:bg-zinc-950/90">
+            <h3 className="sticky top-0 bg-panel/90 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase backdrop-blur">
               {g.label}
             </h3>
             <ul>
@@ -98,7 +99,7 @@ export default function HistoryPanel() {
                     onClick={() => openHistory(h.id)}
                     onKeyDown={(e) => e.key === "Enter" && openHistory(h.id)}
                     title={h.error ?? h.request.url}
-                    className="group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-900"
+                    className="group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs hover:bg-hover"
                   >
                     <span
                       className={cn(
@@ -112,7 +113,7 @@ export default function HistoryPanel() {
                       <span className="block truncate font-mono">
                         {h.request.url || "(no URL)"}
                       </span>
-                      <span className="flex gap-2 text-[10px] text-zinc-500">
+                      <span className="flex gap-2 text-[10px] text-muted">
                         <span className={statusClass(h)}>
                           {h.error ? "Error" : h.status}
                         </span>
@@ -131,7 +132,7 @@ export default function HistoryPanel() {
                         deleteHistory(h.id);
                       }}
                       aria-label="Delete history entry"
-                      className="shrink-0 rounded p-0.5 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100"
+                      className="shrink-0 rounded p-0.5 text-subtle opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

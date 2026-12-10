@@ -5,22 +5,22 @@ import type { AuthConfig } from "@/lib/types";
 import { useAppStore } from "@/store/useAppStore";
 
 const input =
-  "w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none focus:border-orange-500 dark:border-zinc-700";
+  "w-full rounded-md border border-line-strong bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="grid grid-cols-[8rem_1fr] items-center gap-3 text-sm">
-      <span className="text-zinc-500">{label}</span>
+      <span className="text-muted">{label}</span>
       {children}
     </label>
   );
 }
 
 const TYPES: { value: AuthConfig["type"]; label: string }[] = [
-  { value: "none", label: "No Auth" },
-  { value: "bearer", label: "Bearer Token" },
-  { value: "basic", label: "Basic Auth" },
-  { value: "apikey", label: "API Key" },
+  { value: "none", label: "No auth" },
+  { value: "bearer", label: "Bearer token" },
+  { value: "basic", label: "Basic auth" },
+  { value: "apikey", label: "API key" },
 ];
 
 function defaults(type: AuthConfig["type"]): AuthConfig {
@@ -59,7 +59,7 @@ export default function AuthEditor() {
       </Field>
 
       {auth.type === "none" && (
-        <p className="text-sm text-zinc-500">
+        <p className="text-sm text-muted">
           This request does not use any authorization.
         </p>
       )}
@@ -129,14 +129,14 @@ export default function AuthEditor() {
               className={input + " font-sans"}
             >
               <option value="header">Header</option>
-              <option value="query">Query params</option>
+              <option value="query">Query parameters</option>
             </select>
           </Field>
         </>
       )}
 
       {auth.type !== "none" && (
-        <p className="text-xs text-zinc-500">
+        <p className="text-xs text-muted">
           You can use {"{{variables}}"} here. They are resolved from the active
           environment when you send.
         </p>

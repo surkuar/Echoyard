@@ -86,23 +86,24 @@ export default function RequestPane() {
           value={draft.name}
           onChange={(e) => updateDraft({ name: e.target.value })}
           aria-label="Request name"
-          className="min-w-0 flex-1 truncate rounded bg-transparent px-1 py-0.5 font-medium outline-none hover:bg-zinc-100 focus:bg-zinc-100 dark:hover:bg-zinc-900 dark:focus:bg-zinc-900"
+          className="min-w-0 flex-1 truncate rounded bg-transparent px-1 py-0.5 font-medium outline-none hover:bg-hover focus:bg-hover"
         />
         {isSaved ? (
           dirty && (
             <span
-              className="text-xs text-amber-600 dark:text-amber-400"
-              title="Unsaved changes"
+              className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400"
+              title="Save with Ctrl/⌘+S"
             >
-              ● Unsaved changes
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
+              Unsaved changes
             </span>
           )
         ) : (
-          <span className="text-xs text-zinc-500">Not saved</span>
+          <span className="text-xs text-muted">Draft</span>
         )}
         <button
           onClick={newDraft}
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-fg"
           title="New request"
         >
           <FilePlus2 className="h-3.5 w-3.5" />
@@ -116,7 +117,7 @@ export default function RequestPane() {
           void send();
         }}
       >
-        <div className="flex min-w-0 flex-1 rounded-md border border-zinc-300 focus-within:border-orange-500 dark:border-zinc-700">
+        <div className="flex min-w-0 flex-1 rounded-md border border-line-strong focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
           <select
             value={draft.method}
             onChange={(e) =>
@@ -124,7 +125,7 @@ export default function RequestPane() {
             }
             aria-label="HTTP method"
             className={cn(
-              "w-28 shrink-0 rounded-l-md border-r border-zinc-300 bg-zinc-50 px-2 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-900",
+              "w-28 shrink-0 rounded-l-md border-r border-line-strong bg-panel px-2.5 font-mono text-sm font-semibold outline-none",
               METHOD_COLORS[draft.method],
             )}
           >
@@ -145,7 +146,7 @@ export default function RequestPane() {
         <button
           type="submit"
           disabled={sending || !draft.url.trim()}
-          className="flex items-center gap-1.5 rounded-md bg-orange-500 px-4 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-60"
+          className="flex items-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
         >
           {sending ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -160,7 +161,7 @@ export default function RequestPane() {
           title={
             isSaved ? "Save (Ctrl/⌘+S)" : "Save to a collection (Ctrl/⌘+S)"
           }
-          className="flex items-center gap-1.5 rounded-md border border-zinc-300 px-3 text-sm hover:border-orange-500 dark:border-zinc-700"
+          className="flex items-center gap-1.5 rounded-md border border-line-strong px-3 text-sm hover:bg-hover"
         >
           {savedFlash ? (
             <Check className="h-4 w-4 text-emerald-500" />
@@ -175,10 +176,10 @@ export default function RequestPane() {
           aria-pressed={codeOpen}
           title="Generate code"
           className={cn(
-            "flex items-center gap-1.5 rounded-md border px-3 text-sm hover:border-orange-500",
+            "flex items-center gap-1.5 rounded-md border px-3 text-sm hover:bg-hover",
             codeOpen
-              ? "border-orange-500"
-              : "border-zinc-300 dark:border-zinc-700",
+              ? "border-brand-500/60 bg-brand-500/10 text-brand-700 dark:text-brand-300"
+              : "border-line-strong",
           )}
         >
           <Code2 className="h-4 w-4" />
@@ -191,7 +192,7 @@ export default function RequestPane() {
       <div
         role="tablist"
         aria-label="Request options"
-        className="flex gap-4 border-b border-zinc-200 px-3 text-sm dark:border-zinc-800"
+        className="flex gap-4 border-b border-line px-3 text-sm"
       >
         {TABS.map((t) => {
           const b = badge(t);
@@ -204,14 +205,21 @@ export default function RequestPane() {
               className={cn(
                 "-mb-px flex items-center gap-1 py-2",
                 tab === t
-                  ? "border-b-2 border-orange-500 font-medium"
-                  : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200",
+                  ? "border-b-2 border-brand-500 font-medium text-fg"
+                  : "text-muted hover:text-fg",
               )}
             >
               {t}
               {b !== null && (
-                <span className="text-xs text-emerald-600 dark:text-emerald-400">
-                  {typeof b === "number" ? `(${b})` : b}
+                <span
+                  className={cn(
+                    "tabular text-[11px] font-medium",
+                    typeof b === "number"
+                      ? "rounded-full bg-hover px-1.5 text-muted"
+                      : "text-brand-500",
+                  )}
+                >
+                  {b}
                 </span>
               )}
             </button>

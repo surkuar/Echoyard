@@ -3,9 +3,121 @@
 /* Class-based dark mode: <html class="dark"> */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens. Components use the semantic names (bg-canvas, text-muted,
+ * border-line, bg-brand-600, text-syn-key, ...) instead of raw palette colours,
+ * so Light and Dark stay in step and the look can be retuned here in one place.
+ */
+:root {
+  /* Surfaces, from the page back to floating layers. */
+  --ey-canvas: #ffffff;
+  --ey-panel: #f8f8fa;
+  --ey-raised: #ffffff;
+  --ey-sunken: #f4f4f6;
+  --ey-hover: #f0f0f3;
+  --ey-selected: #e8e8ed;
+  --ey-thumb: #ffffff; /* selected segment of a segmented control */
+
+  /* Lines. */
+  --ey-line-faint: #f0f0f3;
+  --ey-line: #e4e4e9;
+  --ey-line-strong: #d2d2d9;
+
+  /* Text. */
+  --ey-fg: #17171c;
+  --ey-fg-soft: #4a4a55;
+  --ey-muted: #6a6a76;
+  --ey-subtle: #9e9eaa;
+
+  /* Syntax (JSON tree and code editors). */
+  --ey-syn-key: #3b4bc8;
+  --ey-syn-string: #0b7a55;
+  --ey-syn-number: #b4530a;
+  --ey-syn-bool: #8b3fd1;
+  --ey-syn-null: #6a6a76;
+  --ey-syn-punct: #8a8a96;
+  --ey-syn-tag: #c0306b;
+  --ey-mark: #fde68a;
+
+  --ey-shadow: 0 1px 2px rgb(16 16 24 / 0.06), 0 8px 24px rgb(16 16 24 / 0.08);
+}
+
+.dark {
+  --ey-canvas: #0d0d11;
+  --ey-panel: #121217;
+  --ey-raised: #18181f;
+  --ey-sunken: #0a0a0d;
+  --ey-hover: #1c1c24;
+  --ey-selected: #24242d;
+  --ey-thumb: #2c2c36;
+
+  --ey-line-faint: #18181e;
+  --ey-line: #23232b;
+  --ey-line-strong: #33333d;
+
+  --ey-fg: #ececf1;
+  --ey-fg-soft: #c3c3cc;
+  --ey-muted: #9696a3;
+  --ey-subtle: #64646f;
+
+  --ey-syn-key: #a5b4fc;
+  --ey-syn-string: #6ee7b7;
+  --ey-syn-number: #fdba74;
+  --ey-syn-bool: #d8b4fe;
+  --ey-syn-null: #9696a3;
+  --ey-syn-punct: #6f6f7c;
+  --ey-syn-tag: #f9a8d4;
+  --ey-mark: #a16207;
+
+  --ey-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
+}
+
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    var(--font-geist-mono), ui-monospace, "SFMono-Regular", monospace;
+
+  --color-canvas: var(--ey-canvas);
+  --color-panel: var(--ey-panel);
+  --color-raised: var(--ey-raised);
+  --color-sunken: var(--ey-sunken);
+  --color-hover: var(--ey-hover);
+  --color-selected: var(--ey-selected);
+  --color-thumb: var(--ey-thumb);
+
+  --color-line-faint: var(--ey-line-faint);
+  --color-line: var(--ey-line);
+  --color-line-strong: var(--ey-line-strong);
+
+  --color-fg: var(--ey-fg);
+  --color-fg-soft: var(--ey-fg-soft);
+  --color-muted: var(--ey-muted);
+  --color-subtle: var(--ey-subtle);
+
+  --color-syn-key: var(--ey-syn-key);
+  --color-syn-string: var(--ey-syn-string);
+  --color-syn-number: var(--ey-syn-number);
+  --color-syn-bool: var(--ey-syn-bool);
+  --color-syn-null: var(--ey-syn-null);
+  --color-syn-punct: var(--ey-syn-punct);
+  --color-syn-tag: var(--ey-syn-tag);
+  --color-mark: var(--ey-mark);
+
+  --shadow-float: var(--ey-shadow);
+}
+
+/* Brand accent: indigo. Swap these to re-brand the whole app. */
+@theme {
+  --color-brand-50: oklch(96.2% 0.018 272.314);
+  --color-brand-100: oklch(93% 0.034 272.788);
+  --color-brand-200: oklch(87% 0.065 274.039);
+  --color-brand-300: oklch(78.5% 0.115 274.713);
+  --color-brand-400: oklch(67.3% 0.182 276.935);
+  --color-brand-500: oklch(58.5% 0.233 277.117);
+  --color-brand-600: oklch(51.1% 0.262 276.966);
+  --color-brand-700: oklch(45.7% 0.24 277.023);
+  --color-brand-800: oklch(39.8% 0.195 277.366);
+  --color-brand-900: oklch(35.9% 0.144 278.697);
 }
 
 @layer base {
@@ -16,6 +128,69 @@
     color-scheme: dark;
   }
   body {
-    @apply bg-white font-sans text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+    @apply bg-canvas font-sans text-fg;
   }
+  ::selection {
+    @apply bg-brand-500/25;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-1 outline-brand-500;
+  }
+  /* Numbers that change (timings, sizes, counts) shouldn't jiggle. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/*
+ * CodeMirror: use the app's monospace and syntax tokens in both themes.
+ * Kept outside @layer so it beats the styles CodeMirror injects at runtime.
+ */
+.ey-code .cm-editor {
+  height: 100%;
+  background: transparent;
+  color: var(--ey-fg);
+}
+.ey-code .cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 1.6;
+}
+.ey-code .cm-editor .cm-gutters {
+  border-right: 1px solid var(--ey-line-faint);
+  background: transparent;
+  color: var(--ey-subtle);
+}
+.ey-code .cm-editor .cm-activeLine,
+.ey-code .cm-editor .cm-activeLineGutter {
+  background: color-mix(in oklab, var(--color-brand-500) 6%, transparent);
+}
+.ey-code .cm-editor .cm-cursor {
+  border-left-color: var(--ey-fg);
+}
+.ey-code .cm-editor.cm-focused {
+  outline: none;
+}
+.ey-code .cm-editor .cm-selectionBackground,
+.ey-code .cm-editor.cm-focused .cm-selectionBackground,
+.ey-code .cm-editor .cm-content ::selection {
+  background: color-mix(in oklab, var(--color-brand-500) 22%, transparent);
+}
+.ey-code .cm-editor .cm-placeholder {
+  color: var(--ey-subtle);
+}
+.ey-code .cm-editor .cm-foldPlaceholder {
+  border-color: var(--ey-line);
+  background: var(--ey-hover);
+  color: var(--ey-muted);
+}
+.ey-code .cm-editor .cm-panels {
+  border-color: var(--ey-line);
+  background: var(--ey-panel);
+  color: var(--ey-fg);
+}
+.ey-code .cm-editor .cm-searchMatch {
+  background: color-mix(in oklab, var(--ey-mark) 60%, transparent);
+}
+.ey-code .cm-editor .cm-matchingBracket {
+  background: color-mix(in oklab, var(--color-brand-500) 18%, transparent);
 }

@@ -44,7 +44,7 @@ export default function BodyEditor() {
               name="body-mode"
               checked={body.mode === m.value}
               onChange={() => set({ mode: m.value })}
-              className="accent-orange-500"
+              className="accent-brand-500"
             />
             {m.label}
           </label>
@@ -58,7 +58,7 @@ export default function BodyEditor() {
                 set({ rawLanguage: e.target.value as RawLanguage })
               }
               aria-label="Raw body language"
-              className="rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-xs dark:border-zinc-700"
+              className="rounded-md border border-line-strong bg-transparent px-2 py-1 text-xs"
             >
               <option value="json">JSON</option>
               <option value="xml">XML</option>
@@ -73,7 +73,7 @@ export default function BodyEditor() {
                     set({ raw: out.text });
                   } else setError(out.error);
                 }}
-                className="flex items-center gap-1 rounded-md border border-zinc-300 px-2 py-1 text-xs hover:border-orange-500 dark:border-zinc-700"
+                className="flex items-center gap-1 rounded-md border border-line-strong px-2 py-1 text-xs hover:bg-hover"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 Beautify {body.rawLanguage.toUpperCase()}
@@ -94,9 +94,7 @@ export default function BodyEditor() {
       )}
 
       {body.mode === "none" && (
-        <p className="text-sm text-zinc-500">
-          This request does not have a body.
-        </p>
+        <p className="text-sm text-muted">This request does not have a body.</p>
       )}
       {body.mode === "form-data" && (
         <KeyValueEditor
@@ -115,7 +113,7 @@ export default function BodyEditor() {
       {body.mode === "raw" && (
         <div
           className={cn(
-            "min-h-40 flex-1 overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-800",
+            "min-h-40 flex-1 overflow-hidden rounded-md border border-line",
           )}
         >
           <CodeEditor

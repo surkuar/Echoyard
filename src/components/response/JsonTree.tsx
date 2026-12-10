@@ -25,7 +25,7 @@ function Highlight({ text, search }: { text: string; search: string }) {
   while (at !== -1) {
     if (at > i) parts.push(text.slice(i, at));
     parts.push(
-      <mark key={at} className="rounded-sm bg-yellow-300 text-zinc-900">
+      <mark key={at} className="rounded-sm bg-mark text-fg">
         {text.slice(at, at + needle.length)}
       </mark>,
     );
@@ -37,21 +37,21 @@ function Highlight({ text, search }: { text: string; search: string }) {
 }
 
 function Primitive({ value, search }: { value: Json; search: string }) {
-  if (value === null) return <span className="text-zinc-500">null</span>;
+  if (value === null) return <span className="text-syn-null italic">null</span>;
   if (typeof value === "boolean")
     return (
-      <span className="text-violet-600 dark:text-violet-400">
+      <span className="text-syn-bool">
         <Highlight text={String(value)} search={search} />
       </span>
     );
   if (typeof value === "number")
     return (
-      <span className="text-sky-600 dark:text-sky-400">
+      <span className="text-syn-number">
         <Highlight text={String(value)} search={search} />
       </span>
     );
   return (
-    <span className="break-all text-emerald-700 dark:text-emerald-400">
+    <span className="break-all text-syn-string">
       &quot;
       <Highlight text={value as string} search={search} />
       &quot;
@@ -82,15 +82,15 @@ function Node({
   const label =
     name === null ? null : (
       <>
-        <span className="text-rose-700 dark:text-rose-300">
+        <span className="text-syn-key">
           &quot;
           <Highlight text={name} search={search} />
           &quot;
         </span>
-        <span className="text-zinc-500">: </span>
+        <span className="text-syn-punct">: </span>
       </>
     );
-  const comma = last ? null : <span className="text-zinc-500">,</span>;
+  const comma = last ? null : <span className="text-syn-punct">,</span>;
 
   if (!isContainer(value)) {
     return (
@@ -112,7 +112,7 @@ function Node({
     return (
       <div className="pl-4">
         {label}
-        <span className="text-zinc-500">
+        <span className="text-syn-punct">
           {open}
           {close}
         </span>
@@ -131,7 +131,7 @@ function Node({
             : `Collapse ${name ?? "root"}`
         }
         aria-expanded={!isCollapsed}
-        className="absolute top-0.5 left-0 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+        className="absolute top-0.5 left-0 text-subtle hover:text-fg"
       >
         {isCollapsed ? (
           <ChevronRight className="h-3.5 w-3.5" />
@@ -140,12 +140,12 @@ function Node({
         )}
       </button>
       {label}
-      <span className="text-zinc-500">{open}</span>
+      <span className="text-syn-punct">{open}</span>
       {isCollapsed ? (
         <>
           <button
             onClick={() => onToggle(path)}
-            className="mx-1 rounded bg-zinc-200 px-1 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300"
+            className="mx-1 rounded bg-selected px-1 text-fg-soft"
           >
             {items.length}{" "}
             {isArray
@@ -156,12 +156,12 @@ function Node({
                 ? "key"
                 : "keys"}
           </button>
-          <span className="text-zinc-500">{close}</span>
+          <span className="text-syn-punct">{close}</span>
           {comma}
         </>
       ) : (
         <>
-          <div className="border-l border-zinc-200 dark:border-zinc-800">
+          <div className="border-l border-line">
             {items.slice(0, shown).map(([k, child], i) => (
               <Node
                 key={k}
@@ -178,14 +178,14 @@ function Node({
             {items.length > shown && (
               <button
                 onClick={() => setShown((n) => n + PAGE)}
-                className="ml-4 text-orange-600 hover:underline dark:text-orange-400"
+                className="ml-4 text-brand-600 hover:underline dark:text-brand-300"
               >
                 Show {Math.min(PAGE, items.length - shown)} more of{" "}
                 {items.length - shown}…
               </button>
             )}
           </div>
-          <span className="text-zinc-500">{close}</span>
+          <span className="text-syn-punct">{close}</span>
           {comma}
         </>
       )}

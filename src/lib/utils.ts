@@ -44,11 +44,16 @@ export const METHOD_COLORS: Record<HttpMethod, string> = {
 };
 
 export function statusColor(status: number): string {
-  if (status >= 500) return "bg-rose-600 text-white";
-  if (status >= 400) return "bg-orange-500 text-white";
-  if (status >= 300) return "bg-sky-600 text-white";
-  if (status >= 200) return "bg-emerald-600 text-white";
-  return "bg-zinc-500 text-white";
+  // Soft tinted pills: readable in both themes without shouting.
+  if (status >= 500)
+    return "bg-rose-500/15 text-rose-700 ring-rose-500/30 dark:text-rose-300";
+  if (status >= 400)
+    return "bg-orange-500/15 text-orange-700 ring-orange-500/30 dark:text-orange-300";
+  if (status >= 300)
+    return "bg-sky-500/15 text-sky-700 ring-sky-500/30 dark:text-sky-300";
+  if (status >= 200)
+    return "bg-emerald-500/15 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300";
+  return "bg-zinc-500/15 text-zinc-700 ring-zinc-500/30 dark:text-zinc-300";
 }
 
 export function formatBytes(bytes: number): string {

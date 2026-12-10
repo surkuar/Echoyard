@@ -19,7 +19,7 @@ interface Props {
 }
 
 const cell =
-  "w-full min-w-0 bg-transparent px-2 py-1.5 font-mono text-xs outline-none placeholder:text-zinc-400 focus:bg-orange-500/5";
+  "w-full min-w-0 bg-transparent px-2 py-1.5 font-mono text-xs outline-none placeholder:text-subtle focus:bg-brand-500/5";
 
 /**
  * Editable key-value table: toggle, edit, delete and drag to reorder rows.
@@ -69,9 +69,9 @@ export default function KeyValueEditor({
   ];
 
   return (
-    <div className="overflow-hidden rounded-md border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-hidden rounded-md border border-line">
       <table className="w-full table-fixed text-left" aria-label={label}>
-        <thead className="bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900">
+        <thead className="bg-panel text-xs text-muted">
           <tr>
             <th className="w-14" aria-label="Enabled" />
             <th className="px-2 py-1.5 font-medium">{keyPlaceholder}</th>
@@ -100,9 +100,9 @@ export default function KeyValueEditor({
                   setDragOver(null);
                 }}
                 className={cn(
-                  "group border-t border-zinc-200 dark:border-zinc-800",
+                  "group border-t border-line",
                   !r.enabled && "opacity-50",
-                  dragOver === i && "bg-orange-500/10",
+                  dragOver === i && "bg-brand-500/10",
                 )}
               >
                 <td className="px-1">
@@ -115,7 +115,7 @@ export default function KeyValueEditor({
                         setDragOver(null);
                       }}
                       className={cn(
-                        "cursor-grab text-zinc-400",
+                        "cursor-grab text-subtle",
                         isNew
                           ? "invisible"
                           : "opacity-0 group-hover:opacity-100",
@@ -132,12 +132,12 @@ export default function KeyValueEditor({
                           update(i, { enabled: e.target.checked })
                         }
                         aria-label={`Enable ${r.key || "row"}`}
-                        className="accent-orange-500"
+                        className="accent-brand-500"
                       />
                     )}
                   </div>
                 </td>
-                <td className="border-l border-zinc-200 dark:border-zinc-800">
+                <td className="border-l border-line">
                   <input
                     value={r.key}
                     onChange={(e) => update(i, { key: e.target.value })}
@@ -152,7 +152,7 @@ export default function KeyValueEditor({
                     className={cell}
                   />
                 </td>
-                <td className="border-l border-zinc-200 dark:border-zinc-800">
+                <td className="border-l border-line">
                   <input
                     value={r.value}
                     onChange={(e) => update(i, { value: e.target.value })}
@@ -175,7 +175,7 @@ export default function KeyValueEditor({
                     <button
                       onClick={() => remove(i)}
                       aria-label={`Delete ${r.key || "row"}`}
-                      className="rounded p-1 text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100"
+                      className="rounded p-1 text-subtle opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

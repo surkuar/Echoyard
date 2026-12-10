@@ -66,7 +66,8 @@ export default function Workspace() {
 
   if (!hydrated) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+      <div className="flex h-full items-center justify-center gap-2 text-sm text-muted">
+        <span className="h-3 w-3 animate-pulse rounded-full bg-brand-500" />
         Loading workspace…
       </div>
     );
@@ -90,7 +91,7 @@ export default function Workspace() {
               document.body.style.cursor = "row-resize";
               document.body.style.userSelect = "none";
             }}
-            className="h-1.5 shrink-0 cursor-row-resize border-y border-zinc-200 bg-zinc-100 hover:bg-orange-400/60 dark:border-zinc-800 dark:bg-zinc-900"
+            className="h-1 shrink-0 cursor-row-resize bg-line transition-colors hover:bg-brand-500"
           />
           <section className="min-h-0 flex-1">
             <ResponsePane />
