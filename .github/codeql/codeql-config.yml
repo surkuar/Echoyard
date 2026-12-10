@@ -11,3 +11,10 @@ query-filters:
   # server code starts making outbound requests.
   - exclude:
       id: js/request-forgery
+  # The mock server (/api/mock/<server>/...) echoes request values back in
+  # responses through {{params.x}}, {{query.x}}, {{body.x}} templates. That
+  # reflection is the feature, so "reflected XSS" is expected there.
+  # Accepted by the repo owner on 2026-12-10. Echoyard runs locally; revisit
+  # this before deploying it publicly.
+  - exclude:
+      id: js/reflected-xss
