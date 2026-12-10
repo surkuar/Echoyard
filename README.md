@@ -1,6 +1,6 @@
 # Echoyard
 
-[![CI](https://github.com/surkuar/API_Tester/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/API_Tester/actions/workflows/ci.yml)
+[![CI](https://github.com/surkuar/Echoyard/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/Echoyard/actions/workflows/ci.yml)
 
 **Echoyard** is a web-based API testing client (in the spirit of Postman) built with **Next.js 16, React 19, TypeScript, Tailwind CSS 4, Zustand and Lucide icons**.
 
