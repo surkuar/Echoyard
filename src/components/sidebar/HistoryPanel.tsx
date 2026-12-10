@@ -97,7 +97,12 @@ export default function HistoryPanel() {
                     tabIndex={0}
                     onClick={() => openHistory(h.id)}
                     onKeyDown={(e) => e.key === "Enter" && openHistory(h.id)}
-                    title={h.error ?? h.request.url}
+                    title={
+                      (h.error ?? h.request.url) +
+                      (h.bodyDropped
+                        ? "\nThe body was too large to keep in history."
+                        : "")
+                    }
                     className="group flex cursor-pointer items-center gap-2 px-3 py-1.5 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-900"
                   >
                     <span

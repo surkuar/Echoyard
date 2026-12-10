@@ -13,8 +13,13 @@ import {
   Send,
   Server,
 } from "lucide-react";
-import { beautifyXml } from "@/lib/format";
-import { containerPaths, matchingPaths, type Json } from "@/lib/jsonTree";
+import { beautifyXml, reindentJson, prettyJson } from "@/lib/format";
+import {
+  containerPaths,
+  matchingPaths,
+  parseJson,
+  type Json,
+} from "@/lib/jsonTree";
 import type { ProxyResponse } from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
@@ -225,14 +230,6 @@ function mockFromResponse(result: ProxyResponse): MockRouteTarget {
   };
 }
 
-function prettyJson(text: string): string {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
-}
-
 function BodyView({ result }: { result: ProxyResponse }) {
   const [view, setView] = useState<View>("pretty");
   const [search, setSearch] = useState("");
@@ -245,14 +242,15 @@ function BodyView({ result }: { result: ProxyResponse }) {
   const json = useMemo<{ ok: true; data: Json } | { ok: false }>(() => {
     if (binary) return { ok: false };
     try {
-      return { ok: true, data: JSON.parse(result.body) as Json };
+      return { ok: true, data: parseJson(result.body) };
     } catch {
       return { ok: false };
     }
   }, [result.body, binary]);
 
   const pretty = useMemo(() => {
-    if (json.ok) return JSON.stringify(json.data, null, 2);
+    // Re-indent the original text so numbers show exactly as sent.
+    if (json.ok) return reindentJson(result.body);
     if (language === "xml") {
       const x = beautifyXml(result.body);
       return x.ok ? x.text : result.body;

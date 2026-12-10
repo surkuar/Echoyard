@@ -2,7 +2,13 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { entries, isContainer, matchingPaths, type Json } from "@/lib/jsonTree";
+import {
+  entries,
+  isContainer,
+  LosslessNumber,
+  matchingPaths,
+  type Json,
+} from "@/lib/jsonTree";
 
 interface Props {
   data: Json;
@@ -44,7 +50,7 @@ function Primitive({ value, search }: { value: Json; search: string }) {
         <Highlight text={String(value)} search={search} />
       </span>
     );
-  if (typeof value === "number")
+  if (typeof value === "number" || value instanceof LosslessNumber)
     return (
       <span className="text-sky-600 dark:text-sky-400">
         <Highlight text={String(value)} search={search} />

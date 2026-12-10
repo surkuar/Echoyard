@@ -162,4 +162,6 @@ export interface HistoryEntry {
   error?: string;
   /** True when a mock server answered. */
   mocked?: boolean;
+  /** True when the raw body was too big to keep, so it was left out. */
+  bodyDropped?: boolean;
 }

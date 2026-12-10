@@ -1,10 +1,50 @@
 /** Helpers for the response JSON tree viewer. Root path is "$". */
 
+/**
+ * A JSON number that a JS number can't hold exactly (e.g. a 64-bit ID such as
+ * 12345678901234567891) or that was written differently (1.0, 1e3). Keeps
+ * the text as sent.
+ */
+export class LosslessNumber {
+  constructor(readonly source: string) {}
+  toString(): string {
+    return this.source;
+  }
+}
+
 export type Json =
-  null | boolean | number | string | Json[] | { [key: string]: Json };
+  | null
+  | boolean
+  | number
+  | LosslessNumber
+  | string
+  | Json[]
+  | { [key: string]: Json };
 
 export const isContainer = (v: Json): v is Json[] | { [key: string]: Json } =>
-  v !== null && typeof v === "object";
+  v !== null && typeof v === "object" && !(v instanceof LosslessNumber);
+
+type Reviver = (
+  key: string,
+  value: unknown,
+  context?: { source?: string },
+) => unknown;
+
+/**
+ * JSON.parse, but numbers whose text doesn't survive the round trip through a
+ * JS number come back as LosslessNumber. Uses the reviver's source text
+ * (JSON.parse source text access); where a browser lacks it, numbers are
+ * parsed as usual. Throws on invalid JSON like JSON.parse.
+ */
+export function parseJson(text: string): Json {
+  const reviver: Reviver = (_key, value, context) =>
+    typeof value === "number" &&
+    context?.source !== undefined &&
+    String(value) !== context.source
+      ? new LosslessNumber(context.source)
+      : value;
+  return JSON.parse(text, reviver as Parameters<typeof JSON.parse>[1]) as Json;
+}
 
 export function entries(v: Json[] | { [key: string]: Json }): [string, Json][] {
   return Array.isArray(v) ? v.map((x, i) => [String(i), x]) : Object.entries(v);

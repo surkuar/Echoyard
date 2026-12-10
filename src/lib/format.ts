@@ -1,3 +1,60 @@
+const isSpace = (c: string) =>
+  c === " " || c === "\n" || c === "\r" || c === "\t";
+
+/**
+ * Re-indent JSON text without parsing it into values, so numbers (e.g. 64-bit
+ * IDs), escapes and key order stay exactly as written. Expects valid JSON;
+ * output matches JSON.stringify(value, null, 2) apart from those details.
+ */
+export function reindentJson(text: string, indent = "  "): string {
+  let out = "";
+  let depth = 0;
+  const n = text.length;
+  const newline = () => "\n" + indent.repeat(depth);
+  for (let i = 0; i < n; i++) {
+    const c = text[i];
+    if (c === '"') {
+      let j = i + 1;
+      while (j < n && text[j] !== '"') j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j;
+    } else if (isSpace(c)) {
+      // dropped
+    } else if (c === "{" || c === "[") {
+      let j = i + 1;
+      while (j < n && isSpace(text[j])) j++;
+      const close = c === "{" ? "}" : "]";
+      if (text[j] === close) {
+        out += c + close;
+        i = j;
+      } else {
+        depth++;
+        out += c + newline();
+      }
+    } else if (c === "}" || c === "]") {
+      depth--;
+      out += newline() + c;
+    } else if (c === ",") {
+      out += "," + newline();
+    } else if (c === ":") {
+      out += ": ";
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
+/** Pretty-print JSON text losslessly, or return it unchanged if invalid. */
+export function prettyJson(text: string): string {
+  try {
+    JSON.parse(text);
+  } catch {
+    return text;
+  }
+  return reindentJson(text);
+}
+
 export type BeautifyResult =
   { ok: true; text: string } | { ok: false; error: string };
 
@@ -18,7 +75,10 @@ export function beautifyJson(input: string): BeautifyResult {
     },
   );
   try {
-    const pretty = JSON.stringify(JSON.parse(masked), null, 2);
+    JSON.parse(masked); // validate
+    // Re-indent the text rather than re-serializing parsed values, which
+    // would round large numbers such as 64-bit IDs.
+    const pretty = reindentJson(masked);
     return {
       ok: true,
       text: pretty.replace(
