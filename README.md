@@ -1,5 +1,7 @@
 # API Tester
 
+[![CI](https://github.com/surkuar/API_Tester/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/API_Tester/actions/workflows/ci.yml)
+
 A web-based API testing client (in the spirit of Postman) built with **Next.js 16, React 19, TypeScript, Tailwind CSS 4, Zustand and Lucide icons**.
 
 ![Workspace](docs/screenshot-step1.png)
