@@ -1,0 +1,87 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useAppStore } from "@/store/useAppStore";
+import Header from "./Header";
+import Sidebar from "./Sidebar";
+import RequestPane from "@/components/request/RequestPane";
+import ResponsePane from "@/components/response/ResponsePane";
+
+/** The 3-pane workspace: sidebar | (request builder / response viewer). */
+export default function Workspace() {
+  const theme = useAppStore((s) => s.theme);
+  const [hydrated, setHydrated] = useState(false);
+
+  // Load persisted state from localStorage once we're in the browser.
+  useEffect(() => {
+    Promise.resolve(useAppStore.persist.rehydrate()).then(() =>
+      setHydrated(true),
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    document.documentElement.classList.toggle("dark", theme === "dark");
+  }, [theme, hydrated]);
+
+  // Draggable split between request and response (percent of height).
+  const [split, setSplit] = useState(50);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const dragging = useRef(false);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!dragging.current || !mainRef.current) return;
+      const rect = mainRef.current.getBoundingClientRect();
+      const pct = ((e.clientY - rect.top) / rect.height) * 100;
+      setSplit(Math.min(80, Math.max(20, pct)));
+    };
+    const onUp = () => {
+      dragging.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+  }, []);
+
+  if (!hydrated) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-zinc-500">
+        Loading workspace…
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <Header />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
+        <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">
+          <section style={{ height: `${split}%` }} className="min-h-0">
+            <RequestPane />
+          </section>
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Resize request and response panes"
+            onPointerDown={() => {
+              dragging.current = true;
+              document.body.style.cursor = "row-resize";
+              document.body.style.userSelect = "none";
+            }}
+            className="h-1.5 shrink-0 cursor-row-resize border-y border-zinc-200 bg-zinc-100 hover:bg-orange-400/60 dark:border-zinc-800 dark:bg-zinc-900"
+          />
+          <section className="min-h-0 flex-1">
+            <ResponsePane />
+          </section>
+        </main>
+      </div>
+    </div>
+  );
+}

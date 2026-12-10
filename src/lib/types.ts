@@ -1,0 +1,94 @@
+export const HTTP_METHODS = [
+  "GET",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "HEAD",
+  "OPTIONS",
+] as const;
+
+export type HttpMethod = (typeof HTTP_METHODS)[number];
+
+/** A row in any key-value editor (params, headers, form fields, env vars). */
+export interface KeyValue {
+  id: string;
+  key: string;
+  value: string;
+  enabled: boolean;
+  description?: string;
+}
+
+export type AuthConfig =
+  | { type: "none" }
+  | { type: "bearer"; token: string }
+  | { type: "basic"; username: string; password: string }
+  | { type: "apikey"; key: string; value: string; addTo: "header" | "query" };
+
+export type RawLanguage = "json" | "xml" | "text";
+
+export interface BodyConfig {
+  mode: "none" | "form-data" | "urlencoded" | "raw";
+  raw: string;
+  rawLanguage: RawLanguage;
+  formData: KeyValue[];
+  urlencoded: KeyValue[];
+}
+
+/** A fully editable request, as shown in the request builder. */
+export interface RequestDraft {
+  id: string;
+  name: string;
+  method: HttpMethod;
+  url: string;
+  params: KeyValue[];
+  headers: KeyValue[];
+  auth: AuthConfig;
+  body: BodyConfig;
+}
+
+/** What the browser sends to /api/proxy (already interpolated). */
+export interface ProxyRequest {
+  method: HttpMethod;
+  url: string;
+  headers: [string, string][];
+  body?:
+    | { type: "text"; text: string }
+    | { type: "urlencoded"; fields: [string, string][] }
+    | { type: "form-data"; fields: [string, string][] };
+  timeoutMs?: number;
+}
+
+export interface ResponseCookie {
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  expires?: string;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite?: string;
+}
+
+/** What /api/proxy returns. */
+export interface ProxyResponse {
+  ok: true;
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  cookies: ResponseCookie[];
+  body: string;
+  bodyEncoding: "utf8" | "base64";
+  contentType: string;
+  sizeBytes: number;
+  timeMs: number;
+  url: string;
+}
+
+export interface ProxyError {
+  ok: false;
+  error: string;
+  timeMs: number;
+}
+
+export type ProxyResult = ProxyResponse | ProxyError;
