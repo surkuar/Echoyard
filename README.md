@@ -51,11 +51,13 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Code snippets:** a Code drawer that generates cURL, JavaScript (fetch) and Python (requests) for the current request, with or without variables resolved.
 - **Postman import/export:** export any collection as Postman Collection v2.1 JSON, and import v2.0/v2.1 collections (folders, params, headers, auth and bodies), with warnings for anything unsupported.
 - **Themes:** Light, Dark, or Auto (follows your OS setting and updates live).
+- **Mock servers (API virtualization):** create mock servers in the Mocks tab, each with routes such as `GET /users/:id` or `ANY /files/*`, a status, headers, a body and an optional delay. Bodies and header values can use `{{params.id}}`, `{{query.page}}`, `{{headers.x-key}}`, `{{body.field}}`, `{{$uuid}}`, `{{$timestamp}}` and `{{$isoDate}}`. Pick a mock server for an environment and its requests are answered by the mock instead of the real API, optionally passing unmatched requests through. Click **Mock** on any response to turn it into a route.
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies.
 
 ## How it works
 
 - **`/api/proxy`** (`src/app/api/proxy/route.ts`) is a server-side execution engine. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.
+- **`/api/mock/<server>/...`** serves mock servers to Echoyard and to any other HTTP client (with CORS headers). Mock servers are managed through `/api/mocks` and saved in `.echoyard/mocks.json` (set `ECHOYARD_DATA_DIR` to store them elsewhere).
 - **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`.
 - **UI** is a 3-pane workspace: sidebar, request builder, and response viewer with a draggable split and a dark/light toggle.
 
@@ -66,4 +68,4 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - [x] **Step 1:** Project setup, persisted store, `/api/proxy`, 3-pane layout, theme toggle
 - [x] **Step 2:** Params (synced with the URL), Auth, Headers, Body editors; environments and `{{variable}}` interpolation; response viewer with JSON tree, search, copy, headers, cookies
 - [x] **Step 3:** Collections, history, cURL / fetch / Python snippets, Postman collection import/export
-- [ ] **Step 4:** API virtualization: mock endpoints served by the app, switchable per environment
+- [x] **Step 4:** API virtualization: mock endpoints served by the app, switchable per environment

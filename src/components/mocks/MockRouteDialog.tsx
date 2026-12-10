@@ -145,6 +145,7 @@ function Form({
               <select
                 value={serverId}
                 onChange={(e) => setServerId(e.target.value)}
+                aria-label="Mock server"
                 className={input}
               >
                 {servers.map((s) => (
@@ -161,6 +162,7 @@ function Form({
                 <input
                   value={newServerName}
                   onChange={(e) => setNewServerName(e.target.value)}
+                  aria-label="New server name"
                   className={input}
                 />
               </label>
