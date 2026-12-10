@@ -56,9 +56,8 @@ export function uniqueSlug(name: string, taken: Iterable<string>): string {
 
 /** Ensure a leading slash, drop a trailing one and collapse repeats. */
 export function normalizePath(path: string): string {
-  const trimmed = path.trim().replace(/\/{2,}/g, "/");
-  const withSlash = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-  return withSlash.length > 1 ? withSlash.replace(/\/+$/, "") : withSlash;
+  // Split rather than use a regex, so long runs of "/" stay linear.
+  return `/${path.trim().split("/").filter(Boolean).join("/")}`;
 }
 
 function segments(path: string): string[] {
