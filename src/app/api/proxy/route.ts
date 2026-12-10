@@ -1,9 +1,11 @@
-import { parseSetCookie } from "@/lib/cookies";
+import { cookieHeaderFor, parseSetCookie, type JarCookie } from "@/lib/cookies";
 import {
   HTTP_METHODS,
+  type HttpMethod,
   type ProxyError,
   type ProxyRequest,
   type ProxyResponse,
+  type RedirectHop,
   type ResponseCookie,
 } from "@/lib/types";
 
@@ -35,6 +37,8 @@ const HOP_BY_HOP = new Set([
 ]);
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+export const MAX_REDIRECTS = 10;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const MAX_TIMEOUT_MS = 120_000;
 
 function fail(error: string, started: number, status = 400) {
@@ -44,6 +48,13 @@ function fail(error: string, started: number, status = 400) {
     timeMs: Math.round(performance.now() - started),
   };
   return Response.json(body, { status });
+}
+
+function responseCookies(res: Response): ResponseCookie[] {
+  return res.headers
+    .getSetCookie()
+    .map(parseSetCookie)
+    .filter((c): c is ResponseCookie => c !== null);
 }
 
 function isTextual(contentType: string): boolean {
@@ -120,26 +131,90 @@ export async function POST(request: Request) {
     MAX_TIMEOUT_MS,
   );
 
+  const follow = input.followRedirects !== false;
+  const signal = AbortSignal.timeout(timeoutMs);
+  // The user's own Cookie header; cookies set during redirects are added to it.
+  const userCookie = headers.get("cookie");
+  const jar: JarCookie[] = [];
+  const redirects: RedirectHop[] = [];
+  let url = target;
+  let method: HttpMethod = input.method;
+
   const sendStarted = performance.now();
   let upstream: Response;
-  try {
-    upstream = await fetch(target, {
-      method: input.method,
-      headers,
-      body,
-      redirect: "follow",
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
+  // Follow redirects by hand (like fetch's "follow") so the cookies and status
+  // of each 3xx response aren't lost.
+  for (;;) {
+    try {
+      upstream = await fetch(url, {
+        method,
+        headers,
+        body,
+        redirect: "manual",
+        cache: "no-store",
+        signal,
+      });
+    } catch (err) {
+      const e = err as Error & { cause?: { code?: string; message?: string } };
+      const reason =
+        e.name === "TimeoutError"
+          ? `Request timed out after ${timeoutMs} ms`
+          : e.cause?.code
+            ? `${e.cause.code}: ${e.cause.message ?? e.message}`
+            : e.message;
+      return fail(`Could not reach ${url.host}. ${reason}`, sendStarted, 502);
+    }
+
+    const location = upstream.headers.get("location");
+    if (!follow || !REDIRECT_STATUSES.has(upstream.status) || !location) break;
+
+    let next: URL;
+    try {
+      next = new URL(location, url);
+    } catch {
+      break; // show the 3xx response with its unusable Location
+    }
+    if (next.protocol !== "http:" && next.protocol !== "https:") break;
+    if (redirects.length >= MAX_REDIRECTS) {
+      await upstream.body?.cancel();
+      return fail(
+        `Too many redirects (more than ${MAX_REDIRECTS}). Turn off "Follow redirects" to see them one by one.`,
+        sendStarted,
+        502,
+      );
+    }
+
+    const cookies = responseCookies(upstream);
+    await upstream.body?.cancel();
+    redirects.push({
+      status: upstream.status,
+      statusText: upstream.statusText,
+      url: url.href,
+      location: next.href,
+      cookies,
     });
-  } catch (err) {
-    const e = err as Error & { cause?: { code?: string; message?: string } };
-    const reason =
-      e.name === "TimeoutError"
-        ? `Request timed out after ${timeoutMs} ms`
-        : e.cause?.code
-          ? `${e.cause.code}: ${e.cause.message ?? e.message}`
-          : e.message;
-    return fail(`Could not reach ${target.host}. ${reason}`, sendStarted, 502);
+    for (const cookie of cookies) jar.push({ cookie, host: url.hostname });
+
+    // Same rules as browsers: 303 (and 301/302 after a POST) become a GET
+    // without a body; 307/308 repeat the request as is.
+    if (
+      (upstream.status === 303 && method !== "HEAD") ||
+      ((upstream.status === 301 || upstream.status === 302) &&
+        method === "POST")
+    ) {
+      method = "GET";
+      body = undefined;
+      headers.delete("content-type");
+    }
+    // Don't leak credentials to another origin.
+    if (next.origin !== url.origin) headers.delete("authorization");
+
+    const fromJar = cookieHeaderFor(next, jar);
+    const cookie = [userCookie, fromJar].filter(Boolean).join("; ");
+    if (cookie) headers.set("cookie", cookie);
+    else headers.delete("cookie");
+
+    url = next;
   }
 
   const buf = new Uint8Array(await upstream.arrayBuffer());
@@ -148,10 +223,11 @@ export async function POST(request: Request) {
   const contentType = upstream.headers.get("content-type") ?? "";
   const textual = isTextual(contentType);
 
-  const cookies: ResponseCookie[] = upstream.headers
-    .getSetCookie()
-    .map(parseSetCookie)
-    .filter((c): c is ResponseCookie => c !== null);
+  // Cookies from every hop, oldest first, so a login 302's session shows up.
+  const cookies = [
+    ...redirects.flatMap((r) => r.cookies),
+    ...responseCookies(upstream),
+  ];
 
   const result: ProxyResponse = {
     ok: true,
@@ -166,7 +242,8 @@ export async function POST(request: Request) {
     contentType,
     sizeBytes: buf.byteLength,
     timeMs,
-    url: upstream.url,
+    url: url.href,
+    ...(redirects.length ? { redirects } : {}),
   };
 
   return Response.json(result);

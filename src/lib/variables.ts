@@ -17,12 +17,20 @@ export function variableMap(env: Environment | undefined | null): VariableMap {
 /**
  * Replace {{name}} placeholders with values from `vars`. Unknown variables are
  * left untouched so the user can see what didn't resolve. Values are not
- * re-scanned, so a value containing {{x}} won't recurse.
+ * re-scanned, so a value containing {{x}} won't recurse. `encode` lets callers
+ * escape substituted values for where they appear (e.g. a query string).
  */
-export function interpolate(input: string, vars: VariableMap): string {
+export function interpolate(
+  input: string,
+  vars: VariableMap,
+  /** Applied to substituted values only, never to the literal text. */
+  encode: (value: string) => string = (v) => v,
+): string {
   if (!input.includes("{{")) return input;
   return input.replace(VARIABLE_PATTERN, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(vars, name) ? vars[name] : match,
+    Object.prototype.hasOwnProperty.call(vars, name)
+      ? encode(vars[name])
+      : match,
   );
 }
 

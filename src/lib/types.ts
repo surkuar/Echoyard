@@ -45,6 +45,8 @@ export interface RequestDraft {
   headers: KeyValue[];
   auth: AuthConfig;
   body: BodyConfig;
+  /** Follow 3xx redirects (default true). Off shows the 3xx response itself. */
+  followRedirects?: boolean;
   /** Id of the collection item this draft was opened from or saved to. */
   savedId?: string;
 }
@@ -59,6 +61,8 @@ export interface ProxyRequest {
     | { type: "urlencoded"; fields: [string, string][] }
     | { type: "form-data"; fields: [string, string][] };
   timeoutMs?: number;
+  /** Follow 3xx redirects (default true). */
+  followRedirects?: boolean;
 }
 
 export interface ResponseCookie {
@@ -70,6 +74,15 @@ export interface ResponseCookie {
   httpOnly: boolean;
   secure: boolean;
   sameSite?: string;
+}
+
+/** A 3xx response the proxy followed on the way to the final response. */
+export interface RedirectHop {
+  status: number;
+  statusText: string;
+  url: string;
+  location: string;
+  cookies: ResponseCookie[];
 }
 
 /** What /api/proxy returns. */
@@ -85,6 +98,8 @@ export interface ProxyResponse {
   sizeBytes: number;
   timeMs: number;
   url: string;
+  /** Redirects followed before this response, oldest first. */
+  redirects?: RedirectHop[];
   /** Set by the app when the request was answered by a mock server. */
   mock?: { server: string; route?: string };
 }

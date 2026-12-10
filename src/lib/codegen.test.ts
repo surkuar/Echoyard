@@ -170,3 +170,20 @@ describe("generateSnippet", () => {
     expect(generateSnippet("python", r)).toBe(toPython(r));
   });
 });
+
+describe("redirect setting in snippets", () => {
+  const r: ProxyRequest = {
+    method: "GET",
+    url: "https://a.test/login",
+    headers: [],
+    followRedirects: false,
+  };
+
+  it("tells fetch and requests not to follow redirects when turned off", () => {
+    expect(toFetch(r)).toContain('redirect: "manual",');
+    expect(toPython(r)).toContain("allow_redirects=False");
+    expect(toFetch({ ...r, followRedirects: undefined })).not.toContain(
+      "redirect",
+    );
+  });
+});

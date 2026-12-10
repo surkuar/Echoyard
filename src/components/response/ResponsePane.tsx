@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   Clock,
   Copy,
+  CornerDownRight,
   HardDrive,
   Search,
   Send,
@@ -111,6 +112,18 @@ export default function ResponsePane() {
               Mocked
             </span>
           )}
+          {result.redirects && (
+            <span
+              className="flex items-center gap-1 text-zinc-500"
+              title={result.redirects
+                .map((r) => `${r.status} ${r.url} → ${r.location}`)
+                .join("\n")}
+            >
+              <CornerDownRight className="h-3.5 w-3.5" />
+              {result.redirects.length}{" "}
+              {result.redirects.length === 1 ? "redirect" : "redirects"}
+            </span>
+          )}
           <span
             className={cn(
               "rounded px-2 py-0.5 font-semibold",
@@ -177,6 +190,7 @@ export default function ResponsePane() {
                 ))}
               </tbody>
             </table>
+            {result.redirects && <RedirectChain result={result} />}
           </div>
         )}
         {tab === "Cookies" && <CookiesView result={result} />}
@@ -395,6 +409,31 @@ function BodyView({ result }: { result: ProxyResponse }) {
           />
         )}
       </div>
+    </div>
+  );
+}
+
+function RedirectChain({ result }: { result: ProxyResponse }) {
+  return (
+    <div className="px-3 py-2 text-xs" aria-label="Redirects">
+      <p className="mb-1 font-medium text-zinc-500">Redirects followed</p>
+      <ol className="flex flex-col gap-1 font-mono">
+        {result.redirects?.map((r, i) => (
+          <li key={i} className="break-all">
+            <span
+              className={cn(
+                "mr-2 rounded px-1.5 py-0.5 font-semibold",
+                statusColor(r.status),
+              )}
+            >
+              {r.status}
+            </span>
+            {r.url} → {r.location}
+            {r.cookies.length > 0 &&
+              ` (set ${r.cookies.map((c) => c.name).join(", ")})`}
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

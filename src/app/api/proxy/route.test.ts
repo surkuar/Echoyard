@@ -17,6 +17,20 @@ beforeAll(async () => {
         res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
         return;
       }
+      const redirect = (status: number, location: string) => {
+        res.statusCode = status;
+        res.setHeader("Location", location);
+        res.end();
+      };
+      if (req.url === "/login") {
+        res.setHeader("Set-Cookie", "session=s1; Path=/; HttpOnly");
+        return redirect(302, "/echo");
+      }
+      if (req.url === "/loop") return redirect(302, "/loop");
+      if (req.url === "/see-other") return redirect(303, "/echo");
+      if (req.url === "/temporary") return redirect(307, "/echo");
+      if (req.url === "/elsewhere")
+        return redirect(302, base.replace("127.0.0.1", "localhost") + "/echo");
       if (req.url === "/slow") {
         setTimeout(() => res.end("late"), 500);
         return;
@@ -166,5 +180,71 @@ describe("POST /api/proxy", () => {
     });
     expect(status).toBe(502);
     expect(json.error).toMatch(/Could not reach/);
+  });
+
+  describe("redirects (#16)", () => {
+    it("follows them, keeping each hop's cookies and sending them on", async () => {
+      const { json } = await call({ method: "GET", url: `${base}/login` });
+      expect(json.status).toBe(200);
+      expect(json.url).toBe(`${base}/echo`);
+      expect(json.redirects).toEqual([
+        expect.objectContaining({
+          status: 302,
+          url: `${base}/login`,
+          location: `${base}/echo`,
+        }),
+      ]);
+      expect(json.cookies.map((c) => c.name)).toEqual(["session", "sid", "b"]);
+      expect(JSON.parse(json.body).headers.cookie).toBe("session=s1");
+    });
+
+    it("shows the 3xx response itself when following is off", async () => {
+      const { json } = await call({
+        method: "GET",
+        url: `${base}/login`,
+        followRedirects: false,
+      });
+      expect(json.status).toBe(302);
+      expect(json.headers).toContainEqual(["location", "/echo"]);
+      expect(json.cookies.map((c) => c.name)).toEqual(["session"]);
+      expect(json.redirects).toBeUndefined();
+    });
+
+    it("turns a POST into a GET after 303 but repeats it after 307", async () => {
+      const post = {
+        method: "POST" as const,
+        headers: [["Content-Type", "text/plain"]] as [string, string][],
+        body: { type: "text" as const, text: "hi" },
+      };
+      const seeOther = await call({ ...post, url: `${base}/see-other` });
+      expect(JSON.parse(seeOther.json.body)).toMatchObject({
+        method: "GET",
+        body: "",
+      });
+      const temporary = await call({ ...post, url: `${base}/temporary` });
+      expect(JSON.parse(temporary.json.body)).toMatchObject({
+        method: "POST",
+        body: "hi",
+      });
+    });
+
+    it("drops Authorization when redirected to another origin", async () => {
+      const { json } = await call({
+        method: "GET",
+        url: `${base}/elsewhere`,
+        headers: [["Authorization", "Bearer secret"]],
+      });
+      expect(json.status).toBe(200);
+      expect(JSON.parse(json.body).headers.authorization).toBeUndefined();
+    });
+
+    it("stops after too many redirects", async () => {
+      const { status, json } = await call({
+        method: "GET",
+        url: `${base}/loop`,
+      });
+      expect(status).toBe(502);
+      expect(json.error).toMatch(/Too many redirects/);
+    });
   });
 });

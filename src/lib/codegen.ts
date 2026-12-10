@@ -82,6 +82,7 @@ export function toFetch(r: ProxyRequest): string {
       options.push("  body: form,");
     }
   }
+  if (r.followRedirects === false) options.push('  redirect: "manual",');
   lines.push(
     `const response = await fetch(${lit(r.url)}, {`,
     ...options,
@@ -131,6 +132,8 @@ export function toPython(r: ProxyRequest): string {
       args.push("files=files");
     }
   }
+
+  if (r.followRedirects === false) args.push("allow_redirects=False");
 
   lines.push(
     "",
