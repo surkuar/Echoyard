@@ -1,0 +1,146 @@
+"use client";
+
+import type { ReactNode } from "react";
+import type { AuthConfig } from "@/lib/types";
+import { useAppStore } from "@/store/useAppStore";
+
+const input =
+  "w-full rounded-md border border-zinc-300 bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none focus:border-orange-500 dark:border-zinc-700";
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="grid grid-cols-[8rem_1fr] items-center gap-3 text-sm">
+      <span className="text-zinc-500">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+const TYPES: { value: AuthConfig["type"]; label: string }[] = [
+  { value: "none", label: "No Auth" },
+  { value: "bearer", label: "Bearer Token" },
+  { value: "basic", label: "Basic Auth" },
+  { value: "apikey", label: "API Key" },
+];
+
+function defaults(type: AuthConfig["type"]): AuthConfig {
+  switch (type) {
+    case "bearer":
+      return { type, token: "" };
+    case "basic":
+      return { type, username: "", password: "" };
+    case "apikey":
+      return { type, key: "X-API-Key", value: "", addTo: "header" };
+    default:
+      return { type: "none" };
+  }
+}
+
+export default function AuthEditor() {
+  const auth = useAppStore((s) => s.draft.auth);
+  const updateDraft = useAppStore((s) => s.updateDraft);
+  const set = (next: AuthConfig) => updateDraft({ auth: next });
+
+  return (
+    <div className="flex max-w-xl flex-col gap-3">
+      <Field label="Type">
+        <select
+          value={auth.type}
+          onChange={(e) => set(defaults(e.target.value as AuthConfig["type"]))}
+          aria-label="Auth type"
+          className={input + " font-sans"}
+        >
+          {TYPES.map((t) => (
+            <option key={t.value} value={t.value}>
+              {t.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      {auth.type === "none" && (
+        <p className="text-sm text-zinc-500">
+          This request does not use any authorization.
+        </p>
+      )}
+
+      {auth.type === "bearer" && (
+        <Field label="Token">
+          <input
+            value={auth.token}
+            onChange={(e) => set({ ...auth, token: e.target.value })}
+            placeholder="{{token}}"
+            aria-label="Bearer token"
+            className={input}
+          />
+        </Field>
+      )}
+
+      {auth.type === "basic" && (
+        <>
+          <Field label="Username">
+            <input
+              value={auth.username}
+              onChange={(e) => set({ ...auth, username: e.target.value })}
+              aria-label="Username"
+              autoComplete="off"
+              className={input}
+            />
+          </Field>
+          <Field label="Password">
+            <input
+              type="password"
+              value={auth.password}
+              onChange={(e) => set({ ...auth, password: e.target.value })}
+              aria-label="Password"
+              autoComplete="new-password"
+              className={input}
+            />
+          </Field>
+        </>
+      )}
+
+      {auth.type === "apikey" && (
+        <>
+          <Field label="Key">
+            <input
+              value={auth.key}
+              onChange={(e) => set({ ...auth, key: e.target.value })}
+              aria-label="API key name"
+              className={input}
+            />
+          </Field>
+          <Field label="Value">
+            <input
+              value={auth.value}
+              onChange={(e) => set({ ...auth, value: e.target.value })}
+              placeholder="{{apiKey}}"
+              aria-label="API key value"
+              className={input}
+            />
+          </Field>
+          <Field label="Add to">
+            <select
+              value={auth.addTo}
+              onChange={(e) =>
+                set({ ...auth, addTo: e.target.value as "header" | "query" })
+              }
+              aria-label="Add API key to"
+              className={input + " font-sans"}
+            >
+              <option value="header">Header</option>
+              <option value="query">Query params</option>
+            </select>
+          </Field>
+        </>
+      )}
+
+      {auth.type !== "none" && (
+        <p className="text-xs text-zinc-500">
+          You can use {"{{variables}}"} here. They are resolved from the active
+          environment when you send.
+        </p>
+      )}
+    </div>
+  );
+}

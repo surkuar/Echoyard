@@ -19,7 +19,7 @@ test("sends a request through the proxy and shows the response", async ({
   await expect(page.getByText('"method": "POST"')).toBeVisible();
   await expect(page.getByText('"path": "/users"')).toBeVisible();
 
-  await page.getByRole("button", { name: /Cookies/ }).click();
+  await page.getByRole("tab", { name: /Cookies/ }).click();
   await expect(page.getByRole("cell", { name: "sid" })).toBeVisible();
   await expect(page.getByRole("cell", { name: "abc123" })).toBeVisible();
 });

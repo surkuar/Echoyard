@@ -1,17 +1,67 @@
-import type { ProxyRequest, RequestDraft } from "./types";
+import type { KeyValue, ProxyRequest, RequestDraft } from "./types";
+import { interpolate, interpolateRows, type VariableMap } from "./variables";
 
-/** Turn the editable draft into the wire format the proxy expects. */
-export function buildProxyRequest(draft: RequestDraft): ProxyRequest {
-  const headers: [string, string][] = draft.headers
-    .filter((h) => h.enabled && h.key)
-    .map((h) => [h.key, h.value]);
+const enabledPairs = (rows: KeyValue[]): [string, string][] =>
+  rows.filter((r) => r.enabled && r.key).map((r) => [r.key, r.value]);
 
+const hasHeader = (headers: [string, string][], name: string) =>
+  headers.some(([k]) => k.toLowerCase() === name.toLowerCase());
+
+function base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/**
+ * Turn the editable draft into the wire format the proxy expects: resolve
+ * {{variables}}, apply auth, and pick a body encoding.
+ */
+export function buildProxyRequest(
+  draft: RequestDraft,
+  vars: VariableMap = {},
+): ProxyRequest {
+  const I = (s: string) => interpolate(s, vars);
+
+  const headers = enabledPairs(interpolateRows(draft.headers, vars));
+  // The URL is the source of truth for query params (the Params tab keeps it
+  // in sync), so only auth may add to it here.
+  let url = I(draft.url.trim());
+
+  // Auth
+  const auth = draft.auth;
+  if (
+    auth.type === "bearer" &&
+    auth.token &&
+    !hasHeader(headers, "authorization")
+  ) {
+    headers.push(["Authorization", `Bearer ${I(auth.token)}`]);
+  } else if (auth.type === "basic" && !hasHeader(headers, "authorization")) {
+    if (auth.username || auth.password) {
+      headers.push([
+        "Authorization",
+        `Basic ${base64(`${I(auth.username)}:${I(auth.password)}`)}`,
+      ]);
+    }
+  } else if (auth.type === "apikey" && auth.key) {
+    const [key, value] = [I(auth.key), I(auth.value)];
+    if (auth.addTo === "header") headers.push([key, value]);
+    else {
+      const enc = (s: string) => encodeURIComponent(s);
+      const hash = url.indexOf("#");
+      const [path, frag] =
+        hash === -1 ? [url, ""] : [url.slice(0, hash), url.slice(hash)];
+      url = `${path}${path.includes("?") ? "&" : "?"}${enc(key)}=${enc(value)}${frag}`;
+    }
+  }
+
+  // Body
   let body: ProxyRequest["body"];
   const b = draft.body;
   if (b.mode === "raw") {
-    body = { type: "text", text: b.raw };
-    const hasCT = headers.some(([k]) => k.toLowerCase() === "content-type");
-    if (!hasCT) {
+    body = { type: "text", text: I(b.raw) };
+    if (!hasHeader(headers, "content-type")) {
       const ct = {
         json: "application/json",
         xml: "application/xml",
@@ -22,20 +72,15 @@ export function buildProxyRequest(draft: RequestDraft): ProxyRequest {
   } else if (b.mode === "urlencoded") {
     body = {
       type: "urlencoded",
-      fields: b.urlencoded
-        .filter((f) => f.enabled && f.key)
-        .map((f) => [f.key, f.value]),
+      fields: enabledPairs(interpolateRows(b.urlencoded, vars)),
     };
   } else if (b.mode === "form-data") {
     body = {
       type: "form-data",
-      fields: b.formData
-        .filter((f) => f.enabled && f.key)
-        .map((f) => [f.key, f.value]),
+      fields: enabledPairs(interpolateRows(b.formData, vars)),
     };
   }
 
-  let url = draft.url.trim();
   if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`;
 
   return { method: draft.method, url, headers, body };

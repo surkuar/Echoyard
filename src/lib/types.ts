@@ -92,3 +92,9 @@ export interface ProxyError {
 }
 
 export type ProxyResult = ProxyResponse | ProxyError;
+
+export interface Environment {
+  id: string;
+  name: string;
+  variables: KeyValue[];
+}

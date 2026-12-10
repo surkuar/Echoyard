@@ -1,0 +1,155 @@
+import { expect, test, type Page } from "@playwright/test";
+import { ECHO_PORT } from "../playwright.config";
+
+const ECHO = `http://localhost:${ECHO_PORT}`;
+
+async function send(page: Page) {
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("200 OK")).toBeVisible();
+}
+
+/** The echo server's JSON reply, read from the Raw view. */
+async function echoed(page: Page) {
+  await page.getByRole("button", { name: "Raw" }).click();
+  const text = await page
+    .getByRole("textbox", { name: "Response body" })
+    .innerText();
+  await page.getByRole("button", { name: "Pretty" }).click();
+  return JSON.parse(text);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Request URL")).toBeVisible();
+});
+
+test("URL and Params tab stay in sync both ways", async ({ page }) => {
+  const url = page.getByLabel("Request URL");
+  await url.fill(`${ECHO}/search?q=cats&page=2`);
+
+  await expect(page.getByLabel("Query parameters key 1")).toHaveValue("q");
+  await expect(page.getByLabel("Query parameters value 2")).toHaveValue("2");
+
+  await page.getByLabel("Query parameters value 1").fill("dogs");
+  await page.getByLabel("Query parameters key 3").fill("sort");
+  await expect(url).toHaveValue(`${ECHO}/search?q=dogs&page=2&sort`);
+
+  await page.getByLabel("Enable page").uncheck();
+  await expect(url).toHaveValue(`${ECHO}/search?q=dogs&sort`);
+
+  await page.getByLabel("Delete sort").click();
+  await expect(url).toHaveValue(`${ECHO}/search?q=dogs`);
+});
+
+test("environment variables are highlighted and resolved when sending", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Manage environments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage environments" });
+  await dialog
+    .getByRole("button", { name: "Development", exact: true })
+    .click();
+  await dialog.getByLabel("Variables value 1").fill(ECHO);
+  await dialog.getByRole("button", { name: "Set active" }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.getByLabel("Active environment")).toHaveText(/Development/);
+
+  await page
+    .getByLabel("Request URL")
+    .fill("{{baseUrl}}/users/{{token}}?missing={{nope}}");
+  await page.getByText("{{baseUrl}}", { exact: true }).hover();
+  await expect(page.getByRole("tooltip")).toHaveText(`baseUrl = ${ECHO}`);
+  await page.getByText("{{nope}}", { exact: true }).hover();
+  await expect(page.getByRole("tooltip")).toContainText("not defined");
+
+  await page.getByRole("tab", { name: /Headers/ }).click();
+  await page.getByLabel("Headers key 1").fill("X-Token");
+  await page.getByLabel("Headers value 1").fill("{{token}}");
+
+  await send(page);
+  const body = await echoed(page);
+  expect(body.path).toBe("/users/dev-token");
+  expect(body.query).toEqual({ missing: "{{nope}}" });
+  expect(body.headers["x-token"]).toBe("dev-token");
+});
+
+test("auth types add the right headers", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/auth`);
+  await page.getByRole("tab", { name: /Auth/ }).click();
+
+  await page.getByLabel("Auth type").selectOption("basic");
+  await page.getByLabel("Username").fill("ada");
+  await page.getByLabel("Password").fill("lovelace");
+  await send(page);
+  expect((await echoed(page)).headers.authorization).toBe(
+    `Basic ${Buffer.from("ada:lovelace").toString("base64")}`,
+  );
+
+  await page.getByLabel("Auth type").selectOption("apikey");
+  await page.getByLabel("API key value").fill("k-123");
+  await page.getByLabel("Add API key to").selectOption("query");
+  await send(page);
+  expect((await echoed(page)).query).toEqual({ "X-API-Key": "k-123" });
+});
+
+test("raw JSON body can be beautified and is sent with a content type", async ({
+  page,
+}) => {
+  await page.getByLabel("HTTP method").selectOption("POST");
+  await page.getByLabel("Request URL").fill(`${ECHO}/items`);
+  await page.getByRole("tab", { name: /Body/ }).click();
+  await page.getByLabel("raw").check();
+
+  const editor = page.getByRole("textbox", { name: "Raw body" });
+  await editor.click();
+  await page.keyboard.type('{"name":"widget","tags":["a"]}');
+  await page.getByRole("button", { name: "Beautify JSON" }).click();
+  await expect(editor).toContainText('"name": "widget",');
+
+  await send(page);
+  const body = await echoed(page);
+  expect(JSON.parse(body.body)).toEqual({ name: "widget", tags: ["a"] });
+  expect(body.headers["content-type"]).toBe("application/json");
+});
+
+test("form bodies are encoded", async ({ page }) => {
+  await page.getByLabel("HTTP method").selectOption("POST");
+  await page.getByLabel("Request URL").fill(`${ECHO}/form`);
+  await page.getByRole("tab", { name: /Body/ }).click();
+  await page.getByLabel("x-www-form-urlencoded").check();
+  await page.getByLabel("URL-encoded form key 1").fill("city");
+  await page.getByLabel("URL-encoded form value 1").fill("New York");
+  await send(page);
+  expect((await echoed(page)).body).toBe("city=New+York");
+});
+
+test("JSON response tree can be searched, collapsed and copied", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByLabel("Request URL").fill(`${ECHO}/tree?needle=haystack`);
+  await send(page);
+
+  const tree = page.getByRole("tree", { name: "JSON response" });
+  await expect(tree).toContainText('"needle"');
+
+  await page.getByRole("button", { name: "Collapse all" }).click();
+  await expect(tree).not.toContainText('"needle"');
+  await expect(
+    page.getByRole("button", { name: "Expand query" }),
+  ).toBeVisible();
+
+  // Searching opens the branches that contain matches.
+  await page.getByLabel("Search response").fill("haystack");
+  await expect(page.getByText("1 match")).toBeVisible();
+  await expect(tree.locator("mark")).toHaveText("haystack");
+
+  await page.getByLabel("Search response").fill("");
+  await page.getByRole("button", { name: "Expand all" }).click();
+  await expect(tree).toContainText('"needle"');
+
+  await page.getByRole("button", { name: "Copy response body" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(JSON.parse(copied).query).toEqual({ needle: "haystack" });
+});
