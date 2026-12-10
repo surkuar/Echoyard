@@ -28,7 +28,9 @@ export default function RequestPane() {
         <div className="flex min-w-0 flex-1 overflow-hidden rounded-md border border-zinc-300 focus-within:border-orange-500 dark:border-zinc-700">
           <select
             value={draft.method}
-            onChange={(e) => updateDraft({ method: e.target.value as HttpMethod })}
+            onChange={(e) =>
+              updateDraft({ method: e.target.value as HttpMethod })
+            }
             aria-label="HTTP method"
             className={cn(
               "w-28 shrink-0 border-r border-zinc-300 bg-zinc-50 px-2 text-sm font-bold outline-none dark:border-zinc-700 dark:bg-zinc-900",
@@ -55,7 +57,11 @@ export default function RequestPane() {
           disabled={sending || !draft.url.trim()}
           className="flex items-center gap-1.5 rounded-md bg-orange-500 px-4 text-sm font-medium text-white hover:bg-orange-600 disabled:opacity-60"
         >
-          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {sending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Send className="h-4 w-4" />
+          )}
           Send
         </button>
         <button

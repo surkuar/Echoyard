@@ -33,7 +33,11 @@ export default function Header() {
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
           title="Toggle theme"
         >
-          {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          {theme === "dark" ? (
+            <Sun className="h-4 w-4" />
+          ) : (
+            <Moon className="h-4 w-4" />
+          )}
         </button>
       </div>
     </header>

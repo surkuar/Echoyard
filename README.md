@@ -14,6 +14,30 @@ npm run dev
 # open http://localhost:3000
 ```
 
+## Scripts
+
+| Command                           | What it does                                            |
+| --------------------------------- | ------------------------------------------------------- |
+| `npm run dev`                     | Start the dev server                                    |
+| `npm run build` / `npm start`     | Production build and server                             |
+| `npm run lint`                    | ESLint (fails on warnings)                              |
+| `npm run typecheck`               | Generate Next.js route types, then `tsc --noEmit`       |
+| `npm run format` / `format:check` | Prettier (with Tailwind class sorting)                  |
+| `npm test` / `test:coverage`      | Vitest unit tests, with coverage thresholds             |
+| `npm run test:e2e`                | Playwright end-to-end tests (run `npm run build` first) |
+
+## CI
+
+Every push and pull request runs these GitHub Actions checks:
+
+- **Format, lint and type-check:** Prettier, ESLint, TypeScript
+- **Unit tests:** Vitest with coverage (report uploaded as an artifact)
+- **Build and end-to-end tests:** production build, then Playwright against a local echo server
+- **Dependency audit:** `npm audit` on production dependencies
+- **CodeQL:** security analysis on `main`, pull requests and weekly
+
+Dependabot opens weekly update PRs for npm packages and GitHub Actions.
+
 ## How it works
 
 - **`/api/proxy`** (`src/app/api/proxy/route.ts`) is a server-side execution engine. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.

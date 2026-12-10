@@ -2,11 +2,8 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type {
-  ProxyRequest,
-  ProxyResult,
-  RequestDraft,
-} from "@/lib/types";
+import { buildProxyRequest } from "@/lib/buildProxyRequest";
+import type { ProxyResult, RequestDraft } from "@/lib/types";
 import { newRequest } from "@/lib/utils";
 
 export type Theme = "light" | "dark";
@@ -27,43 +24,6 @@ interface AppState {
   send: () => Promise<void>;
 }
 
-/** Turn the editable draft into the wire format the proxy expects. */
-function buildProxyRequest(draft: RequestDraft): ProxyRequest {
-  const headers: [string, string][] = draft.headers
-    .filter((h) => h.enabled && h.key)
-    .map((h) => [h.key, h.value]);
-
-  let body: ProxyRequest["body"];
-  const b = draft.body;
-  if (b.mode === "raw") {
-    body = { type: "text", text: b.raw };
-    const hasCT = headers.some(([k]) => k.toLowerCase() === "content-type");
-    if (!hasCT) {
-      const ct = {
-        json: "application/json",
-        xml: "application/xml",
-        text: "text/plain",
-      }[b.rawLanguage];
-      headers.push(["Content-Type", ct]);
-    }
-  } else if (b.mode === "urlencoded") {
-    body = {
-      type: "urlencoded",
-      fields: b.urlencoded.filter((f) => f.enabled && f.key).map((f) => [f.key, f.value]),
-    };
-  } else if (b.mode === "form-data") {
-    body = {
-      type: "form-data",
-      fields: b.formData.filter((f) => f.enabled && f.key).map((f) => [f.key, f.value]),
-    };
-  }
-
-  let url = draft.url.trim();
-  if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`;
-
-  return { method: draft.method, url, headers, body };
-}
-
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -71,7 +31,9 @@ export const useAppStore = create<AppState>()(
       toggleTheme: () =>
         set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),
 
-      draft: newRequest({ url: "https://jsonplaceholder.typicode.com/todos/1" }),
+      draft: newRequest({
+        url: "https://jsonplaceholder.typicode.com/todos/1",
+      }),
       updateDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
 
       result: null,

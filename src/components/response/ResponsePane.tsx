@@ -61,12 +61,19 @@ export default function ResponsePane() {
             >
               {t}
               {t === "Headers" && ` (${result.headers.length})`}
-              {t === "Cookies" && result.cookies.length > 0 && ` (${result.cookies.length})`}
+              {t === "Cookies" &&
+                result.cookies.length > 0 &&
+                ` (${result.cookies.length})`}
             </button>
           ))}
         </div>
         <div className="flex items-center gap-3 text-xs">
-          <span className={cn("rounded px-2 py-0.5 font-semibold", statusColor(result.status))}>
+          <span
+            className={cn(
+              "rounded px-2 py-0.5 font-semibold",
+              statusColor(result.status),
+            )}
+          >
             {result.status} {result.statusText}
           </span>
           <span className="flex items-center gap-1 text-zinc-500">
@@ -82,7 +89,7 @@ export default function ResponsePane() {
 
       <div className="min-h-0 flex-1 overflow-auto">
         {tab === "Body" && (
-          <pre className="p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
+          <pre className="p-3 font-mono text-xs leading-relaxed break-all whitespace-pre-wrap">
             {prettyBody}
           </pre>
         )}
@@ -90,9 +97,16 @@ export default function ResponsePane() {
           <table className="w-full text-xs">
             <tbody>
               {result.headers.map(([k, v], i) => (
-                <tr key={i} className="border-b border-zinc-100 dark:border-zinc-900">
-                  <td className="w-1/3 px-3 py-1.5 font-mono font-medium">{k}</td>
-                  <td className="px-3 py-1.5 font-mono break-all text-zinc-600 dark:text-zinc-400">{v}</td>
+                <tr
+                  key={i}
+                  className="border-b border-zinc-100 dark:border-zinc-900"
+                >
+                  <td className="w-1/3 px-3 py-1.5 font-mono font-medium">
+                    {k}
+                  </td>
+                  <td className="px-3 py-1.5 font-mono break-all text-zinc-600 dark:text-zinc-400">
+                    {v}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -100,19 +114,34 @@ export default function ResponsePane() {
         )}
         {tab === "Cookies" &&
           (result.cookies.length === 0 ? (
-            <p className="p-4 text-sm text-zinc-500">No cookies were set by this response.</p>
+            <p className="p-4 text-sm text-zinc-500">
+              No cookies were set by this response.
+            </p>
           ) : (
             <table className="w-full text-xs">
               <thead className="text-left text-zinc-500">
                 <tr>
-                  {["Name", "Value", "Domain", "Path", "Expires", "HttpOnly", "Secure"].map((h) => (
-                    <th key={h} className="px-3 py-1.5 font-medium">{h}</th>
+                  {[
+                    "Name",
+                    "Value",
+                    "Domain",
+                    "Path",
+                    "Expires",
+                    "HttpOnly",
+                    "Secure",
+                  ].map((h) => (
+                    <th key={h} className="px-3 py-1.5 font-medium">
+                      {h}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {result.cookies.map((c, i) => (
-                  <tr key={i} className="border-t border-zinc-100 font-mono dark:border-zinc-900">
+                  <tr
+                    key={i}
+                    className="border-t border-zinc-100 font-mono dark:border-zinc-900"
+                  >
                     <td className="px-3 py-1.5">{c.name}</td>
                     <td className="px-3 py-1.5 break-all">{c.value}</td>
                     <td className="px-3 py-1.5">{c.domain ?? ""}</td>
