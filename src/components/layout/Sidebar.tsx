@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { FolderTree, History } from "lucide-react";
+import { FolderTree, History, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
 import CollectionsPanel from "@/components/sidebar/CollectionsPanel";
 import HistoryPanel from "@/components/sidebar/HistoryPanel";
+import MocksPanel from "@/components/sidebar/MocksPanel";
 
-type Tab = "collections" | "history";
+type Tab = "collections" | "history" | "mocks";
 
 export default function Sidebar() {
   const [tab, setTab] = useState<Tab>("collections");
@@ -22,6 +23,7 @@ export default function Sidebar() {
           [
             ["collections", "Collections", FolderTree],
             ["history", "History", History],
+            ["mocks", "Mocks", Server],
           ] as const
         ).map(([id, label, Icon]) => (
           <button
@@ -42,7 +44,9 @@ export default function Sidebar() {
         ))}
       </div>
 
-      {tab === "collections" ? <CollectionsPanel /> : <HistoryPanel />}
+      {tab === "collections" && <CollectionsPanel />}
+      {tab === "history" && <HistoryPanel />}
+      {tab === "mocks" && <MocksPanel />}
     </aside>
   );
 }

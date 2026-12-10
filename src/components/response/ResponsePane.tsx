@@ -11,6 +11,7 @@ import {
   HardDrive,
   Search,
   Send,
+  Server,
 } from "lucide-react";
 import { beautifyXml } from "@/lib/format";
 import { containerPaths, matchingPaths, type Json } from "@/lib/jsonTree";
@@ -19,6 +20,11 @@ import { cn, formatBytes, statusColor } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import CodeEditor, { type CodeLanguage } from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
+import MockRouteDialog, {
+  type MockRouteTarget,
+} from "@/components/mocks/MockRouteDialog";
+import { normalizePath } from "@/lib/mock";
+import { selectActiveEnvironment } from "@/store/useAppStore";
 
 const TABS = ["Body", "Headers", "Cookies"] as const;
 type Tab = (typeof TABS)[number];
@@ -43,6 +49,7 @@ export default function ResponsePane() {
   const result = useAppStore((s) => s.result);
   const sending = useAppStore((s) => s.sending);
   const [tab, setTab] = useState<Tab>("Body");
+  const [mockTarget, setMockTarget] = useState<MockRouteTarget | null>(null);
 
   if (!result) {
     return (
@@ -91,6 +98,19 @@ export default function ResponsePane() {
           className="flex items-center gap-3 text-xs"
           aria-label="Response status"
         >
+          {result.mock && (
+            <span
+              className="flex items-center gap-1 rounded bg-violet-500/15 px-2 py-0.5 font-medium text-violet-700 dark:text-violet-300"
+              title={
+                result.mock.route
+                  ? `Answered by the route "${result.mock.route}" of the mock server "${result.mock.server}"`
+                  : `No route of the mock server "${result.mock.server}" matched`
+              }
+            >
+              <Server className="h-3.5 w-3.5" />
+              Mocked
+            </span>
+          )}
           <span
             className={cn(
               "rounded px-2 py-0.5 font-semibold",
@@ -113,8 +133,22 @@ export default function ResponsePane() {
             <HardDrive className="h-3.5 w-3.5" />
             {formatBytes(result.sizeBytes)}
           </span>
+          {!result.mock && result.bodyEncoding === "utf8" && (
+            <button
+              onClick={() => setMockTarget(mockFromResponse(result))}
+              className="flex items-center gap-1 rounded border border-zinc-300 px-1.5 py-0.5 text-zinc-600 hover:border-orange-500 dark:border-zinc-700 dark:text-zinc-300"
+              title="Create a mock route that returns this response"
+            >
+              <Server className="h-3.5 w-3.5" />
+              Mock
+            </button>
+          )}
         </div>
       </div>
+      <MockRouteDialog
+        target={mockTarget}
+        onClose={() => setMockTarget(null)}
+      />
 
       <div className="min-h-0 flex-1 overflow-hidden">
         {tab === "Body" && (
@@ -149,6 +183,54 @@ export default function ResponsePane() {
       </div>
     </div>
   );
+}
+
+/** A new mock route prefilled from the open request and this response. */
+function mockFromResponse(result: ProxyResponse): MockRouteTarget {
+  const state = useAppStore.getState();
+  const request = state.resolvedRequest();
+  let path = "/";
+  try {
+    path = normalizePath(new URL(request.url).pathname);
+  } catch {
+    // keep "/"
+  }
+  const language = languageOf(result.contentType);
+  const envServer = selectActiveEnvironment(state)?.mock?.serverId;
+  const serverId =
+    state.mockServers.find((s) => s.id === envServer)?.id ??
+    state.mockServers[0]?.id;
+  return {
+    kind: "create",
+    serverId,
+    route: {
+      name: state.draft.name === "Untitled request" ? "" : state.draft.name,
+      method: request.method,
+      path,
+      status:
+        result.status >= 200 && result.status <= 599 ? result.status : 200,
+      body: language === "json" ? prettyJson(result.body) : result.body,
+      bodyLanguage: language,
+      headers: result.contentType
+        ? [
+            {
+              id: crypto.randomUUID(),
+              key: "Content-Type",
+              value: result.contentType,
+              enabled: true,
+            },
+          ]
+        : [],
+    },
+  };
+}
+
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
 }
 
 function BodyView({ result }: { result: ProxyResponse }) {

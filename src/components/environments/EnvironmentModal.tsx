@@ -19,6 +19,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   const addEnvironment = useAppStore((s) => s.addEnvironment);
   const updateEnvironment = useAppStore((s) => s.updateEnvironment);
   const deleteEnvironment = useAppStore((s) => s.deleteEnvironment);
+  const mockServers = useAppStore((s) => s.mockServers);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -138,6 +139,63 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                 and body. They are replaced with the active environment&apos;s
                 values when you send.
               </p>
+
+              <fieldset className="mt-2 flex flex-col gap-2 rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+                <legend className="px-1 text-sm font-medium">Mocking</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <span className="shrink-0 text-zinc-500">
+                    Answer requests with
+                  </span>
+                  <select
+                    value={selected.mock?.serverId ?? ""}
+                    onChange={(e) =>
+                      updateEnvironment(selected.id, {
+                        mock: {
+                          passthrough: selected.mock?.passthrough ?? false,
+                          serverId: e.target.value || null,
+                        },
+                      })
+                    }
+                    aria-label="Mock server"
+                    className="min-w-0 flex-1 rounded-md border border-zinc-300 bg-transparent px-2 py-1 text-sm outline-none focus:border-orange-500 dark:border-zinc-700"
+                  >
+                    <option value="">The real API (mocking off)</option>
+                    {mockServers.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        Mock server: {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label
+                  className={cn(
+                    "flex items-center gap-2 text-sm",
+                    !selected.mock?.serverId && "opacity-50",
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={!selected.mock?.serverId}
+                    checked={selected.mock?.passthrough ?? false}
+                    onChange={(e) =>
+                      updateEnvironment(selected.id, {
+                        mock: {
+                          serverId: selected.mock?.serverId ?? null,
+                          passthrough: e.target.checked,
+                        },
+                      })
+                    }
+                    className="accent-orange-500"
+                  />
+                  Send requests that no mock route matches to the real API
+                </label>
+                <p className="text-xs text-zinc-500">
+                  Mock routes match on method and path only, so{" "}
+                  <code>{"{{baseUrl}}"}/users/1</code> is answered by a{" "}
+                  <code>GET /users/1</code> or <code>GET /users/:id</code>{" "}
+                  route. Add routes in the Mocks tab of the sidebar.
+                </p>
+              </fieldset>
             </section>
           ) : (
             <p className="m-auto text-sm text-zinc-500">No environments yet.</p>

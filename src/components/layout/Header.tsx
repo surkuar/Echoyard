@@ -1,7 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Globe, Monitor, Moon, Settings2, Sun, Zap } from "lucide-react";
+import {
+  Globe,
+  Monitor,
+  Moon,
+  Server,
+  Settings2,
+  Sun,
+  Zap,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Theme } from "@/store/useAppStore";
 import { useAppStore } from "@/store/useAppStore";
@@ -13,7 +21,12 @@ export default function Header() {
   const environments = useAppStore((s) => s.environments);
   const activeId = useAppStore((s) => s.activeEnvironmentId);
   const setActive = useAppStore((s) => s.setActiveEnvironment);
+  const mockServers = useAppStore((s) => s.mockServers);
   const [managing, setManaging] = useState(false);
+  const activeEnv = environments.find((e) => e.id === activeId);
+  const mockServer = activeEnv?.mock?.serverId
+    ? mockServers.find((m) => m.id === activeEnv.mock?.serverId)
+    : undefined;
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-zinc-800">
@@ -23,6 +36,21 @@ export default function Header() {
       </div>
 
       <div className="flex items-center gap-2">
+        {mockServer && (
+          <button
+            onClick={() => setManaging(true)}
+            className="flex items-center gap-1 rounded-full bg-violet-500/15 px-2 py-0.5 text-xs font-medium text-violet-700 dark:text-violet-300"
+            title={
+              activeEnv?.mock?.passthrough
+                ? `Requests are answered by "${mockServer.name}" when a route matches, otherwise by the real API`
+                : `Requests are answered by the mock server "${mockServer.name}"`
+            }
+            aria-label={`Mocking with ${mockServer.name}`}
+          >
+            <Server className="h-3.5 w-3.5" />
+            Mock: {mockServer.name}
+          </button>
+        )}
         <label className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-sm dark:border-zinc-800">
           <Globe className="h-4 w-4 text-zinc-500" />
           <select

@@ -85,6 +85,8 @@ export interface ProxyResponse {
   sizeBytes: number;
   timeMs: number;
   url: string;
+  /** Set by the app when the request was answered by a mock server. */
+  mock?: { server: string; route?: string };
 }
 
 export interface ProxyError {
@@ -99,6 +101,39 @@ export interface Environment {
   id: string;
   name: string;
   variables: KeyValue[];
+  /** Send this environment's requests to a mock server instead. */
+  mock?: EnvironmentMock;
+}
+
+export interface EnvironmentMock {
+  /** The mock server to use; null means mocking is off. */
+  serverId: string | null;
+  /** Send requests that no mock route matches to the real API. */
+  passthrough: boolean;
+}
+
+/** A route on a mock server: what to answer for a method and path. */
+export interface MockRoute {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** "ANY" matches every method. */
+  method: HttpMethod | "ANY";
+  /** e.g. /users/:id or /files/* */
+  path: string;
+  status: number;
+  headers: KeyValue[];
+  body: string;
+  bodyLanguage: RawLanguage;
+  delayMs: number;
+}
+
+/** A set of mock routes served at /api/mock/<slug>/... */
+export interface MockServer {
+  id: string;
+  name: string;
+  slug: string;
+  routes: MockRoute[];
 }
 
 /** A saved request inside a collection. Its name is `request.name`. */
@@ -125,4 +160,6 @@ export interface HistoryEntry {
   status?: number;
   timeMs?: number;
   error?: string;
+  /** True when a mock server answered. */
+  mocked?: boolean;
 }

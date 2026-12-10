@@ -19,6 +19,8 @@ export default function Workspace() {
     Promise.resolve(useAppStore.persist.rehydrate()).then(() =>
       setHydrated(true),
     );
+    // Mock servers live on the server, not in localStorage.
+    void useAppStore.getState().loadMocks();
   }, []);
 
   // Apply the theme; in "system" mode, follow the OS setting live.

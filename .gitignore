@@ -44,3 +44,6 @@ next-env.d.ts
 /playwright-report/
 /test-results/
 /blob-report/
+
+# mock servers saved by /api/mocks
+/.echoyard/
