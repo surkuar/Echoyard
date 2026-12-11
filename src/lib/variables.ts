@@ -1,9 +1,36 @@
+import {
+  DYNAMIC_VARIABLES,
+  dynamicValue,
+  isDynamicVariable,
+} from "./dynamicVariables";
 import type { Environment, KeyValue } from "./types";
 
 /** Matches {{ name }} placeholders. Names may contain letters, digits, _ - . $ */
 export const VARIABLE_PATTERN = /\{\{\s*([\w.$-]+)\s*\}\}/g;
 
 export type VariableMap = Record<string, string>;
+
+/** Marks a VariableMap whose {{$dynamic}} variables should be filled in. */
+const DYNAMIC = Symbol("dynamic");
+
+/**
+ * The same variables, plus built-in dynamic ones such as {{$guid}} and
+ * {{$timestamp}} (a fresh value at each use). Use it only when actually
+ * sending, so code snippets keep the placeholder. Environment variables with
+ * the same name win.
+ */
+export function withDynamicVariables(vars: VariableMap): VariableMap {
+  return Object.assign({ ...vars }, { [DYNAMIC]: true });
+}
+
+const has = (vars: VariableMap, name: string) =>
+  Object.prototype.hasOwnProperty.call(vars, name);
+
+function lookup(vars: VariableMap, name: string): string | undefined {
+  if (has(vars, name)) return vars[name];
+  if ((vars as Record<symbol, unknown>)[DYNAMIC]) return dynamicValue(name);
+  return undefined;
+}
 
 /** Enabled variables of an environment as a lookup map. */
 export function variableMap(env: Environment | undefined | null): VariableMap {
@@ -27,11 +54,10 @@ export function interpolate(
   encode: (value: string) => string = (v) => v,
 ): string {
   if (!input.includes("{{")) return input;
-  return input.replace(VARIABLE_PATTERN, (match, name: string) =>
-    Object.prototype.hasOwnProperty.call(vars, name)
-      ? encode(vars[name])
-      : match,
-  );
+  return input.replace(VARIABLE_PATTERN, (match, name: string) => {
+    const value = lookup(vars, name);
+    return value === undefined ? match : encode(value);
+  });
 }
 
 export function interpolateRows(
@@ -48,7 +74,13 @@ export function interpolateRows(
 export interface TextSegment {
   text: string;
   /** Set when this segment is a {{variable}}. */
-  variable?: { name: string; resolved: boolean; value?: string };
+  variable?: {
+    name: string;
+    resolved: boolean;
+    value?: string;
+    /** Set for a built-in like {{$guid}}: what it becomes when sent. */
+    dynamic?: string;
+  };
 }
 
 /** Split text into plain and {{variable}} segments, for highlighting. */
@@ -62,10 +94,19 @@ export function segmentVariables(
     const start = m.index ?? 0;
     if (start > last) out.push({ text: input.slice(last, start) });
     const name = m[1];
-    const resolved = Object.prototype.hasOwnProperty.call(vars, name);
+    const defined = has(vars, name);
+    const dynamic =
+      !defined && isDynamicVariable(name)
+        ? DYNAMIC_VARIABLES[name].description
+        : undefined;
     out.push({
       text: m[0],
-      variable: { name, resolved, value: resolved ? vars[name] : undefined },
+      variable: {
+        name,
+        resolved: defined || dynamic !== undefined,
+        value: defined ? vars[name] : undefined,
+        ...(dynamic ? { dynamic } : {}),
+      },
     });
     last = start + m[0].length;
   }
@@ -80,7 +121,7 @@ export function unresolvedVariables(
 ): string[] {
   const names = new Set<string>();
   for (const m of input.matchAll(VARIABLE_PATTERN)) {
-    if (!Object.prototype.hasOwnProperty.call(vars, m[1])) names.add(m[1]);
+    if (!has(vars, m[1]) && !isDynamicVariable(m[1])) names.add(m[1]);
   }
   return [...names];
 }

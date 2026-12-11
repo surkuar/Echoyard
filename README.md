@@ -46,7 +46,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Auth:** No Auth, Bearer Token, Basic Auth, or API Key (as a header or query param).
 - **Headers** with autocomplete for common names and values.
 - **Body:** none, form-data, x-www-form-urlencoded, or raw JSON/XML/Text in a CodeMirror editor with syntax highlighting and a Beautify button (which keeps bare `{{variables}}` intact).
-- **Environments:** switch between Development, Staging, Production or your own, and manage their variables. Variables are resolved in the URL, params, headers, auth and body when you send.
+- **Environments:** switch between Development, Staging, Production or your own, and manage their variables. Variables are resolved in the URL, params, headers, auth and body when you send. Built-in dynamic variables get a fresh value on every send: `{{$guid}}` (also `{{$uuid}}`, `{{$randomUUID}}`), `{{$timestamp}}` (Unix seconds), `{{$isoTimestamp}}` and `{{$randomInt}}` (0 to 999). An environment variable with the same name wins. Code snippets keep them as placeholders.
 - **Collections:** a collapsible tree of collections and folders. Create, rename, duplicate, delete and drag items to reorganise them. Save with the Save button or Ctrl/⌘+S; an "Unsaved changes" marker shows when the open request differs from its saved copy.
 - **History:** every sent request with its method, URL, status, time and timestamp, grouped by day. Click one to reopen it.
 - **Code snippets:** a Code drawer that generates cURL, JavaScript (fetch) and Python (requests) for the current request, with or without variables resolved.
@@ -57,7 +57,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Environments and cURL out:** export any environment as a Postman environment file, or import one, from the Environments manager; copy any saved request as a cURL command from its menu.
 - **Backup and restore:** download everything (collections, environments, history and mock servers) as one versioned JSON file from the header's ⋯ menu. Restoring adds to what you have and never replaces or removes anything.
 - **Themes:** Light, Dark, or Auto (follows your OS setting and updates live).
-- **Mock servers (API virtualization):** create mock servers in the Mocks tab, each with routes such as `GET /users/:id` or `ANY /files/*`, a status, headers, a body and an optional delay. Bodies and header values can use `{{params.id}}`, `{{query.page}}`, `{{headers.x-key}}`, `{{body.field}}`, `{{$uuid}}`, `{{$timestamp}}` and `{{$isoDate}}`. Pick a mock server for an environment and its requests are answered by the mock instead of the real API, optionally passing unmatched requests through. Click **Mock** on any response to turn it into a route.
+- **Mock servers (API virtualization):** create mock servers in the Mocks tab, each with routes such as `GET /users/:id` or `ANY /files/*`, a status, headers, a body and an optional delay. Bodies and header values can use `{{params.id}}`, `{{query.page}}`, `{{headers.x-key}}`, `{{body.field}}`, `{{$uuid}}`, `{{$timestamp}}`, `{{$isoDate}}` and the other dynamic variables. Pick a mock server for an environment and its requests are answered by the mock instead of the real API, optionally passing unmatched requests through. Click **Mock** on any response to turn it into a route.
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies.
 
 ## How it works

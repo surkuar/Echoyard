@@ -5,6 +5,7 @@ import {
   segmentVariables,
   unresolvedVariables,
   variableMap,
+  withDynamicVariables,
 } from "./variables";
 
 const vars = { baseUrl: "https://api.test", id: "42", empty: "" };
@@ -95,5 +96,47 @@ describe("unresolvedVariables", () => {
       "a",
       "b",
     ]);
+  });
+});
+
+describe("dynamic variables", () => {
+  it("are left alone unless the map asks for them", () => {
+    expect(interpolate("{{$guid}}", vars)).toBe("{{$guid}}");
+  });
+
+  it("get a fresh value at each use when sending", () => {
+    const live = withDynamicVariables(vars);
+    const out = interpolate("{{$guid}} {{ $guid }}", live).split(" ");
+    expect(out[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(out[1]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(out[0]).not.toBe(out[1]);
+    expect(Number(interpolate("{{$timestamp}}", live))).toBeGreaterThan(
+      1_600_000_000,
+    );
+    expect(interpolate("{{$isoTimestamp}}", live)).toMatch(
+      /^\d{4}-\d{2}-\d{2}T/,
+    );
+    const n = Number(interpolate("{{$randomInt}}", live));
+    expect(Number.isInteger(n) && n >= 0 && n < 1000).toBe(true);
+    expect(interpolate("{{baseUrl}}", live)).toBe("https://api.test");
+  });
+
+  it("let an environment variable of the same name win", () => {
+    expect(
+      interpolate("{{$guid}}", withDynamicVariables({ $guid: "fixed" })),
+    ).toBe("fixed");
+  });
+
+  it("leave unknown $names untouched", () => {
+    expect(interpolate("{{$nope}}", withDynamicVariables({}))).toBe(
+      "{{$nope}}",
+    );
+  });
+
+  it("show as resolved, with a description, and are never unresolved", () => {
+    const [seg] = segmentVariables("{{$timestamp}}", {});
+    expect(seg.variable).toMatchObject({ name: "$timestamp", resolved: true });
+    expect(seg.variable?.dynamic).toMatch(/Unix time/);
+    expect(unresolvedVariables("{{$guid}} {{$nope}}", {})).toEqual(["$nope"]);
   });
 });

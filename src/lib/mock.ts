@@ -7,6 +7,7 @@ import {
   type MockServer,
   type RawLanguage,
 } from "./types";
+import { dynamicValue } from "./dynamicVariables";
 import { uid } from "./utils";
 
 /** Where mock servers are served, relative to the app's origin. */
@@ -209,16 +210,13 @@ export function renderTemplate(text: string, ctx: TemplateContext): string {
     let out: unknown;
     switch (head) {
       case "$uuid":
-        out = uid();
-        break;
+      case "$guid":
+      case "$randomUUID":
       case "$timestamp":
-        out = Math.floor(Date.now() / 1000);
-        break;
       case "$isoDate":
-        out = new Date().toISOString();
-        break;
+      case "$isoTimestamp":
       case "$randomInt":
-        out = Math.floor(Math.random() * 1000);
+        out = dynamicValue(head);
         break;
       case "method":
         out = ctx.method;

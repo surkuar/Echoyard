@@ -108,7 +108,15 @@ export default function VariableInput({
           style={{ left: hover.x, top: hover.y }}
           className="fixed z-50 max-w-sm rounded-md border border-line bg-raised px-2 py-1 text-xs text-fg shadow-float"
         >
-          {hover.variable.resolved ? (
+          {hover.variable.dynamic ? (
+            <>
+              <span className="font-mono">{hover.variable.name}</span>
+              <span className="text-muted">
+                {" "}
+                · {hover.variable.dynamic}, new each time you send
+              </span>
+            </>
+          ) : hover.variable.resolved ? (
             <>
               <span className="text-muted">{hover.variable.name} = </span>
               <span className="font-mono break-all">

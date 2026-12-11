@@ -34,7 +34,7 @@ import { newMockRoute, planMockRequest, uniqueSlug } from "@/lib/mock";
 import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
-import { variableMap } from "@/lib/variables";
+import { variableMap, withDynamicVariables } from "@/lib/variables";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
@@ -725,7 +725,7 @@ export const useAppStore = create<AppState>()(
             await flushMockSyncs();
             const request = buildProxyRequest(
               sent,
-              variableMap(selectActiveEnvironment(get())),
+              withDynamicVariables(variableMap(selectActiveEnvironment(get()))),
             );
             const plan = planMockRequest({
               url: request.url,
