@@ -1,4 +1,8 @@
-import { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS } from "@/lib/timeout";
+import {
+  DEFAULT_MAX_RESPONSE_BYTES,
+  DEFAULT_TIMEOUT_MS,
+  MAX_TIMEOUT_MS,
+} from "@/lib/timeout";
 import { cookieHeaderFor, parseSetCookie, type JarCookie } from "@/lib/cookies";
 import {
   HTTP_METHODS,
@@ -72,6 +76,65 @@ function isTextual(contentType: string): boolean {
     ct.includes("graphql") ||
     ct.includes("yaml")
   );
+}
+
+/** Why fetching or reading failed, in words. */
+function failureReason(err: unknown, timeoutMs: number): string {
+  const e = err as Error & { cause?: { code?: string; message?: string } };
+  if (e.name === "TimeoutError")
+    return `Request timed out after ${timeoutMs} ms`;
+  if (e.name === "AbortError") return "Request cancelled";
+  return e.cause?.code
+    ? `${e.cause.code}: ${e.cause.message ?? e.message}`
+    : e.message;
+}
+
+/** The size limit: ECHOYARD_MAX_RESPONSE_MB, else the default. */
+function maxResponseBytes(): number {
+  const mb = Number(process.env.ECHOYARD_MAX_RESPONSE_MB);
+  return Number.isFinite(mb) && mb > 0
+    ? Math.floor(mb * 1024 * 1024)
+    : DEFAULT_MAX_RESPONSE_BYTES;
+}
+
+function contentLength(res: Response): number | undefined {
+  const n = Number(res.headers.get("content-length"));
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
+/**
+ * Read the body, stopping at `limit` bytes so a huge response can't use up
+ * the server's memory. The rest of the stream is cancelled.
+ */
+export async function readLimited(
+  res: Response,
+  limit: number,
+): Promise<{ bytes: Uint8Array; truncated: boolean }> {
+  if (!res.body) return { bytes: new Uint8Array(0), truncated: false };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  let truncated = false;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (size + value.byteLength > limit) {
+      chunks.push(value.subarray(0, limit - size));
+      size = limit;
+      truncated = true;
+      await reader.cancel().catch(() => {});
+      break;
+    }
+    chunks.push(value);
+    size += value.byteLength;
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    bytes.set(c, at);
+    at += c.byteLength;
+  }
+  return { bytes, truncated };
 }
 
 export async function POST(request: Request) {
@@ -170,16 +233,11 @@ export async function POST(request: Request) {
         signal,
       });
     } catch (err) {
-      const e = err as Error & { cause?: { code?: string; message?: string } };
-      const reason =
-        e.name === "TimeoutError"
-          ? `Request timed out after ${timeoutMs} ms`
-          : e.name === "AbortError"
-            ? "Request cancelled"
-            : e.cause?.code
-              ? `${e.cause.code}: ${e.cause.message ?? e.message}`
-              : e.message;
-      return fail(`Could not reach ${url.host}. ${reason}`, sendStarted, 502);
+      return fail(
+        `Could not reach ${url.host}. ${failureReason(err, timeoutMs)}`,
+        sendStarted,
+        502,
+      );
     }
 
     const location = upstream.headers.get("location");
@@ -243,23 +301,18 @@ export async function POST(request: Request) {
     url = next;
   }
 
-  let buf: Uint8Array;
+  const limitBytes = maxResponseBytes();
+  let read: { bytes: Uint8Array; truncated: boolean };
   try {
-    buf = new Uint8Array(await upstream.arrayBuffer());
+    read = await readLimited(upstream, limitBytes);
   } catch (err) {
-    const e = err as Error;
-    const reason =
-      e.name === "TimeoutError"
-        ? `Request timed out after ${timeoutMs} ms`
-        : e.name === "AbortError"
-          ? "Request cancelled"
-          : e.message;
     return fail(
-      `Could not read the response from ${url.host}. ${reason}`,
+      `Could not read the response from ${url.host}. ${failureReason(err, timeoutMs)}`,
       sendStarted,
       502,
     );
   }
+  const buf = read.bytes;
   const timeMs = Math.round(performance.now() - sendStarted);
 
   const contentType = upstream.headers.get("content-type") ?? "";
@@ -283,6 +336,11 @@ export async function POST(request: Request) {
     bodyEncoding: textual ? "utf8" : "base64",
     contentType,
     sizeBytes: buf.byteLength,
+    ...(read.truncated
+      ? {
+          truncated: { limitBytes, contentLength: contentLength(upstream) },
+        }
+      : {}),
     timeMs,
     url: url.href,
     ...(redirects.length ? { redirects } : {}),

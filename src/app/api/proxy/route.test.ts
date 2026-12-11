@@ -2,7 +2,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ProxyError, ProxyRequest, ProxyResponse } from "@/lib/types";
-import { POST } from "./route";
+import { POST, readLimited } from "./route";
 
 let server: http.Server;
 let base: string;
@@ -31,6 +31,14 @@ beforeAll(async () => {
       if (req.url === "/temporary") return redirect(307, "/echo");
       if (req.url === "/elsewhere")
         return redirect(302, base.replace("127.0.0.1", "localhost") + "/echo");
+      if (req.url === "/big") {
+        res.setHeader("Content-Type", "text/plain");
+        res.setHeader("Content-Length", "3000");
+        res.write("a".repeat(1000));
+        res.write("b".repeat(1000));
+        res.end("c".repeat(1000));
+        return;
+      }
       if (req.url === "/slow") {
         setTimeout(() => res.end("late"), 500);
         return;
@@ -172,6 +180,42 @@ describe("POST /api/proxy", () => {
     expect(res.status).toBe(502);
     expect(json.error).toMatch(/cancelled/);
     expect(json.timeMs).toBeLessThan(400);
+  });
+
+  it("cuts bodies at ECHOYARD_MAX_RESPONSE_MB and says so (#33)", async () => {
+    process.env.ECHOYARD_MAX_RESPONSE_MB = String(1500 / 1024 / 1024);
+    try {
+      const { json } = await call({ method: "GET", url: `${base}/big` });
+      const ok = json as ProxyResponse;
+      expect(ok.sizeBytes).toBe(1500);
+      expect(ok.body).toBe("a".repeat(1000) + "b".repeat(500));
+      expect(ok.truncated).toEqual({ limitBytes: 1500, contentLength: 3000 });
+    } finally {
+      delete process.env.ECHOYARD_MAX_RESPONSE_MB;
+    }
+    const { json } = await call({ method: "GET", url: `${base}/big` });
+    expect((json as ProxyResponse).sizeBytes).toBe(3000);
+    expect((json as ProxyResponse).truncated).toBeUndefined();
+  });
+
+  it("reads a body up to a limit and cancels the rest", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(400).fill(1));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const read = await readLimited(new Response(stream), 1000);
+    expect(read.bytes.byteLength).toBe(1000);
+    expect(read.truncated).toBe(true);
+    expect(cancelled).toBe(true);
+    expect(await readLimited(new Response(null), 10)).toEqual({
+      bytes: new Uint8Array(0),
+      truncated: false,
+    });
   });
 
   it.each([

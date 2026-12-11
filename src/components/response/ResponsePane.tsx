@@ -33,6 +33,7 @@ import MockRouteDialog, {
   type MockRouteTarget,
 } from "@/components/mocks/MockRouteDialog";
 import { normalizePath } from "@/lib/mock";
+import { LARGE_RESPONSE_BYTES } from "@/lib/timeout";
 import { downloadBlob } from "@/lib/download";
 import {
   previewKind,
@@ -44,6 +45,8 @@ import {
 import { selectActiveEnvironment } from "@/store/useAppStore";
 
 const TABS = ["Body", "Headers", "Cookies"] as const;
+/** Trees with more objects and arrays than this start collapsed. */
+const AUTO_COLLAPSE_NODES = 2000;
 type Tab = (typeof TABS)[number];
 type View = "pretty" | "raw" | "preview";
 
@@ -264,10 +267,14 @@ function mockFromResponse(result: ProxyResponse): MockRouteTarget {
 }
 
 function BodyView({ result }: { result: ProxyResponse }) {
-  const [view, setView] = useState<View>("pretty");
+  const large = !!result.truncated || result.sizeBytes > LARGE_RESPONSE_BYTES;
+  // Large bodies open in Raw: CodeMirror only draws what's on screen, while
+  // parsing and drawing a tree of a big document can freeze the tab.
+  const [view, setView] = useState<View>(large ? "raw" : "pretty");
   const [search, setSearch] = useState("");
   const [copied, setCopied] = useState(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // null until the user expands or collapses something: then the default.
+  const [collapsedByUser, setCollapsed] = useState<Set<string> | null>(null);
 
   const binary = result.bodyEncoding === "base64";
   const language = languageOf(result.contentType);
@@ -278,24 +285,35 @@ function BodyView({ result }: { result: ProxyResponse }) {
       ? ["pretty", "raw", "preview"]
       : ["pretty", "raw"];
 
+  // Parse and format only once the Pretty view is wanted.
+  const wantPretty = view === "pretty";
   const json = useMemo<{ ok: true; data: Json } | { ok: false }>(() => {
-    if (binary) return { ok: false };
+    if (binary || !wantPretty) return { ok: false };
     try {
       return { ok: true, data: parseJson(result.body) };
     } catch {
       return { ok: false };
     }
-  }, [result.body, binary]);
+  }, [result.body, binary, wantPretty]);
+
+  // A big tree starts with everything below the top level collapsed.
+  const defaultCollapsed = useMemo(() => {
+    if (!json.ok) return new Set<string>();
+    const paths = containerPaths(json.data);
+    return paths.length > AUTO_COLLAPSE_NODES
+      ? new Set(paths.filter((p) => p !== "$"))
+      : new Set<string>();
+  }, [json]);
+  const collapsed = collapsedByUser ?? defaultCollapsed;
 
   const pretty = useMemo(() => {
-    // Re-indent the original text so numbers show exactly as sent.
-    if (json.ok) return reindentJson(result.body);
+    if (!wantPretty || json.ok) return "";
     if (language === "xml") {
       const x = beautifyXml(result.body);
       return x.ok ? x.text : result.body;
     }
     return result.body;
-  }, [json, language, result.body]);
+  }, [wantPretty, json, language, result.body]);
 
   const matchCount = useMemo(
     () => (json.ok && search ? matchingPaths(json.data, search).count : 0),
@@ -326,6 +344,7 @@ function BodyView({ result }: { result: ProxyResponse }) {
           </span>
           {saveButton}
         </div>
+        {result.truncated && <LargeNotice result={result} view="raw" />}
         <div className="min-h-0 flex-1 overflow-auto">
           {preview && preview !== "html" ? (
             <BodyPreview result={result} kind={preview} />
@@ -341,14 +360,21 @@ function BodyView({ result }: { result: ProxyResponse }) {
   }
 
   const copy = async () => {
-    await navigator.clipboard.writeText(view === "raw" ? result.body : pretty);
+    await navigator.clipboard.writeText(
+      // Re-indent the original text so numbers show exactly as sent.
+      view === "raw"
+        ? result.body
+        : json.ok
+          ? reindentJson(result.body)
+          : pretty,
+    );
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
 
   const toggle = (path: string) =>
     setCollapsed((prev) => {
-      const next = new Set(prev);
+      const next = new Set(prev ?? defaultCollapsed);
       if (next.has(path)) next.delete(path);
       else next.add(path);
       return next;
@@ -445,6 +471,7 @@ function BodyView({ result }: { result: ProxyResponse }) {
         {saveButton}
       </div>
 
+      {large && <LargeNotice result={result} view={view} />}
       <div className="min-h-0 flex-1 overflow-auto">
         {view === "preview" && preview ? (
           <BodyPreview result={result} kind={preview} />
@@ -467,6 +494,33 @@ function BodyView({ result }: { result: ProxyResponse }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Says why a big body opened in Raw, or that it was cut at the limit. */
+function LargeNotice({ result, view }: { result: ProxyResponse; view: View }) {
+  const t = result.truncated;
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-1.5 border-b border-line-faint bg-amber-500/10 px-3 py-1.5 text-xs text-amber-800 dark:text-amber-300"
+    >
+      <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+      <span>
+        {t ? (
+          <>
+            Only the first {formatBytes(t.limitBytes)}
+            {t.contentLength ? ` of ${formatBytes(t.contentLength)}` : ""} was
+            received, the proxy&apos;s limit (set ECHOYARD_MAX_RESPONSE_MB to
+            change it). Save keeps only this part.
+          </>
+        ) : (
+          <>Large response ({formatBytes(result.sizeBytes)}).</>
+        )}{" "}
+        {view === "raw" &&
+          "It opened in Raw; Pretty can be slow for a body this size."}
+      </span>
+    </p>
   );
 }
 

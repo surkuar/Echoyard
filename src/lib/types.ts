@@ -104,6 +104,11 @@ export interface ProxyResponse {
   bodyEncoding: "utf8" | "base64";
   contentType: string;
   sizeBytes: number;
+  /**
+   * Set when the body was cut at the proxy's size limit: `body` and
+   * `sizeBytes` hold only the first part. `limitBytes` is the limit.
+   */
+  truncated?: { limitBytes: number; contentLength?: number };
   timeMs: number;
   url: string;
   /** Redirects followed before this response, oldest first. */
