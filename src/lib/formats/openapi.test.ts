@@ -105,7 +105,10 @@ describe("fromOpenApi: OpenAPI 3.0 (YAML petstore)", () => {
     expect(pairs(byName["Upload a photo"].body.formData)).toEqual([
       ["caption", "Sleeping", true],
       ["tag", "string", false],
+      ["file", "", false],
     ]);
+    // File fields become file rows to fill in (#27).
+    expect(byName["Upload a photo"].body.formData[2].type).toBe("file");
     expect(pairs(byName["Place an order"].body.urlencoded)).toEqual([
       ["petId", "0", true],
       ["quantity", "2", true],
@@ -136,7 +139,7 @@ describe("fromOpenApi: OpenAPI 3.0 (YAML petstore)", () => {
     expect(result.warnings).toEqual([
       "The API lists 2 servers; baseUrl was set to the first, https://petstore.example.com/v1.",
       '"List all pets": cookie parameter "session" was left out.',
-      '"Upload a photo": file field "file" was left out.',
+      '"Upload a photo": choose a file for field "file" before sending.',
       "TRACE /health was left out, because TRACE isn't supported.",
     ]);
   });
@@ -221,7 +224,7 @@ describe("fromOpenApi: Swagger 2.0", () => {
     });
     expect(byName["Upload avatar"].body.mode).toBe("form-data");
     expect(result.warnings).toEqual([
-      '"Upload avatar": file field "file" was left out.',
+      '"Upload avatar": choose a file for field "file" before sending.',
     ]);
   });
 

@@ -36,6 +36,7 @@ import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
 import { variableMap, withDynamicVariables } from "@/lib/variables";
+import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 
 /** "system" follows the OS colour scheme. */
@@ -741,9 +742,13 @@ export const useAppStore = create<AppState>()(
           inFlight.set(sent.id, controller);
           try {
             await flushMockSyncs();
-            const request = buildProxyRequest(
-              sent,
-              withDynamicVariables(variableMap(selectActiveEnvironment(get()))),
+            const request = await attachFileData(
+              buildProxyRequest(
+                sent,
+                withDynamicVariables(
+                  variableMap(selectActiveEnvironment(get())),
+                ),
+              ),
             );
             const plan = planMockRequest({
               url: request.url,
@@ -788,7 +793,10 @@ export const useAppStore = create<AppState>()(
             }
             const result: ProxyResult = {
               ok: false,
-              error: `Could not reach the local proxy: ${(err as Error).message}`,
+              error:
+                err instanceof FileError
+                  ? err.message
+                  : `Could not reach the local proxy: ${(err as Error).message}`,
               timeMs,
             };
             finish(result);

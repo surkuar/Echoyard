@@ -4,11 +4,13 @@ import type {
   CollectionFolder,
   CollectionNode,
   HttpMethod,
+  FileRef,
   KeyValue,
   RawLanguage,
   RequestDraft,
 } from "../types";
 import { HTTP_METHODS } from "../types";
+import { namedFileRef } from "../fileStore";
 import { paramsFromUrl } from "../url";
 import { newRequest, uid } from "../utils";
 
@@ -26,6 +28,8 @@ interface PmKV {
   disabled?: boolean;
   type?: string;
   description?: string;
+  /** A form-data file field's path. */
+  src?: string | string[] | null;
 }
 
 interface PmUrl {
@@ -48,6 +52,7 @@ interface PmBody {
   raw?: string;
   urlencoded?: PmKV[];
   formdata?: PmKV[];
+  file?: { src?: string | null };
   options?: { raw?: { language?: string } };
   disabled?: boolean;
 }
@@ -133,8 +138,21 @@ function exportBody(body: BodyConfig): PmBody | undefined {
     case "form-data":
       return {
         mode: "formdata",
-        formdata: kv(body.formData).map((f) => ({ ...f, type: "text" })),
+        formdata: body.formData
+          .filter((r) => r.key || r.value || r.file)
+          .map((r) =>
+            r.type === "file"
+              ? {
+                  ...kv([{ ...r, value: "" }])[0],
+                  key: r.key,
+                  type: "file",
+                  src: r.file?.name ?? "",
+                }
+              : { ...kv([r])[0], key: r.key, type: "text" },
+          ),
       };
+    case "binary":
+      return { mode: "file", file: { src: body.binary?.name ?? "" } };
     default:
       return undefined;
   }
@@ -283,19 +301,27 @@ function importBody(
     case "urlencoded":
       return { ...base, mode: "urlencoded", urlencoded: rows(body.urlencoded) };
     case "formdata": {
-      const all = body.formdata ?? [];
-      const files = all.filter((f) => f.type === "file");
-      if (files.length) {
+      const all = Array.isArray(body.formdata) ? body.formdata : [];
+      const formData = rows(all).map((row, i) =>
+        all[i]?.type === "file"
+          ? {
+              ...row,
+              value: "",
+              type: "file" as const,
+              file: fileRef(all[i].src),
+            }
+          : row,
+      );
+      const files = formData.filter((f) => f.type === "file").length;
+      if (files)
         warn(
-          `"${name}": ${files.length} file field(s) in form-data were skipped`,
+          `"${name}": choose the file again for ${files} file field(s) in form-data`,
         );
-      }
-      return {
-        ...base,
-        mode: "form-data",
-        formData: rows(all.filter((f) => f.type !== "file")),
-      };
+      return { ...base, mode: "form-data", formData };
     }
+    case "file":
+      warn(`"${name}": choose the file again for the binary body`);
+      return { ...base, mode: "binary", binary: fileRef(body.file?.src) };
     default:
       warn(
         `"${name}": body mode "${body.mode}" isn't supported, so the body was dropped`,
@@ -303,6 +329,10 @@ function importBody(
       return base;
   }
 }
+
+/** A file named in an export, without its bytes. */
+const fileRef = (src: unknown): FileRef =>
+  namedFileRef(Array.isArray(src) ? str(src[0]) : str(src));
 
 /** Pre-request and test scripts with code in them. */
 const scriptCount = (events: PmEvent[] | undefined): number =>

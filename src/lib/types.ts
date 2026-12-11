@@ -10,6 +10,19 @@ export const HTTP_METHODS = [
 
 export type HttpMethod = (typeof HTTP_METHODS)[number];
 
+/**
+ * A file picked for a request body. Only this description is saved; the
+ * bytes stay in memory (see fileStore), so after a reload the file has to be
+ * picked again.
+ */
+export interface FileRef {
+  id: string;
+  name: string;
+  size: number;
+  /** MIME type, "" if the browser didn't know. */
+  type: string;
+}
+
 /** A row in any key-value editor (params, headers, form fields, env vars). */
 export interface KeyValue {
   id: string;
@@ -22,6 +35,9 @@ export interface KeyValue {
    * of exports, backups and code snippets unless asked for.
    */
   secret?: boolean;
+  /** Form-data rows only: "file" sends `file` instead of `value`. */
+  type?: "text" | "file";
+  file?: FileRef;
 }
 
 export type AuthConfig =
@@ -33,11 +49,25 @@ export type AuthConfig =
 export type RawLanguage = "json" | "xml" | "text";
 
 export interface BodyConfig {
-  mode: "none" | "form-data" | "urlencoded" | "raw";
+  mode: "none" | "form-data" | "urlencoded" | "raw" | "binary";
   raw: string;
   rawLanguage: RawLanguage;
   formData: KeyValue[];
   urlencoded: KeyValue[];
+  /** The file sent as the whole body in "binary" mode. */
+  binary?: FileRef;
+}
+
+/** A file in a request sent to the proxy. */
+export interface ProxyFile {
+  /** The form field name ("" for a binary body). */
+  name: string;
+  filename: string;
+  contentType: string;
+  /** Which file in the browser's fileStore. */
+  fileId: string;
+  /** The bytes, base64-encoded. Added just before sending. */
+  base64?: string;
 }
 
 /** A fully editable request, as shown in the request builder. */
@@ -101,7 +131,13 @@ export interface ProxyRequest {
   body?:
     | { type: "text"; text: string }
     | { type: "urlencoded"; fields: [string, string][] }
-    | { type: "form-data"; fields: [string, string][] };
+    | {
+        type: "form-data";
+        fields: [string, string][];
+        /** File fields, sent after the text fields. */
+        files?: ProxyFile[];
+      }
+    | { type: "binary"; file: ProxyFile };
   timeoutMs?: number;
   /** Follow 3xx redirects (default true). */
   followRedirects?: boolean;

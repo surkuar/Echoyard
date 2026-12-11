@@ -320,8 +320,22 @@ export function toHar(
       } else if (r.body?.type === "form-data") {
         postData = {
           mimeType: "multipart/form-data",
-          params: nameValues(r.body.fields),
+          params: [
+            ...nameValues(r.body.fields),
+            ...(r.body.files ?? []).map((f) => ({
+              name: f.name,
+              fileName: f.filename,
+              contentType: f.contentType,
+            })),
+          ],
         };
+      } else if (r.body?.type === "binary") {
+        // HAR has no field for a file body; name it in a comment.
+        postData = {
+          mimeType: r.body.file.contentType,
+          text: "",
+          comment: `File: ${r.body.file.filename}`,
+        } as HarRequest["postData"];
       }
       const query = new URLSearchParams(splitUrl(r.url).query);
       const time = h.timeMs ?? 0;

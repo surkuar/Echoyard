@@ -24,6 +24,9 @@ const lit = (s: string) => JSON.stringify(s);
 const hasBody = (r: ProxyRequest) =>
   !!r.body && r.method !== "GET" && r.method !== "HEAD";
 
+const FILE_INPUT_NOTE =
+  '// Files come from an <input type="file" id="files" multiple>.\nconst fileInput = document.getElementById("files");';
+
 export function toCurl(r: ProxyRequest): string {
   const parts: string[] = ["curl"];
   if (r.method === "HEAD") parts.push("--head");
@@ -48,7 +51,13 @@ export function toCurl(r: ProxyRequest): string {
       for (const [k, v] of r.body.fields) {
         parts.push(`--form-string ${shellQuote(`${k}=${v}`)}`);
       }
+      for (const f of r.body.files ?? [])
+        parts.push(
+          `-F ${shellQuote(`${f.name}=@${f.filename};type=${f.contentType}`)}`,
+        );
     }
+    if (r.body.type === "binary")
+      parts.push(`--data-binary ${shellQuote(`@${r.body.file.filename}`)}`);
   }
   // Keep one-liners on one line.
   return parts.length <= 2 ? parts.join(" ") : parts.join(" \\\n  ");
@@ -75,11 +84,22 @@ export function toFetch(r: ProxyRequest): string {
       options.push(`  body: new URLSearchParams([${pairs}]),`);
     }
     if (r.body.type === "form-data") {
+      const files = r.body.files ?? [];
+      if (files.length) lines.push(FILE_INPUT_NOTE);
       lines.push("const form = new FormData();");
       for (const [k, v] of r.body.fields)
         lines.push(`form.append(${lit(k)}, ${lit(v)});`);
+      files.forEach((f, i) =>
+        lines.push(
+          `form.append(${lit(f.name)}, fileInput.files[${i}], ${lit(f.filename)});`,
+        ),
+      );
       lines.push("");
       options.push("  body: form,");
+    }
+    if (r.body.type === "binary") {
+      lines.push(FILE_INPUT_NOTE, "");
+      options.push(`  body: fileInput.files[0], // ${r.body.file.filename}`);
     }
   }
   if (r.followRedirects === false) options.push('  redirect: "manual",');
@@ -128,8 +148,16 @@ export function toPython(r: ProxyRequest): string {
       lines.push("files = [");
       for (const [k, v] of r.body.fields)
         lines.push(`    (${lit(k)}, (None, ${lit(v)})),`);
+      for (const f of r.body.files ?? [])
+        lines.push(
+          `    (${lit(f.name)}, (${lit(f.filename)}, open(${lit(f.filename)}, "rb"), ${lit(f.contentType)})),`,
+        );
       lines.push("]");
       args.push("files=files");
+    }
+    if (r.body.type === "binary") {
+      lines.push(`payload = open(${lit(r.body.file.filename)}, "rb")`);
+      args.push("data=payload");
     }
   }
 

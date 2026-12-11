@@ -151,16 +151,19 @@ describe("parseCurl", () => {
     expect(header(custom, "accept")).toBe("*/*");
   });
 
-  it("handles -F form data and skips files", () => {
+  it("handles -F form data and keeps files to choose again", () => {
     const { request, warnings } = parseCurl(
       `curl -F 'name=Ada' -F 'file=@photo.png' -F 'meta={};type=application/json' --form-string 'raw=@literal' -F noequals -H 'Content-Type: multipart/form-data' https://x.test`,
     );
     expect(request.method).toBe("POST");
     expect(request.body.mode).toBe("form-data");
-    expect(request.body.formData.map((f) => [f.key, f.value])).toEqual([
-      ["name", "Ada"],
-      ["meta", "{}"],
-      ["raw", "@literal"],
+    expect(
+      request.body.formData.map((f) => [f.key, f.value, f.file?.name]),
+    ).toEqual([
+      ["name", "Ada", undefined],
+      ["file", "", "photo.png"],
+      ["meta", "{}", undefined],
+      ["raw", "@literal", undefined],
     ]);
     expect(header(request, "content-type")).toBeUndefined();
     expect(warnings.join(" ")).toContain('"file"');
