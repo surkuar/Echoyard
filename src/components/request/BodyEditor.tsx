@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
+import { useVariables } from "@/components/ui/useVariables";
 
 const MODES: { value: BodyConfig["mode"]; label: string }[] = [
   { value: "none", label: "none" },
@@ -21,6 +22,7 @@ export default function BodyEditor() {
   const method = useAppStore((s) => s.draft.method);
   const updateDraft = useAppStore((s) => s.updateDraft);
   const [error, setError] = useState<string | null>(null);
+  const vars = useVariables();
   const set = (patch: Partial<BodyConfig>) =>
     updateDraft({ body: { ...body, ...patch } });
 
@@ -98,6 +100,7 @@ export default function BodyEditor() {
       )}
       {body.mode === "form-data" && (
         <KeyValueEditor
+          variables={vars}
           label="Form data"
           rows={body.formData}
           onChange={(formData) => set({ formData })}
@@ -105,6 +108,7 @@ export default function BodyEditor() {
       )}
       {body.mode === "urlencoded" && (
         <KeyValueEditor
+          variables={vars}
           label="URL-encoded form"
           rows={body.urlencoded}
           onChange={(urlencoded) => set({ urlencoded })}
@@ -117,6 +121,7 @@ export default function BodyEditor() {
           )}
         >
           <CodeEditor
+            variables={vars}
             value={body.raw}
             onChange={(raw) => {
               setError(null);

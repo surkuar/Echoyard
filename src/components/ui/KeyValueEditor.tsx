@@ -3,6 +3,8 @@
 import { useId, useRef, useState } from "react";
 import { GripVertical, Trash2 } from "lucide-react";
 import type { KeyValue } from "@/lib/types";
+import type { VariableMap } from "@/lib/variables";
+import VariableInput from "./VariableInput";
 import { cn, uid } from "@/lib/utils";
 
 interface Props {
@@ -16,6 +18,8 @@ interface Props {
   valueSuggestions?: (key: string) => string[];
   /** Accessible name for the table, e.g. "Query parameters". */
   label: string;
+  /** When given, cells highlight and autocomplete {{variables}}. */
+  variables?: VariableMap;
 }
 
 const cell =
@@ -33,6 +37,7 @@ export default function KeyValueEditor({
   keySuggestions,
   valueSuggestions,
   label,
+  variables,
 }: Props) {
   const listId = useId();
   const dragIndex = useRef<number | null>(null);
@@ -138,29 +143,27 @@ export default function KeyValueEditor({
                   </div>
                 </td>
                 <td className="border-l border-line">
-                  <input
+                  <Cell
                     value={r.key}
-                    onChange={(e) => update(i, { key: e.target.value })}
+                    onChange={(key) => update(i, { key })}
                     placeholder={
                       isNew
                         ? `Add ${keyPlaceholder.toLowerCase()}`
                         : keyPlaceholder
                     }
-                    aria-label={`${label} key ${i + 1}`}
+                    label={`${label} key ${i + 1}`}
                     list={keySuggestions ? `${listId}-k` : undefined}
-                    spellCheck={false}
-                    className={cell}
+                    variables={variables}
                   />
                 </td>
                 <td className="border-l border-line">
-                  <input
+                  <Cell
                     value={r.value}
-                    onChange={(e) => update(i, { value: e.target.value })}
+                    onChange={(value) => update(i, { value })}
                     placeholder={valuePlaceholder}
-                    aria-label={`${label} value ${i + 1}`}
+                    label={`${label} value ${i + 1}`}
                     list={suggestions.length ? valueListId : undefined}
-                    spellCheck={false}
-                    className={cell}
+                    variables={variables}
                   />
                   {suggestions.length > 0 && (
                     <datalist id={valueListId}>
@@ -194,5 +197,47 @@ export default function KeyValueEditor({
         </datalist>
       )}
     </div>
+  );
+}
+
+/** A plain input, or one that highlights {{variables}} when given them. */
+function Cell({
+  value,
+  onChange,
+  placeholder,
+  label,
+  list,
+  variables,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  label: string;
+  list?: string;
+  variables?: VariableMap;
+}) {
+  if (variables)
+    return (
+      <VariableInput
+        value={value}
+        onChange={onChange}
+        variables={variables}
+        placeholder={placeholder}
+        aria-label={label}
+        list={list}
+        size="sm"
+        className="flex focus-within:bg-brand-500/5"
+      />
+    );
+  return (
+    <input
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      aria-label={label}
+      list={list}
+      spellCheck={false}
+      className={cell}
+    />
   );
 }
