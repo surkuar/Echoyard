@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS } from "@/lib/timeout";
 import { cookieHeaderFor, parseSetCookie, type JarCookie } from "@/lib/cookies";
 import {
   HTTP_METHODS,
@@ -40,10 +41,8 @@ const HOP_BY_HOP = new Set([
 // another origin. The request can name more (e.g. an API key header).
 const CREDENTIAL_HEADERS = ["authorization", "cookie"];
 
-const DEFAULT_TIMEOUT_MS = 30_000;
 export const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const MAX_TIMEOUT_MS = 120_000;
 
 function fail(error: string, started: number, status = 400) {
   const body: ProxyError = {
@@ -142,7 +141,12 @@ export async function POST(request: Request) {
       : []),
   ];
   const follow = input.followRedirects !== false;
-  const signal = AbortSignal.timeout(timeoutMs);
+  // Stop on the timeout, or when the browser goes away (the user pressed
+  // Cancel), so the upstream request isn't left running.
+  const signal = AbortSignal.any([
+    AbortSignal.timeout(timeoutMs),
+    request.signal,
+  ]);
   // The user's own Cookie header; cookies set during redirects are added to it.
   // It's dropped once a redirect leaves the original origin.
   let userCookie = headers.get("cookie");
@@ -170,9 +174,11 @@ export async function POST(request: Request) {
       const reason =
         e.name === "TimeoutError"
           ? `Request timed out after ${timeoutMs} ms`
-          : e.cause?.code
-            ? `${e.cause.code}: ${e.cause.message ?? e.message}`
-            : e.message;
+          : e.name === "AbortError"
+            ? "Request cancelled"
+            : e.cause?.code
+              ? `${e.cause.code}: ${e.cause.message ?? e.message}`
+              : e.message;
       return fail(`Could not reach ${url.host}. ${reason}`, sendStarted, 502);
     }
 
@@ -237,7 +243,23 @@ export async function POST(request: Request) {
     url = next;
   }
 
-  const buf = new Uint8Array(await upstream.arrayBuffer());
+  let buf: Uint8Array;
+  try {
+    buf = new Uint8Array(await upstream.arrayBuffer());
+  } catch (err) {
+    const e = err as Error;
+    const reason =
+      e.name === "TimeoutError"
+        ? `Request timed out after ${timeoutMs} ms`
+        : e.name === "AbortError"
+          ? "Request cancelled"
+          : e.message;
+    return fail(
+      `Could not read the response from ${url.host}. ${reason}`,
+      sendStarted,
+      502,
+    );
+  }
   const timeMs = Math.round(performance.now() - sendStarted);
 
   const contentType = upstream.headers.get("content-type") ?? "";

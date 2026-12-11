@@ -47,6 +47,8 @@ export interface RequestDraft {
   body: BodyConfig;
   /** Follow 3xx redirects (default true). Off shows the 3xx response itself. */
   followRedirects?: boolean;
+  /** Give up after this many ms. Unset uses the default for all requests. */
+  timeoutMs?: number;
   /** Id of the collection item this draft was opened from or saved to. */
   savedId?: string;
 }

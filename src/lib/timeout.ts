@@ -1,0 +1,10 @@
+/** Timeout for a request that doesn't set one, in ms. */
+export const DEFAULT_TIMEOUT_MS = 30_000;
+/** The longest timeout the proxy allows, in ms. */
+export const MAX_TIMEOUT_MS = 120_000;
+
+/** A timeout in whole ms within 1..MAX_TIMEOUT_MS, or undefined if not set. */
+export function clampTimeout(ms: number | undefined): number | undefined {
+  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return undefined;
+  return Math.min(Math.max(Math.round(ms), 1), MAX_TIMEOUT_MS);
+}

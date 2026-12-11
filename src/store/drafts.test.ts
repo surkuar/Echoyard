@@ -207,3 +207,61 @@ describe("adding a request to a folder", () => {
     expect(store().draft.savedId).toBe(id);
   });
 });
+
+describe("cancel and timeout (#23)", () => {
+  let last: { body?: { timeoutMs?: number } } = {};
+  // A function, so TypeScript doesn't narrow `last` between awaits.
+  const sentTimeout = () => last.body?.timeoutMs;
+
+  beforeEach(() => {
+    last = {};
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            last.body = JSON.parse(String(init.body));
+            init.signal?.addEventListener("abort", () =>
+              reject(new DOMException("aborted", "AbortError")),
+            );
+          }),
+      ),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("cancels the request in flight without adding it to history", async () => {
+    const { a } = seed();
+    store().openRequest(a);
+    const sending = store().send();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    store().cancelSend();
+    await sending;
+    expect(store().result).toMatchObject({
+      ok: false,
+      error: "Request cancelled",
+    });
+    expect(store().history).toEqual([]);
+    expect(selectSending(store())).toBe(false);
+  });
+
+  it("sends the request's timeout, or the default", async () => {
+    const { a } = seed();
+    store().openRequest(a);
+    store().setDefaultTimeoutMs(45_000);
+    let sending = store().send();
+    await vi.waitFor(() => expect(last.body).toBeDefined());
+    expect(sentTimeout()).toBe(45_000);
+    store().cancelSend();
+    await sending;
+
+    last = {};
+    store().updateDraft({ timeoutMs: 2_000 });
+    sending = store().send();
+    await vi.waitFor(() => expect(last.body).toBeDefined());
+    expect(sentTimeout()).toBe(2_000);
+    store().cancelSend();
+    await sending;
+  });
+});

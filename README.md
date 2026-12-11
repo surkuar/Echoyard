@@ -41,7 +41,8 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 
 ## Features
 
-- **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value). Params, headers, form fields, auth fields and the raw body highlight them the same way, and typing `{{` offers the variable names, and Params, Auth, Headers and Body tabs.
+- **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value), and Params, Auth, Headers and Body tabs. Params, headers, form fields, auth fields and the raw body highlight `{{variables}}` the same way, and typing `{{` offers the variable names.
+- **Cancel and timeout:** while a request runs, Send turns into Cancel, which also stops the upstream request in the proxy. The Settings tab sets a timeout for the request (up to 120 s) and the default for all requests (30 s unless changed).
 - **Params** stay in sync with the URL both ways. Rows can be toggled, edited, deleted and dragged to reorder.
 - **Auth:** No Auth, Bearer Token, Basic Auth, or API Key (as a header or query param).
 - **Headers** with autocomplete for common names and values.
@@ -58,7 +59,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Backup and restore:** download everything (collections, environments, history and mock servers) as one versioned JSON file from the header's ⋯ menu. Restoring adds to what you have and never replaces or removes anything.
 - **Themes:** Light, Dark, or Auto (follows your OS setting and updates live).
 - **Mock servers (API virtualization):** create mock servers in the Mocks tab, each with routes such as `GET /users/:id` or `ANY /files/*`, a status, headers, a body and an optional delay. Bodies and header values can use `{{params.id}}`, `{{query.page}}`, `{{headers.x-key}}`, `{{body.field}}`, `{{$uuid}}`, `{{$timestamp}}`, `{{$isoDate}}` and the other dynamic variables. Pick a mock server for an environment and its requests are answered by the mock instead of the real API, optionally passing unmatched requests through. Click **Mock** on any response to turn it into a route.
-- **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies.
+- **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies. Images, PDFs, audio and video are previewed, and HTML can be previewed in a sandboxed frame with scripts off. **Save** downloads any response body, named from `Content-Disposition` or the URL.
 
 ## How it works
 
