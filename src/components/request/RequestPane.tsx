@@ -10,15 +10,20 @@ import {
 import { HTTP_METHODS, type HttpMethod } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
 import { variableMap } from "@/lib/variables";
-import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
+import {
+  selectActiveEnvironment,
+  selectSending,
+  useAppStore,
+} from "@/store/useAppStore";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
 import BodyEditor from "./BodyEditor";
 import CodeDrawer from "./CodeDrawer";
 import SaveDialog from "./SaveDialog";
+import UnsavedChangesDialog from "./UnsavedChangesDialog";
 
-const TABS = ["Params", "Auth", "Headers", "Body"] as const;
+const TABS = ["Params", "Auth", "Headers", "Body", "Settings"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function RequestPane() {
@@ -27,7 +32,7 @@ export default function RequestPane() {
   const setUrl = useAppStore((s) => s.setUrl);
   const setParams = useAppStore((s) => s.setParams);
   const send = useAppStore((s) => s.send);
-  const sending = useAppStore((s) => s.sending);
+  const sending = useAppStore(selectSending);
   const env = useAppStore(selectActiveEnvironment);
   const [tab, setTab] = useState<Tab>("Params");
   const collections = useAppStore((s) => s.collections);
@@ -76,6 +81,7 @@ export default function RequestPane() {
       return draft.headers.filter((h) => h.enabled && h.key).length || null;
     if (t === "Auth") return draft.auth.type === "none" ? null : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
+    if (t === "Settings") return draft.followRedirects === false ? "•" : null;
     return null;
   };
 
@@ -187,6 +193,7 @@ export default function RequestPane() {
         </button>
       </form>
       {saving && <SaveDialog open onClose={() => setSaving(false)} />}
+      <UnsavedChangesDialog />
       <CodeDrawer open={codeOpen} onClose={() => setCodeOpen(false)} />
 
       <div
@@ -251,6 +258,27 @@ export default function RequestPane() {
           />
         )}
         {tab === "Body" && <BodyEditor />}
+        {tab === "Settings" && (
+          <div className="flex max-w-xl flex-col gap-1 text-sm">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={draft.followRedirects !== false}
+                onChange={(e) =>
+                  updateDraft({
+                    followRedirects: e.target.checked ? undefined : false,
+                  })
+                }
+                className="accent-brand-500"
+              />
+              Follow redirects
+            </label>
+            <p className="pl-6 text-xs text-muted">
+              When off, a 3xx response is shown as is, with its Location and
+              cookies. When on, cookies set along the way are still listed.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );

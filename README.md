@@ -61,7 +61,16 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`.
 - **UI** is a 3-pane workspace: sidebar, request builder, and response viewer with a draggable split and a dark/light toggle.
 
-> The proxy will call any URL you give it, so keep it on localhost. Add auth or an allowlist before deploying it anywhere public.
+### Security
+
+The proxy will call any URL you give it, so Echoyard is built to stay on your own machine:
+
+- `npm run dev` and `npm start` listen on `127.0.0.1` only, so other devices on your network can't reach them.
+- `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy` and `/api/mocks` also refuse calls from other websites and require a JSON body on the proxy. Mock servers stay callable from any origin.
+- Mock responses are sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so an HTML mock can't run script with access to Echoyard's saved data.
+- When a redirect goes to another origin, the proxy drops `Authorization`, `Cookie` and an API key header, like curl.
+
+To serve Echoyard on another host name (for example on your LAN), start it with `-H 0.0.0.0` and list the names in `ECHOYARD_ALLOWED_HOSTS` (comma-separated). Add real auth before deploying it anywhere public.
 
 ## Roadmap
 

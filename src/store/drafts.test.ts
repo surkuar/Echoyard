@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ProxyResult } from "@/lib/types";
+import { isDraftDirty, selectSending, useAppStore } from "./useAppStore";
+
+const initial = useAppStore.getState();
+const store = () => useAppStore.getState();
+
+/** A collection with requests "A" and "B"; returns their saved ids. */
+function seed(): { a: string; b: string } {
+  const collection = store().addCollection("C");
+  store().newDraft();
+  store().updateDraft({ name: "A", url: "https://a.test" });
+  store().saveDraftAs(collection, "A");
+  const a = store().draft.savedId!;
+  useAppStore.setState({ pendingOpen: null });
+  store().newDraft();
+  store().updateDraft({ url: "https://b.test" });
+  store().saveDraftAs(collection, "B");
+  const b = store().draft.savedId!;
+  return { a, b };
+}
+
+beforeEach(() => useAppStore.setState(initial, true));
+
+describe("unsaved edits (#12)", () => {
+  it("asks before opening another request over unsaved edits", () => {
+    const { a, b } = seed();
+    store().openRequest(a);
+    store().setUrl("https://a.test/edited");
+    expect(isDraftDirty(store())).toBe(true);
+
+    store().openRequest(b);
+    expect(store().pendingOpen).toEqual({ kind: "request", id: b });
+    expect(store().draft.url).toBe("https://a.test/edited");
+
+    store().cancelOpen();
+    expect(store().pendingOpen).toBeNull();
+    expect(store().draft.url).toBe("https://a.test/edited");
+
+    store().openRequest(b);
+    store().saveDraft();
+    store().continueOpen();
+    expect(store().draft.savedId).toBe(b);
+    store().openRequest(a);
+    expect(store().draft.url).toBe("https://a.test/edited");
+  });
+
+  it("discards edits only when told to", () => {
+    const { a, b } = seed();
+    store().openRequest(a);
+    store().updateDraft({ name: "changed" });
+    store().openRequest(b);
+    store().continueOpen();
+    expect(store().draft.savedId).toBe(b);
+    store().openRequest(a);
+    expect(store().draft.name).toBe("A");
+  });
+
+  it("keeps edits when the open request is clicked again", () => {
+    const { a } = seed();
+    store().openRequest(a);
+    store().setUrl("https://a.test/edited");
+    store().openRequest(a);
+    expect(store().pendingOpen).toBeNull();
+    expect(store().draft.url).toBe("https://a.test/edited");
+  });
+
+  it("protects never-saved drafts from New and history entries", () => {
+    useAppStore.setState({
+      history: [
+        {
+          id: "h1",
+          sentAt: new Date().toISOString(),
+          request: { ...store().draft, url: "https://h.test" },
+        },
+      ],
+    });
+    store().newDraft();
+    expect(store().pendingOpen).toBeNull(); // untouched draft: no prompt
+    store().updateDraft({ body: { ...store().draft.body, raw: "long body" } });
+    store().openHistory("h1");
+    expect(store().pendingOpen).toEqual({ kind: "history", id: "h1" });
+    store().newDraft();
+    expect(store().pendingOpen).toEqual({ kind: "new" });
+    store().continueOpen();
+    expect(store().draft.body.raw).toBe("");
+    expect(isDraftDirty(store())).toBe(false);
+  });
+});
+
+describe("responses in flight (#13)", () => {
+  let resolve: (r: ProxyResult) => void;
+
+  beforeEach(() => {
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise((r) => {
+            resolve = (result) => r({ json: async () => result });
+          }),
+      ),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const ok: ProxyResult = {
+    ok: true,
+    status: 200,
+    statusText: "OK",
+    headers: [],
+    cookies: [],
+    body: "A's body",
+    bodyEncoding: "utf8",
+    contentType: "text/plain",
+    sizeBytes: 8,
+    timeMs: 5,
+    url: "https://a.test",
+  };
+
+  it("records what was sent and doesn't show it under another request", async () => {
+    const { a, b } = seed();
+    store().openRequest(a);
+    const sending = store().send();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(selectSending(store())).toBe(true);
+
+    store().openRequest(b);
+    expect(selectSending(store())).toBe(false);
+    resolve(ok);
+    await sending;
+
+    expect(store().result).toBeNull();
+    expect(store().history[0].request.url).toBe("https://a.test");
+    expect(store().history[0].status).toBe(200);
+    expect(store().sendingIds).toEqual([]);
+  });
+
+  it("records the request as sent even if it is edited meanwhile", async () => {
+    const { a } = seed();
+    store().openRequest(a);
+    const sending = store().send();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    store().setUrl("https://a.test/edited");
+    resolve(ok);
+    await sending;
+    expect(store().result).toEqual(ok);
+    expect(store().history[0].request.url).toBe("https://a.test");
+  });
+});
+
+describe("sent drafts (#12)", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({
+        json: async () => ({ ok: false, error: "x", timeMs: 1 }),
+      })),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("doesn't ask about an unsaved draft once it was sent, since history has it", async () => {
+    store().newDraft();
+    store().setUrl("https://scratch.test");
+    expect(isDraftDirty(store())).toBe(true);
+    await store().send();
+    expect(isDraftDirty(store())).toBe(false);
+    store().setUrl("https://scratch.test/more");
+    expect(isDraftDirty(store())).toBe(true);
+  });
+});

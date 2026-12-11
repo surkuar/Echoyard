@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { containerPaths, matchingPaths } from "./jsonTree";
+import {
+  containerPaths,
+  isContainer,
+  LosslessNumber,
+  matchingPaths,
+  parseJson,
+} from "./jsonTree";
 
 const data = {
   user: { name: "Ada", tags: ["admin", "dev"] },
@@ -32,5 +38,30 @@ describe("matchingPaths", () => {
 describe("containerPaths", () => {
   it("lists every object and array", () => {
     expect(containerPaths(data)).toEqual(["$", "$.user", "$.user.tags"]);
+  });
+});
+
+describe("parseJson (#15)", () => {
+  it("keeps numbers a JS number can't hold exactly", () => {
+    const data = parseJson(
+      '{"id":12345678901234567891,"small":42,"f":1.5,"e":1e3,"neg":-9007199254740993}',
+    ) as Record<string, unknown>;
+    expect(data.id).toBeInstanceOf(LosslessNumber);
+    expect(String(data.id)).toBe("12345678901234567891");
+    expect(String(data.neg)).toBe("-9007199254740993");
+    expect(String(data.e)).toBe("1e3");
+    expect(data.small).toBe(42);
+    expect(data.f).toBe(1.5);
+  });
+
+  it("treats lossless numbers as values, not containers, and searches their text", () => {
+    const data = parseJson('{"id":12345678901234567891}');
+    expect(isContainer((data as Record<string, never>).id)).toBe(false);
+    expect(containerPaths(data)).toEqual(["$"]);
+    expect(matchingPaths(data, "67891").paths).toEqual(new Set(["$", "$.id"]));
+  });
+
+  it("throws on invalid JSON", () => {
+    expect(() => parseJson("{nope")).toThrow();
   });
 });

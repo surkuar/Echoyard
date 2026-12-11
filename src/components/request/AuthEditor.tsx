@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { switchAuthType, type AuthStash } from "@/lib/auth";
 import type { AuthConfig } from "@/lib/types";
 import { useAppStore } from "@/store/useAppStore";
 
@@ -23,21 +24,16 @@ const TYPES: { value: AuthConfig["type"]; label: string }[] = [
   { value: "apikey", label: "API key" },
 ];
 
-function defaults(type: AuthConfig["type"]): AuthConfig {
-  switch (type) {
-    case "bearer":
-      return { type, token: "" };
-    case "basic":
-      return { type, username: "", password: "" };
-    case "apikey":
-      return { type, key: "X-API-Key", value: "", addTo: "header" };
-    default:
-      return { type: "none" };
-  }
-}
+/**
+ * Values typed for other auth types, per open draft, so switching types and
+ * back doesn't lose them (#20). Kept in memory only: just the selected type
+ * is saved and sent.
+ */
+const stashes = new Map<string, AuthStash>();
 
 export default function AuthEditor() {
   const auth = useAppStore((s) => s.draft.auth);
+  const draftId = useAppStore((s) => s.draft.id);
   const updateDraft = useAppStore((s) => s.updateDraft);
   const set = (next: AuthConfig) => updateDraft({ auth: next });
 
@@ -46,7 +42,15 @@ export default function AuthEditor() {
       <Field label="Type">
         <select
           value={auth.type}
-          onChange={(e) => set(defaults(e.target.value as AuthConfig["type"]))}
+          onChange={(e) => {
+            const switched = switchAuthType(
+              auth,
+              e.target.value as AuthConfig["type"],
+              stashes.get(draftId) ?? {},
+            );
+            stashes.set(draftId, switched.stash);
+            set(switched.auth);
+          }}
           aria-label="Auth type"
           className={input + " font-sans"}
         >

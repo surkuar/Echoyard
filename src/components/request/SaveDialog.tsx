@@ -11,9 +11,12 @@ const NEW = "__new__";
 export default function SaveDialog({
   open,
   onClose,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Called after the request was saved (before onClose). */
+  onSaved?: () => void;
 }) {
   const draftName = useAppStore((s) => s.draft.name);
   const collections = useAppStore((s) => s.collections);
@@ -55,6 +58,7 @@ export default function SaveDialog({
               ? addCollection(newCollection.trim() || "My collection")
               : folderId;
           saveDraftAs(target, name.trim());
+          onSaved?.();
           onClose();
         }}
       >

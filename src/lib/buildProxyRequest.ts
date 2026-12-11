@@ -1,4 +1,5 @@
 import type { KeyValue, ProxyRequest, RequestDraft } from "./types";
+import { interpolateUrl } from "./url";
 import { interpolate, interpolateRows, type VariableMap } from "./variables";
 
 const enabledPairs = (rows: KeyValue[]): [string, string][] =>
@@ -26,11 +27,13 @@ export function buildProxyRequest(
 
   const headers = enabledPairs(interpolateRows(draft.headers, vars));
   // The URL is the source of truth for query params (the Params tab keeps it
-  // in sync), so only auth may add to it here.
-  let url = I(draft.url.trim());
+  // in sync), so only auth may add to it here. Variable values are encoded
+  // for where they appear in the URL.
+  let url = interpolateUrl(draft.url.trim(), vars);
 
   // Auth
   const auth = draft.auth;
+  const credentialHeaders: string[] = [];
   if (
     auth.type === "bearer" &&
     auth.token &&
@@ -46,8 +49,10 @@ export function buildProxyRequest(
     }
   } else if (auth.type === "apikey" && auth.key) {
     const [key, value] = [I(auth.key), I(auth.value)];
-    if (auth.addTo === "header") headers.push([key, value]);
-    else {
+    if (auth.addTo === "header") {
+      headers.push([key, value]);
+      credentialHeaders.push(key);
+    } else {
       const enc = (s: string) => encodeURIComponent(s);
       const hash = url.indexOf("#");
       const [path, frag] =
@@ -56,10 +61,12 @@ export function buildProxyRequest(
     }
   }
 
-  // Body
+  // Body. GET and HEAD never send one, so they get no body and no automatic
+  // Content-Type either.
   let body: ProxyRequest["body"];
   const b = draft.body;
-  if (b.mode === "raw") {
+  const canHaveBody = draft.method !== "GET" && draft.method !== "HEAD";
+  if (canHaveBody && b.mode === "raw") {
     body = { type: "text", text: I(b.raw) };
     if (!hasHeader(headers, "content-type")) {
       const ct = {
@@ -69,12 +76,12 @@ export function buildProxyRequest(
       }[b.rawLanguage];
       headers.push(["Content-Type", ct]);
     }
-  } else if (b.mode === "urlencoded") {
+  } else if (canHaveBody && b.mode === "urlencoded") {
     body = {
       type: "urlencoded",
       fields: enabledPairs(interpolateRows(b.urlencoded, vars)),
     };
-  } else if (b.mode === "form-data") {
+  } else if (canHaveBody && b.mode === "form-data") {
     body = {
       type: "form-data",
       fields: enabledPairs(interpolateRows(b.formData, vars)),
@@ -86,5 +93,12 @@ export function buildProxyRequest(
     url = `https://${url}`;
   }
 
-  return { method: draft.method, url, headers, body };
+  return {
+    method: draft.method,
+    url,
+    headers,
+    body,
+    ...(draft.followRedirects === false ? { followRedirects: false } : {}),
+    ...(credentialHeaders.length ? { credentialHeaders } : {}),
+  };
 }

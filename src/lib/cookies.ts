@@ -49,3 +49,32 @@ export function parseSetCookie(header: string): ResponseCookie | null {
   }
   return cookie;
 }
+
+/** A cookie set by a response, with the host that set it. */
+export interface JarCookie {
+  cookie: ResponseCookie;
+  host: string;
+}
+
+/**
+ * The Cookie header value to send to `url`, from cookies set earlier in a
+ * redirect chain. Later cookies with the same name win. Simplified matching:
+ * domain (or the exact host that set it), path prefix and Secure.
+ */
+export function cookieHeaderFor(url: URL, jar: JarCookie[]): string {
+  const host = url.hostname.toLowerCase();
+  const pairs = new Map<string, string>();
+  for (const { cookie, host: setBy } of jar) {
+    const domain = cookie.domain?.replace(/^\./, "").toLowerCase();
+    const domainOk = domain
+      ? host === domain || host.endsWith(`.${domain}`)
+      : host === setBy.toLowerCase();
+    const pathOk = !cookie.path || url.pathname.startsWith(cookie.path);
+    const secureOk = !cookie.secure || url.protocol === "https:";
+    if (domainOk && pathOk && secureOk) {
+      pairs.delete(cookie.name);
+      pairs.set(cookie.name, cookie.value);
+    }
+  }
+  return [...pairs].map(([k, v]) => `${k}=${v}`).join("; ");
+}

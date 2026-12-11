@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { migrateLegacyStorage, useAppStore } from "@/store/useAppStore";
+import { AlertTriangle } from "lucide-react";
+import {
+  appStorage,
+  migrateLegacyStorage,
+  useAppStore,
+} from "@/store/useAppStore";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import RequestPane from "@/components/request/RequestPane";
@@ -11,6 +16,7 @@ import ResponsePane from "@/components/response/ResponsePane";
 export default function Workspace() {
   const theme = useAppStore((s) => s.theme);
   const setResolvedTheme = useAppStore((s) => s.setResolvedTheme);
+  const storageError = useAppStore((s) => s.storageError);
   const [hydrated, setHydrated] = useState(false);
 
   // Load persisted state from localStorage once we're in the browser.
@@ -21,6 +27,17 @@ export default function Workspace() {
     );
     // Mock servers live on the server, not in localStorage.
     void useAppStore.getState().loadMocks();
+
+    // Saves are batched, so write anything pending before the page goes away.
+    const onHide = () => {
+      if (document.visibilityState === "hidden") appStorage.flush();
+    };
+    window.addEventListener("pagehide", appStorage.flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", appStorage.flush);
+      document.removeEventListener("visibilitychange", onHide);
+    };
   }, []);
 
   // Apply the theme; in "system" mode, follow the OS setting live.
@@ -76,6 +93,15 @@ export default function Workspace() {
   return (
     <div className="flex h-full flex-col">
       <Header />
+      {storageError && (
+        <div
+          role="alert"
+          className="flex items-center gap-2 border-b border-amber-300 bg-amber-50 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+        >
+          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+          {storageError}
+        </div>
+      )}
       <div className="flex min-h-0 flex-1">
         <Sidebar />
         <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">

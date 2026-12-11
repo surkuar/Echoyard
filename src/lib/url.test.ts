@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { KeyValue } from "./types";
-import { paramsFromUrl, parseQuery, splitUrl, urlWithParams } from "./url";
+import {
+  interpolateUrl,
+  paramsFromUrl,
+  parseQuery,
+  splitUrl,
+  urlWithParams,
+} from "./url";
 
 const p = (key: string, value: string, enabled = true, id = key): KeyValue => ({
   id,
@@ -67,5 +73,52 @@ describe("paramsFromUrl", () => {
   it("round-trips with urlWithParams", () => {
     const url = "{{baseUrl}}/search?q={{term}}&page=2";
     expect(urlWithParams(url, paramsFromUrl(url, []))).toBe(url);
+  });
+});
+
+describe("interpolateUrl", () => {
+  const vars = {
+    baseUrl: "https://x.test/api",
+    term: "a&b=c #x",
+    name: "a?b#c d",
+    plus: "1+1",
+    qs: "a=1&b=2",
+  };
+
+  it("percent-encodes variable values in query keys and values (#14)", () => {
+    expect(interpolateUrl("https://x.test/a?q={{term}}", vars)).toBe(
+      "https://x.test/a?q=a%26b%3Dc%20%23x",
+    );
+    expect(interpolateUrl("https://x.test/?{{plus}}k={{plus}}", vars)).toBe(
+      "https://x.test/?1%2B1k=1%2B1",
+    );
+  });
+
+  it("keeps the literal text the user typed", () => {
+    expect(interpolateUrl("https://x.test/a b?q=a%20b&r=x+y#frag", vars)).toBe(
+      "https://x.test/a b?q=a%20b&r=x+y#frag",
+    );
+  });
+
+  it("inserts a leading base URL as is but escapes ?, # and spaces in the path", () => {
+    expect(interpolateUrl("{{baseUrl}}/users/{{name}}", vars)).toBe(
+      "https://x.test/api/users/a%3Fb%23c%20d",
+    );
+  });
+
+  it("inserts a query item without = as is, so it can hold several params", () => {
+    expect(interpolateUrl("https://x.test/?{{qs}}&z=1", vars)).toBe(
+      "https://x.test/?a=1&b=2&z=1",
+    );
+  });
+
+  it("leaves unknown variables and empty query strings alone", () => {
+    expect(interpolateUrl("{{nope}}/a?b={{nope}}", vars)).toBe(
+      "{{nope}}/a?b={{nope}}",
+    );
+    expect(interpolateUrl("https://x.test/?", vars)).toBe("https://x.test/?");
+    expect(interpolateUrl("https://x.test/#{{plus}}", vars)).toBe(
+      "https://x.test/#1+1",
+    );
   });
 });

@@ -98,6 +98,41 @@ test("save, reopen, update and organise requests in collections", async ({
   ).toBeVisible();
 });
 
+test("asks before unsaved edits are replaced by another request", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/a`);
+  await saveAs(page, "A", "Demo API");
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByLabel("Request URL").fill(`${ECHO}/b`);
+  await saveAs(page, "B");
+
+  await page.getByLabel("Request URL").fill(`${ECHO}/b-edited`);
+  const prompt = page.getByRole("dialog", { name: "Unsaved changes" });
+
+  // Cancel keeps the edits.
+  await item(page, "A").click();
+  await expect(prompt).toBeVisible();
+  await prompt.getByRole("button", { name: "Cancel" }).click();
+  await expect(prompt).toBeHidden();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+
+  // Save stores them, then opens the other request.
+  await item(page, "A").click();
+  await prompt.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/a`);
+  await item(page, "B").click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+
+  // Don't save discards them.
+  await page.getByLabel("Request URL").fill(`${ECHO}/b-lost`);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await prompt.getByRole("button", { name: "Don't save" }).click();
+  await expect(page.getByLabel("Request URL")).toHaveValue("");
+  await item(page, "B").click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+});
+
 test("history records sent requests and reopens them", async ({ page }) => {
   await page.getByLabel("Request URL").fill(`${ECHO}/one`);
   await send(page);

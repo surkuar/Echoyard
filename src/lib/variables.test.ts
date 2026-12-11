@@ -31,6 +31,12 @@ describe("interpolate", () => {
   it("ignores inherited object keys", () => {
     expect(interpolate("{{toString}}", {})).toBe("{{toString}}");
   });
+
+  it("encodes only substituted values when given an encoder", () => {
+    expect(interpolate("a b={{v}}", { v: "c d" }, encodeURIComponent)).toBe(
+      "a b=c%20d",
+    );
+  });
 });
 
 describe("variableMap", () => {

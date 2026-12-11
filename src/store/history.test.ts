@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newRequest } from "@/lib/utils";
-import { addToHistory, HISTORY_LIMIT } from "./useAppStore";
+import { addToHistory, HISTORY_BODY_LIMIT, HISTORY_LIMIT } from "./useAppStore";
 
 describe("addToHistory", () => {
   const ok = {
@@ -43,5 +43,29 @@ describe("addToHistory", () => {
     expect(h).toHaveLength(HISTORY_LIMIT);
     expect(h[0].request.url).toBe(`n${HISTORY_LIMIT + 4}`);
     expect(h.some((e) => e.request.url === "first")).toBe(false);
+  });
+
+  it("leaves out bodies too big to keep in localStorage (#17)", () => {
+    const base = newRequest({ method: "POST" });
+    const big = {
+      ...base,
+      body: {
+        ...base.body,
+        mode: "raw" as const,
+        raw: "x".repeat(HISTORY_BODY_LIMIT + 1),
+      },
+    };
+    const [entry] = addToHistory([], big, ok);
+    expect(entry.bodyDropped).toBe(true);
+    expect(entry.request.body.raw).toBe("");
+    expect(big.body.raw).toHaveLength(HISTORY_BODY_LIMIT + 1);
+
+    const [small] = addToHistory(
+      [],
+      { ...big, body: { ...big.body, raw: "{}" } },
+      ok,
+    );
+    expect(small.bodyDropped).toBeUndefined();
+    expect(small.request.body.raw).toBe("{}");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { parseSetCookie } from "./cookies";
+import { cookieHeaderFor, parseSetCookie } from "./cookies";
 
 describe("parseSetCookie", () => {
   it("parses name, value and flags", () => {
@@ -35,5 +35,36 @@ describe("parseSetCookie", () => {
     expect(parseSetCookie("")).toBeNull();
     expect(parseSetCookie("novalue")).toBeNull();
     expect(parseSetCookie("=nokey")).toBeNull();
+  });
+});
+
+describe("cookieHeaderFor", () => {
+  const c = (name: string, value: string, extra = {}) => ({
+    name,
+    value,
+    httpOnly: false,
+    secure: false,
+    ...extra,
+  });
+
+  it("sends cookies back to the host that set them, newest value winning", () => {
+    const jar = [
+      { cookie: c("a", "1"), host: "x.test" },
+      { cookie: c("b", "2"), host: "other.test" },
+      { cookie: c("a", "3"), host: "x.test" },
+    ];
+    expect(cookieHeaderFor(new URL("http://x.test/"), jar)).toBe("a=3");
+  });
+
+  it("matches Domain, Path and Secure", () => {
+    const jar = [
+      { cookie: c("d", "1", { domain: ".x.test" }), host: "x.test" },
+      { cookie: c("p", "1", { path: "/admin" }), host: "api.x.test" },
+      { cookie: c("s", "1", { secure: true }), host: "api.x.test" },
+    ];
+    expect(cookieHeaderFor(new URL("http://api.x.test/"), jar)).toBe("d=1");
+    expect(cookieHeaderFor(new URL("https://api.x.test/admin/x"), jar)).toBe(
+      "d=1; p=1; s=1",
+    );
   });
 });

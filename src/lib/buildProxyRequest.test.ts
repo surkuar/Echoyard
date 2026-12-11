@@ -123,6 +123,7 @@ describe("buildProxyRequest", () => {
       { k: "abc" },
     );
     expect(header.headers).toEqual([["X-Key", "abc"]]);
+    expect(header.credentialHeaders).toEqual(["X-Key"]);
 
     const query = buildProxyRequest(
       newRequest({
@@ -131,5 +132,40 @@ describe("buildProxyRequest", () => {
       }),
     );
     expect(query.url).toBe("https://a.test/p?x=1&api%20key=a%26b#top");
+    expect(query.credentialHeaders).toBeUndefined();
+  });
+});
+
+describe("buildProxyRequest fixes", () => {
+  it("encodes variable values in the query string (#14)", () => {
+    const req = newRequest({ url: "https://x.test/a?q={{term}}" });
+    expect(buildProxyRequest(req, { term: "a&b=c #x" }).url).toBe(
+      "https://x.test/a?q=a%26b%3Dc%20%23x",
+    );
+  });
+
+  it.each(["GET", "HEAD"] as const)(
+    "sends no body and no automatic Content-Type for %s (#19)",
+    (method) => {
+      const base = newRequest({ method });
+      const out = buildProxyRequest({
+        ...base,
+        body: { ...base.body, mode: "raw", raw: "{}", rawLanguage: "json" },
+      });
+      expect(out.body).toBeUndefined();
+      expect(out.headers).toEqual([]);
+      const form = buildProxyRequest({
+        ...base,
+        body: { ...base.body, mode: "urlencoded", urlencoded: [row("a", "1")] },
+      });
+      expect(form.body).toBeUndefined();
+    },
+  );
+
+  it("passes followRedirects only when turned off (#16)", () => {
+    expect(buildProxyRequest(newRequest()).followRedirects).toBeUndefined();
+    expect(
+      buildProxyRequest(newRequest({ followRedirects: false })).followRedirects,
+    ).toBe(false);
   });
 });
