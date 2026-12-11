@@ -41,6 +41,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 
 ## Features
 
+- **Tabs:** open several requests at once. Each tab keeps its own draft, unsaved changes and last response. Opening a request that's already open switches to its tab, and an untouched new tab is reused instead of adding another. Close a tab with its × or a middle-click; if it has unsaved changes you're asked to save them first. Drag tabs to reorder them. Open tabs (drafts, not responses) are kept across reloads.
 - **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value), and Params, Auth, Headers and Body tabs. Params, headers, form fields, auth fields and the raw body highlight `{{variables}}` the same way, and typing `{{` offers the variable names.
 - **Cancel and timeout:** while a request runs, Send turns into Cancel, which also stops the upstream request in the proxy. The Settings tab sets a timeout for the request (up to 120 s) and the default for all requests (30 s unless changed).
 - **Params** stay in sync with the URL both ways. Rows can be toggled, edited, deleted and dragged to reorder.

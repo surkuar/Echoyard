@@ -141,39 +141,69 @@ test("adds a new request inside a collection and a folder", async ({
   await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/products`);
 });
 
-test("asks before unsaved edits are replaced by another request", async ({
+test("opens requests in tabs and asks before closing unsaved edits", async ({
   page,
 }) => {
-  await page.getByLabel("Request URL").fill(`${ECHO}/a`);
+  const tabs = page.getByRole("tablist", { name: "Open requests" });
+  const tab = (name: string) => tabs.getByRole("tab", { name, exact: true });
+  const url = page.getByLabel("Request URL");
+
+  await url.fill(`${ECHO}/a`);
   await saveAs(page, "A", "Demo API");
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await page.getByLabel("Request URL").fill(`${ECHO}/b`);
+  await page.getByRole("button", { name: "New tab" }).click();
+  await url.fill(`${ECHO}/b`);
   await saveAs(page, "B");
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
 
-  await page.getByLabel("Request URL").fill(`${ECHO}/b-edited`);
-  const prompt = page.getByRole("dialog", { name: "Unsaved changes" });
-
-  // Cancel keeps the edits.
+  // Each tab keeps its own edits and response.
+  await url.fill(`${ECHO}/b-edited`);
+  await expect(tab("B").getByLabel("Unsaved changes")).toBeVisible();
   await item(page, "A").click();
+  await expect(tab("A")).toHaveAttribute("aria-selected", "true");
+  await expect(url).toHaveValue(`${ECHO}/a`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByLabel("Response status")).toContainText("200");
+  await tab("B").click();
+  await expect(url).toHaveValue(`${ECHO}/b-edited`);
+  await expect(page.getByText("No response yet")).toBeVisible();
+  await tab("A").click();
+  await expect(page.getByLabel("Response status")).toContainText("200");
+
+  // Opening a request that's already open focuses its tab.
+  await item(page, "B").click();
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
+  await expect(tab("B")).toHaveAttribute("aria-selected", "true");
+
+  // Tabs (drafts, not responses) survive a reload.
+  await page.reload();
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
+  await expect(url).toHaveValue(`${ECHO}/b-edited`);
+
+  // Closing unsaved edits asks first; Cancel keeps the tab.
+  const prompt = page.getByRole("dialog", { name: "Unsaved changes" });
+  await page.getByRole("button", { name: "Close B" }).click();
   await expect(prompt).toBeVisible();
   await prompt.getByRole("button", { name: "Cancel" }).click();
-  await expect(prompt).toBeHidden();
-  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
 
-  // Save stores them, then opens the other request.
-  await item(page, "A").click();
+  // Save stores the edits, then closes.
+  await page.getByRole("button", { name: "Close B" }).click();
   await prompt.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/a`);
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
+  await expect(url).toHaveValue(`${ECHO}/a`);
   await item(page, "B").click();
-  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+  await expect(url).toHaveValue(`${ECHO}/b-edited`);
 
-  // Don't save discards them.
-  await page.getByLabel("Request URL").fill(`${ECHO}/b-lost`);
-  await page.getByRole("button", { name: "New", exact: true }).click();
-  await prompt.getByRole("button", { name: "Don't save" }).click();
-  await expect(page.getByLabel("Request URL")).toHaveValue("");
+  // Close without saving discards them; middle-click closes too.
+  await url.fill(`${ECHO}/b-lost`);
+  await page.getByRole("button", { name: "Close B" }).click();
+  await prompt.getByRole("button", { name: "Close without saving" }).click();
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
   await item(page, "B").click();
-  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/b-edited`);
+  await expect(url).toHaveValue(`${ECHO}/b-edited`);
+  await tab("A").click({ button: "middle" });
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
+  await expect(tab("B")).toBeVisible();
 });
 
 test("history records sent requests and reopens them", async ({ page }) => {

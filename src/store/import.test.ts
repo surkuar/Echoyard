@@ -11,7 +11,7 @@ beforeEach(() => useAppStore.setState(initial, true));
 afterEach(() => vi.unstubAllGlobals());
 
 describe("openDraft", () => {
-  it("opens a parsed cURL request, asking first over unsaved edits", () => {
+  it("opens a parsed cURL request in a tab", () => {
     const { request } = parseCurl("curl -X POST https://x.test/a -d a=1");
     store().openDraft(request);
     expect(store().draft).toMatchObject({
@@ -22,9 +22,9 @@ describe("openDraft", () => {
 
     store().setUrl("https://x.test/edited");
     store().openDraft(parseCurl("curl https://x.test/b").request);
-    expect(store().pendingOpen?.kind).toBe("draft");
-    store().continueOpen();
+    // It opens in a new tab, so the edits aren't lost.
     expect(store().draft.url).toBe("https://x.test/b");
+    expect(store().tabs).toHaveLength(2);
   });
 });
 

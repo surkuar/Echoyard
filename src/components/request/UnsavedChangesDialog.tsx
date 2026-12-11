@@ -6,16 +6,17 @@ import { useAppStore } from "@/store/useAppStore";
 import SaveDialog from "./SaveDialog";
 
 /**
- * Asks what to do with unsaved edits before another request replaces the
- * open one (see `pendingOpen` in the store).
+ * Asks what to do with unsaved edits before a tab is closed (see
+ * `pendingClose` in the store). The tab is made active first, so its edits
+ * are the open draft's.
  */
 export default function UnsavedChangesDialog() {
-  const pending = useAppStore((s) => s.pendingOpen);
+  const pending = useAppStore((s) => s.pendingClose);
   const draft = useAppStore((s) => s.draft);
   const collections = useAppStore((s) => s.collections);
   const saveDraft = useAppStore((s) => s.saveDraft);
-  const continueOpen = useAppStore((s) => s.continueOpen);
-  const cancelOpen = useAppStore((s) => s.cancelOpen);
+  const continueOpen = useAppStore((s) => s.confirmClose);
+  const cancelOpen = useAppStore((s) => s.cancelClose);
   const [savingAs, setSavingAs] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -66,7 +67,7 @@ export default function UnsavedChangesDialog() {
             onClick={continueOpen}
             className="rounded-md border border-line-strong px-3 py-1.5 text-rose-600 dark:text-rose-400"
           >
-            Don&apos;t save
+            Close without saving
           </button>
           <button
             autoFocus

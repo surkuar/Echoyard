@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findNode } from "@/lib/tree";
 import type { CollectionFolder, ProxyResult } from "@/lib/types";
-import { isDraftDirty, selectSending, useAppStore } from "./useAppStore";
+import {
+  isDraftDirty,
+  normalizeTabs,
+  selectSending,
+  selectTabs,
+  useAppStore,
+} from "./useAppStore";
 
 const initial = useAppStore.getState();
 const store = () => useAppStore.getState();
@@ -13,7 +19,6 @@ function seed(): { a: string; b: string } {
   store().updateDraft({ name: "A", url: "https://a.test" });
   store().saveDraftAs(collection, "A");
   const a = store().draft.savedId!;
-  useAppStore.setState({ pendingOpen: null });
   store().newDraft();
   store().updateDraft({ url: "https://b.test" });
   store().saveDraftAs(collection, "B");
@@ -23,50 +28,121 @@ function seed(): { a: string; b: string } {
 
 beforeEach(() => useAppStore.setState(initial, true));
 
-describe("unsaved edits (#12)", () => {
-  it("asks before opening another request over unsaved edits", () => {
+describe("request tabs (#24)", () => {
+  const tabNames = () => selectTabs(store()).map((t) => t.draft.name);
+
+  it("opens requests in tabs, and focuses one that's already open", () => {
     const { a, b } = seed();
     store().openRequest(a);
     store().setUrl("https://a.test/edited");
     expect(isDraftDirty(store())).toBe(true);
 
+    // Another request opens in its own tab; the edits stay in theirs.
     store().openRequest(b);
-    expect(store().pendingOpen).toEqual({ kind: "request", id: b });
-    expect(store().draft.url).toBe("https://a.test/edited");
-
-    store().cancelOpen();
-    expect(store().pendingOpen).toBeNull();
-    expect(store().draft.url).toBe("https://a.test/edited");
-
-    store().openRequest(b);
-    store().saveDraft();
-    store().continueOpen();
     expect(store().draft.savedId).toBe(b);
     store().openRequest(a);
     expect(store().draft.url).toBe("https://a.test/edited");
+    expect(tabNames().filter((n) => n === "A")).toHaveLength(1);
   });
 
-  it("discards edits only when told to", () => {
+  it("reuses an untouched, unsent tab instead of adding one", () => {
+    store().newDraft();
+    const before = store().tabs.length;
+    store().newDraft();
+    expect(store().tabs.length).toBe(before);
+    store().setUrl("https://x.test");
+    store().newDraft();
+    expect(store().tabs.length).toBe(before + 1);
+  });
+
+  it("keeps each tab's draft and response when switching", () => {
+    const first = store().activeTabId;
+    store().setUrl("https://one.test");
+    useAppStore.setState({ result: { ok: false, error: "one", timeMs: 1 } });
+    store().newDraft();
+    const second = store().activeTabId;
+    expect(second).not.toBe(first);
+    expect(store().result).toBeNull();
+    store().setUrl("https://two.test");
+
+    store().activateTab(first);
+    expect(store().draft.url).toBe("https://one.test");
+    expect(store().result).toMatchObject({ error: "one" });
+    store().activateTab(second);
+    expect(store().draft.url).toBe("https://two.test");
+    expect(store().result).toBeNull();
+    store().activateTab("missing");
+    expect(store().activeTabId).toBe(second);
+
+    store().moveTab(second, 0);
+    expect(store().tabs.map((t) => t.id)).toEqual([second, first]);
+    store().moveTab("missing", 0);
+    expect(store().tabs.map((t) => t.id)).toEqual([second, first]);
+  });
+
+  it("closes clean tabs at once, and asks about unsaved edits", () => {
+    const { a, b } = seed();
+    // seed() left "B" open in a tab next to "A"'s.
+    store().openRequest(a);
+    const tabA = store().activeTabId;
+    store().openRequest(b);
+    const tabB = store().activeTabId;
+    store().closeTab(tabB);
+    expect(store().pendingClose).toBeNull();
+    expect(store().tabs.some((t) => t.id === tabB)).toBe(false);
+    expect(store().activeTabId).toBe(tabA);
+
+    store().setUrl("https://a.test/edited");
+    store().openRequest(b);
+    store().closeTab(tabA);
+    // The tab with edits is shown, and the close waits for an answer.
+    expect(store().pendingClose).toBe(tabA);
+    expect(store().activeTabId).toBe(tabA);
+    store().cancelClose();
+    expect(store().pendingClose).toBeNull();
+    expect(store().tabs.some((t) => t.id === tabA)).toBe(true);
+
+    store().closeTab(tabA);
+    store().confirmClose();
+    expect(store().tabs.some((t) => t.id === tabA)).toBe(false);
+    store().openRequest(a);
+    expect(store().draft.url).toBe("https://a.test");
+  });
+
+  it("closing a background tab leaves the active one alone", () => {
     const { a, b } = seed();
     store().openRequest(a);
-    store().updateDraft({ name: "changed" });
+    const tabA = store().activeTabId;
     store().openRequest(b);
-    store().continueOpen();
+    store().closeTab(tabA);
     expect(store().draft.savedId).toBe(b);
-    store().openRequest(a);
-    expect(store().draft.name).toBe("A");
+    store().closeTab("missing");
+    store().confirmClose();
+    expect(store().draft.savedId).toBe(b);
   });
 
-  it("keeps edits when the open request is clicked again", () => {
-    const { a } = seed();
-    store().openRequest(a);
-    store().setUrl("https://a.test/edited");
-    store().openRequest(a);
-    expect(store().pendingOpen).toBeNull();
-    expect(store().draft.url).toBe("https://a.test/edited");
+  it("closing the last tab leaves a new, empty one", () => {
+    for (const t of [...store().tabs]) {
+      store().closeTab(t.id);
+      if (store().pendingClose) store().confirmClose();
+    }
+    expect(store().tabs).toHaveLength(1);
+    expect(store().draft.url).toBe("");
+    expect(store().activeTabId).toBe(store().tabs[0].id);
   });
 
-  it("protects never-saved drafts from New and history entries", () => {
+  it("renames and unlinks requests in every open tab", () => {
+    const { a, b } = seed();
+    store().openRequest(a);
+    store().openRequest(b);
+    store().renameItem(a, "Renamed");
+    store().deleteItem(a);
+    const tab = selectTabs(store()).find((t) => t.draft.name === "Renamed");
+    expect(tab?.draft.savedId).toBeUndefined();
+    expect(store().draft.savedId).toBe(b);
+  });
+
+  it("opens history entries in a tab", () => {
     useAppStore.setState({
       history: [
         {
@@ -76,16 +152,29 @@ describe("unsaved edits (#12)", () => {
         },
       ],
     });
-    store().newDraft();
-    expect(store().pendingOpen).toBeNull(); // untouched draft: no prompt
     store().updateDraft({ body: { ...store().draft.body, raw: "long body" } });
     store().openHistory("h1");
-    expect(store().pendingOpen).toEqual({ kind: "history", id: "h1" });
-    store().newDraft();
-    expect(store().pendingOpen).toEqual({ kind: "new" });
-    store().continueOpen();
-    expect(store().draft.body.raw).toBe("");
-    expect(isDraftDirty(store())).toBe(false);
+    expect(store().draft.url).toBe("https://h.test");
+    expect(
+      selectTabs(store()).some((t) => t.draft.body.raw === "long body"),
+    ).toBe(true);
+    store().openHistory("missing");
+    expect(store().draft.url).toBe("https://h.test");
+  });
+
+  it("gives old saved data one tab", () => {
+    const draft = store().draft;
+    const fixed = normalizeTabs({
+      draft,
+      tabs: undefined,
+      activeTabId: undefined as string | undefined,
+    });
+    expect(fixed.tabs).toEqual([
+      { id: fixed.activeTabId, draft, draftBaseline: undefined },
+    ]);
+    expect(normalizeTabs({ tabs: [] })).toEqual({ tabs: [] });
+    const ok = { draft, tabs: [{ id: "t", draft }], activeTabId: "t" };
+    expect(normalizeTabs(ok)).toBe(ok);
   });
 });
 
@@ -193,7 +282,7 @@ describe("adding a request to a folder", () => {
     expect(isDraftDirty(store())).toBe(false);
   });
 
-  it("asks before replacing unsaved edits, but still adds the request", () => {
+  it("opens the new request in a tab, keeping unsaved edits in theirs", () => {
     const { a } = seed();
     store().openRequest(a);
     store().setUrl("https://a.test/edited");
@@ -201,10 +290,9 @@ describe("adding a request to a folder", () => {
     const id = store().addRequest(collection);
 
     expect(findNode(store().collections, id)).toBeDefined();
-    expect(store().pendingOpen).toEqual({ kind: "request", id });
-    expect(store().draft.url).toBe("https://a.test/edited");
-    store().continueOpen();
     expect(store().draft.savedId).toBe(id);
+    store().openRequest(a);
+    expect(store().draft.url).toBe("https://a.test/edited");
   });
 });
 

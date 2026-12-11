@@ -63,7 +63,7 @@ export function migrateLegacyStorage(storage: Storage = localStorage): void {
   storage.removeItem(LEGACY_STORAGE_KEY);
 }
 
-/** Something that can replace the open draft. */
+/** Something that can be opened in a tab. */
 export type OpenTarget =
   | { kind: "request"; id: string }
   | { kind: "history"; id: string }
@@ -94,6 +94,62 @@ export function isDraftDirty(
   );
 }
 
+/** An open request (#24). The active tab's live state is draft/result. */
+export interface RequestTab {
+  id: string;
+  draft: RequestDraft;
+  draftBaseline?: string;
+  /** The tab's last response, while it's not the active tab. Not persisted. */
+  result?: ProxyResult | null;
+}
+
+/** Whether a tab has edits that closing it would lose. */
+export const isTabDirty = (
+  tab: Pick<RequestTab, "draft" | "draftBaseline">,
+  collections: CollectionFolder[],
+): boolean => isDraftDirty({ ...tab, collections });
+
+/** The tabs, with the active one's live draft, baseline and result. */
+export const selectTabs = (
+  s: Pick<
+    AppState,
+    "tabs" | "activeTabId" | "draft" | "draftBaseline" | "result"
+  >,
+): RequestTab[] =>
+  s.tabs.map((t) =>
+    t.id === s.activeTabId
+      ? {
+          ...t,
+          draft: s.draft,
+          draftBaseline: s.draftBaseline,
+          result: s.result,
+        }
+      : t,
+  );
+
+/**
+ * Make persisted state consistent: data saved before tabs (or with a
+ * missing active tab) gets one tab holding the saved draft.
+ */
+export function normalizeTabs<
+  T extends Partial<
+    Pick<AppState, "tabs" | "activeTabId" | "draft" | "draftBaseline">
+  >,
+>(state: T): T {
+  if (!state.draft) return state;
+  const tabs = Array.isArray(state.tabs) ? state.tabs : [];
+  if (tabs.some((t) => t.id === state.activeTabId)) return state;
+  const id = uid();
+  return {
+    ...state,
+    tabs: [
+      ...tabs,
+      { id, draft: state.draft, draftBaseline: state.draftBaseline },
+    ],
+    activeTabId: id,
+  };
+}
+
 export interface AppState {
   theme: Theme;
   setTheme: (theme: Theme) => void;
@@ -103,17 +159,26 @@ export interface AppState {
   /** Why the last save to localStorage failed, if it did. Not persisted. */
   storageError: string | null;
 
-  /** The request currently open in the builder. */
+  /** The request currently open in the builder (the active tab's). */
   draft: RequestDraft;
   /** draftSnapshot() of the draft when it was opened, for unsaved drafts. */
   draftBaseline?: string;
   /**
-   * Set when opening something else was put on hold because the draft has
-   * unsaved changes. Resolve with continueOpen() or cancelOpen().
+   * Open requests (#24). The active tab's entry may be stale: its live
+   * state is `draft`, `draftBaseline` and `result` (see selectTabs).
    */
-  pendingOpen: OpenTarget | null;
-  continueOpen: () => void;
-  cancelOpen: () => void;
+  tabs: RequestTab[];
+  activeTabId: string;
+  activateTab: (id: string) => void;
+  /** Close a tab, first asking (via pendingClose) if it has unsaved edits. */
+  closeTab: (id: string) => void;
+  /** Move a tab to another position in the tab strip. */
+  moveTab: (id: string, index: number) => void;
+  /** The tab waiting for an answer about its unsaved edits. */
+  pendingClose: string | null;
+  /** Close the pending tab, discarding its edits. */
+  confirmClose: () => void;
+  cancelClose: () => void;
   updateDraft: (patch: Partial<RequestDraft>) => void;
   /** Set the URL and re-derive params from its query string. */
   setUrl: (url: string) => void;
@@ -364,7 +429,59 @@ export const useAppStore = create<AppState>()(
         });
       };
 
-      /** Replace the open draft with `target`, discarding unsaved edits. */
+      /** Make `id` the active tab, saving the current one's live state. */
+      const activate = (id: string) => {
+        const s = get();
+        if (id === s.activeTabId) return;
+        const tabs = selectTabs(s);
+        const tab = tabs.find((t) => t.id === id);
+        if (!tab) return;
+        set({
+          tabs,
+          activeTabId: id,
+          draft: tab.draft,
+          draftBaseline: tab.draftBaseline,
+          result: tab.result ?? null,
+        });
+      };
+
+      /** Close a tab without asking; the last one is replaced by a new one. */
+      const close = (id: string) => {
+        const s = get();
+        const tabs = selectTabs(s);
+        const at = tabs.findIndex((t) => t.id === id);
+        if (at === -1) return;
+        const rest = tabs.filter((t) => t.id !== id);
+        if (rest.length === 0) {
+          const draft = newRequest();
+          const tab = { id: uid(), draft, draftBaseline: draftSnapshot(draft) };
+          set({
+            tabs: [tab],
+            activeTabId: tab.id,
+            draft,
+            draftBaseline: tab.draftBaseline,
+            result: null,
+          });
+          return;
+        }
+        if (id !== s.activeTabId) {
+          set({ tabs: rest });
+          return;
+        }
+        const next = rest[Math.min(at, rest.length - 1)];
+        set({
+          tabs: rest,
+          activeTabId: next.id,
+          draft: next.draft,
+          draftBaseline: next.draftBaseline,
+          result: next.result ?? null,
+        });
+      };
+
+      /**
+       * Open `target`: focus the tab a saved request is already open in,
+       * else open it in a new tab. An untouched, unsent tab is reused.
+       */
       const openTarget = (target: OpenTarget) => {
         let draft: RequestDraft;
         if (target.kind === "new") draft = newRequest();
@@ -373,23 +490,48 @@ export const useAppStore = create<AppState>()(
         else if (target.kind === "request") {
           const node = findNode(get().collections, target.id);
           if (node?.type !== "request") return;
+          const open = selectTabs(get()).find(
+            (t) => t.draft.savedId === target.id,
+          );
+          if (open) return activate(open.id);
           draft = { ...structuredClone(node.request), savedId: target.id };
         } else {
           const entry = get().history.find((h) => h.id === target.id);
           if (!entry) return;
           draft = { ...structuredClone(entry.request), savedId: undefined };
         }
-        set({ draft, draftBaseline: draftSnapshot(draft), result: null });
-      };
-
-      /** Open `target`, first asking (via pendingOpen) if edits would be lost. */
-      const requestOpen = (target: OpenTarget) => {
         const s = get();
-        // Re-opening the request that's already open keeps its edits.
-        if (target.kind === "request" && s.draft.savedId === target.id) return;
-        if (isDraftDirty(s)) set({ pendingOpen: target });
-        else openTarget(target);
+        const baseline = draftSnapshot(draft);
+        const reuse =
+          !s.draft.savedId &&
+          !s.result &&
+          !isDraftDirty(s) &&
+          !s.sendingIds.includes(s.draft.id);
+        if (reuse) {
+          set({ draft, draftBaseline: baseline, result: null });
+          return;
+        }
+        const tabs = selectTabs(s);
+        const at = tabs.findIndex((t) => t.id === s.activeTabId) + 1;
+        const tab: RequestTab = { id: uid(), draft, draftBaseline: baseline };
+        set({
+          tabs: [...tabs.slice(0, at), tab, ...tabs.slice(at)],
+          activeTabId: tab.id,
+          draft,
+          draftBaseline: baseline,
+          result: null,
+        });
       };
+      const requestOpen = openTarget;
+
+      /** Apply `fn` to every open tab's draft, the active one included. */
+      const mapTabDrafts = (
+        s: AppState,
+        fn: (d: RequestDraft) => RequestDraft,
+      ): Pick<AppState, "draft" | "tabs"> => ({
+        draft: fn(s.draft),
+        tabs: s.tabs.map((t) => ({ ...t, draft: fn(t.draft) })),
+      });
 
       const mapServer = (id: string, fn: (s: MockServer) => MockServer) => {
         set((s) => ({
@@ -413,15 +555,39 @@ export const useAppStore = create<AppState>()(
             url: "https://jsonplaceholder.typicode.com/todos?userId=1",
             params: [row("userId", "1")],
           });
-          return { draft, draftBaseline: draftSnapshot(draft) };
+          const draftBaseline = draftSnapshot(draft);
+          const id = uid();
+          return {
+            draft,
+            draftBaseline,
+            tabs: [{ id, draft, draftBaseline }],
+            activeTabId: id,
+          };
         })(),
-        pendingOpen: null,
-        continueOpen: () => {
-          const target = get().pendingOpen;
-          set({ pendingOpen: null });
-          if (target) openTarget(target);
+        activateTab: activate,
+        closeTab: (id) => {
+          const tab = selectTabs(get()).find((t) => t.id === id);
+          if (!tab) return;
+          if (!isTabDirty(tab, get().collections)) return close(id);
+          // Show the tab, then ask about its edits.
+          activate(id);
+          set({ pendingClose: id });
         },
-        cancelOpen: () => set({ pendingOpen: null }),
+        moveTab: (id, index) =>
+          set((s) => {
+            const tabs = s.tabs.filter((t) => t.id !== id);
+            const tab = s.tabs.find((t) => t.id === id);
+            if (!tab) return {};
+            const at = Math.max(0, Math.min(index, tabs.length));
+            return { tabs: [...tabs.slice(0, at), tab, ...tabs.slice(at)] };
+          }),
+        pendingClose: null,
+        confirmClose: () => {
+          const id = get().pendingClose;
+          set({ pendingClose: null });
+          if (id) close(id);
+        },
+        cancelClose: () => set({ pendingClose: null }),
         updateDraft: (patch) =>
           set((s) => ({ draft: { ...s.draft, ...patch } })),
         setUrl: (url) =>
@@ -523,17 +689,19 @@ export const useAppStore = create<AppState>()(
         renameItem: (id, name) =>
           set((s) => ({
             collections: renameNode(s.collections, id, name),
-            draft: s.draft.savedId === id ? { ...s.draft, name } : s.draft,
+            ...mapTabDrafts(s, (d) => (d.savedId === id ? { ...d, name } : d)),
           })),
         deleteItem: (id) =>
           set((s) => {
             const collections = removeNode(s.collections, id);
-            // The open draft stays, but is no longer linked to a saved copy.
-            const stillSaved =
-              s.draft.savedId && findNode(collections, s.draft.savedId);
+            // Open tabs stay, but are no longer linked to a saved copy.
             return {
               collections,
-              draft: stillSaved ? s.draft : { ...s.draft, savedId: undefined },
+              ...mapTabDrafts(s, (d) =>
+                d.savedId && !findNode(collections, d.savedId)
+                  ? { ...d, savedId: undefined }
+                  : d,
+              ),
             };
           }),
         duplicateItem: (id) =>
@@ -770,9 +938,17 @@ export const useAppStore = create<AppState>()(
           const finish = (result: ProxyResult) =>
             set((s) => ({
               history: addToHistory(s.history, sent, result),
-              // Only show it if that request is still the one open.
-              ...(s.draft.id === sent.id ? { result } : {}),
+              ...showResult(s, result),
             }));
+          /** Show the result in the tab that sent it, if it's still open. */
+          const showResult = (s: AppState, result: ProxyResult) => ({
+            ...(s.draft.id === sent.id ? { result } : {}),
+            tabs: s.tabs.map((t) =>
+              t.id !== s.activeTabId && t.draft.id === sent.id
+                ? { ...t, result }
+                : t,
+            ),
+          });
           const started = performance.now();
           const controller = new AbortController();
           inFlight.set(sent.id, controller);
@@ -831,11 +1007,11 @@ export const useAppStore = create<AppState>()(
             if (controller.signal.aborted) {
               // Cancelled: show it, but don't add it to history.
               set((s) =>
-                s.draft.id === sent.id
-                  ? {
-                      result: { ok: false, error: "Request cancelled", timeMs },
-                    }
-                  : {},
+                showResult(s, {
+                  ok: false,
+                  error: "Request cancelled",
+                  timeMs,
+                }),
               );
               return;
             }
@@ -867,6 +1043,13 @@ export const useAppStore = create<AppState>()(
         defaultTimeoutMs: s.defaultTimeoutMs,
         draft: s.draft,
         draftBaseline: s.draftBaseline,
+        // Open tabs are kept, without their responses.
+        tabs: selectTabs(s).map(({ id, draft, draftBaseline }) => ({
+          id,
+          draft,
+          draftBaseline,
+        })),
+        activeTabId: s.activeTabId,
         environments: s.environments,
         activeEnvironmentId: s.activeEnvironmentId,
         collections: s.collections,
@@ -884,6 +1067,8 @@ export const useAppStore = create<AppState>()(
         }
         return state as AppState;
       },
+      merge: (persisted, current) =>
+        normalizeTabs({ ...current, ...(persisted as Partial<AppState>) }),
       // Rehydrated manually after mount to avoid SSR/client mismatches.
       skipHydration: true,
     },

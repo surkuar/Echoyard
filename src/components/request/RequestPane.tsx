@@ -29,6 +29,7 @@ import BodyEditor from "./BodyEditor";
 import CodeDrawer from "./CodeDrawer";
 import SaveDialog from "./SaveDialog";
 import UnsavedChangesDialog from "./UnsavedChangesDialog";
+import RequestTabs from "./RequestTabs";
 
 const TABS = [
   "Params",
@@ -116,6 +117,7 @@ export default function RequestPane() {
 
   return (
     <div className="flex h-full flex-col">
+      <RequestTabs />
       <div className="flex items-center gap-2 px-3 pt-2 text-sm">
         <input
           value={draft.name}
