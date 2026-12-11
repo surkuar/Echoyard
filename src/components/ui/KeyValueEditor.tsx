@@ -5,6 +5,7 @@ import { GripVertical, Trash2 } from "lucide-react";
 import type { KeyValue } from "@/lib/types";
 import type { VariableMap } from "@/lib/variables";
 import VariableInput from "./VariableInput";
+import FilePicker from "./FilePicker";
 import { cn, uid } from "@/lib/utils";
 
 interface Props {
@@ -20,6 +21,8 @@ interface Props {
   label: string;
   /** When given, cells highlight and autocomplete {{variables}}. */
   variables?: VariableMap;
+  /** Let each row be text or a file (form-data). */
+  files?: boolean;
 }
 
 const cell =
@@ -38,6 +41,7 @@ export default function KeyValueEditor({
   valueSuggestions,
   label,
   variables,
+  files,
 }: Props) {
   const listId = useId();
   const dragIndex = useRef<number | null>(null);
@@ -157,14 +161,46 @@ export default function KeyValueEditor({
                   />
                 </td>
                 <td className="border-l border-line">
-                  <Cell
-                    value={r.value}
-                    onChange={(value) => update(i, { value })}
-                    placeholder={valuePlaceholder}
-                    label={`${label} value ${i + 1}`}
-                    list={suggestions.length ? valueListId : undefined}
-                    variables={variables}
-                  />
+                  <div className="flex items-center">
+                    {files && (
+                      <select
+                        value={r.type ?? "text"}
+                        onChange={(e) =>
+                          update(i, {
+                            type: e.target.value as "text" | "file",
+                          })
+                        }
+                        aria-label={`${label} type ${i + 1}`}
+                        className="shrink-0 bg-transparent pl-1.5 text-xs text-muted outline-none"
+                      >
+                        <option value="text">Text</option>
+                        <option value="file">File</option>
+                      </select>
+                    )}
+                    {files && r.type === "file" ? (
+                      <FilePicker
+                        file={r.file}
+                        onChange={(file) =>
+                          update(i, {
+                            file,
+                            // Name the field after the file if it has no name yet.
+                            ...(r.key ? {} : { key: "file" }),
+                          })
+                        }
+                        label={`${label} file ${i + 1}`}
+                        className="px-2 py-1"
+                      />
+                    ) : (
+                      <Cell
+                        value={r.value}
+                        onChange={(value) => update(i, { value })}
+                        placeholder={valuePlaceholder}
+                        label={`${label} value ${i + 1}`}
+                        list={suggestions.length ? valueListId : undefined}
+                        variables={variables}
+                      />
+                    )}
+                  </div>
                   {suggestions.length > 0 && (
                     <datalist id={valueListId}>
                       {suggestions.map((s) => (

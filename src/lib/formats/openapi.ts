@@ -324,6 +324,15 @@ function importAuth(
 
 // ---------- bodies ----------
 
+/** A form-data file field with no file chosen yet. */
+const fileRow = (key: string, enabled: boolean): KeyValue => ({
+  id: uid(),
+  key,
+  value: "",
+  enabled,
+  type: "file",
+});
+
 const emptyBody = (): BodyConfig => ({
   mode: "none",
   raw: "",
@@ -381,7 +390,8 @@ function formRows(
   for (const key of keys) {
     const p = r.deref<Obj>(props[key]);
     if (isObj(p) && (p.format === "binary" || p.type === "file")) {
-      warn(`"${name}": file field "${key}" was left out.`);
+      out.push(fileRow(key, required.size === 0 || required.has(key)));
+      warn(`"${name}": choose a file for field "${key}" before sending.`);
       continue;
     }
     out.push(
@@ -552,7 +562,10 @@ function buildOperation(
       const rows: KeyValue[] = [];
       for (const p of formParams) {
         if (p.type === "file") {
-          warn(`"${name}": file field "${p.name}" was left out.`);
+          rows.push(fileRow(p.name, !!p.required));
+          warn(
+            `"${name}": choose a file for field "${p.name}" before sending.`,
+          );
           continue;
         }
         rows.push(row(p.name, paramExample(p, r), !!p.required, p.description));
@@ -771,12 +784,15 @@ function exportBody(b: BodyConfig): Obj | undefined {
             f.key,
             {
               type: "string",
+              ...(f.type === "file" ? { format: "binary" } : {}),
               ...(f.description ? { description: f.description } : {}),
             },
           ]),
         ),
       },
-      example: Object.fromEntries(used.map((f) => [f.key, f.value])),
+      example: Object.fromEntries(
+        used.filter((f) => f.type !== "file").map((f) => [f.key, f.value]),
+      ),
     };
   };
   if (b.mode === "urlencoded")
@@ -785,6 +801,14 @@ function exportBody(b: BodyConfig): Obj | undefined {
     };
   if (b.mode === "form-data")
     return { content: { "multipart/form-data": fields(b.formData) } };
+  if (b.mode === "binary")
+    return {
+      content: {
+        [b.binary?.type || "application/octet-stream"]: {
+          schema: { type: "string", format: "binary" },
+        },
+      },
+    };
   if (b.mode !== "raw") return undefined;
   if (b.rawLanguage === "json") {
     try {

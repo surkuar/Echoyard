@@ -187,3 +187,43 @@ describe("redirect setting in snippets", () => {
     );
   });
 });
+
+describe("file bodies (#27)", () => {
+  const file = {
+    name: "avatar",
+    filename: "me.png",
+    contentType: "image/png",
+    fileId: "f",
+  };
+  const form: ProxyRequest = {
+    method: "POST",
+    url: "https://x.test/up",
+    headers: [],
+    body: { type: "form-data", fields: [["n", "1"]], files: [file] },
+  };
+  const bin: ProxyRequest = {
+    method: "PUT",
+    url: "https://x.test/up",
+    headers: [["Content-Type", "image/png"]],
+    body: { type: "binary", file: { ...file, name: "" } },
+  };
+
+  it("uses @file in cURL", () => {
+    expect(toCurl(form)).toContain("-F 'avatar=@me.png;type=image/png'");
+    expect(toCurl(bin)).toContain("--data-binary '@me.png'");
+  });
+
+  it("reads files from an input in fetch", () => {
+    expect(toFetch(form)).toContain(
+      'form.append("avatar", fileInput.files[0], "me.png");',
+    );
+    expect(toFetch(bin)).toContain("body: fileInput.files[0], // me.png");
+  });
+
+  it("opens files in Python", () => {
+    expect(toPython(form)).toContain(
+      '("avatar", ("me.png", open("me.png", "rb"), "image/png")),',
+    );
+    expect(toPython(bin)).toContain('payload = open("me.png", "rb")');
+  });
+});

@@ -126,6 +126,41 @@ describe("POST /api/proxy", () => {
     expect(echoed.body).toContain('name="field"');
   });
 
+  it("sends file fields and binary bodies (#27)", async () => {
+    const file = {
+      name: "avatar",
+      filename: "a.txt",
+      contentType: "text/plain",
+      fileId: "f1",
+      base64: Buffer.from("hello file").toString("base64"),
+    };
+    const form = await call({
+      method: "POST",
+      url: `${base}/`,
+      body: { type: "form-data", fields: [["n", "1"]], files: [file] },
+    });
+    const sent = JSON.parse(form.json.body).body as string;
+    expect(sent).toContain('name="avatar"; filename="a.txt"');
+    expect(sent).toContain("Content-Type: text/plain");
+    expect(sent).toContain("hello file");
+
+    const bin = await call({
+      method: "PUT",
+      url: `${base}/`,
+      headers: [["Content-Type", "text/plain"]],
+      body: { type: "binary", file: { ...file, name: "" } },
+    });
+    expect(JSON.parse(bin.json.body).body).toBe("hello file");
+
+    const missing = await call({
+      method: "PUT",
+      url: `${base}/`,
+      body: { type: "binary", file: { ...file, base64: undefined } },
+    });
+    expect(missing.status).toBe(400);
+    expect((missing.json as ProxyError).error).toMatch(/file was not sent/);
+  });
+
   it("ignores a body on GET", async () => {
     const { json } = await call({
       method: "GET",

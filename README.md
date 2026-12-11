@@ -46,7 +46,8 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Params** stay in sync with the URL both ways. Rows can be toggled, edited, deleted and dragged to reorder.
 - **Auth:** No Auth, Bearer Token, Basic Auth, or API Key (as a header or query param).
 - **Headers** with autocomplete for common names and values.
-- **Body:** none, form-data, x-www-form-urlencoded, or raw JSON/XML/Text in a CodeMirror editor with syntax highlighting and a Beautify button (which keeps bare `{{variables}}` intact).
+- **Body:** none, form-data (text or file fields), x-www-form-urlencoded, a binary file, or raw JSON/XML/Text in a CodeMirror editor with syntax highlighting and a Beautify button (which keeps bare `{{variables}}` intact).
+- **File uploads:** form-data rows can switch to File, and the binary body sends one file as is (up to 50 MB each). Picked files stay in memory only, so after a reload Echoyard asks you to choose them again. Postman, cURL, HAR and OpenAPI imports keep file fields and remind you to pick the files.
 - **Environments:** switch between Development, Staging, Production or your own, and manage their variables. Variables are resolved in the URL, params, headers, auth and body when you send. Built-in dynamic variables get a fresh value on every send: `{{$guid}}` (also `{{$uuid}}`, `{{$randomUUID}}`), `{{$timestamp}}` (Unix seconds), `{{$isoTimestamp}}` and `{{$randomInt}}` (0 to 999). An environment variable with the same name wins. Code snippets keep them as placeholders.
 - **Collections:** a collapsible tree of collections and folders. Create, rename, duplicate, delete and drag items to reorganise them. Save with the Save button or Ctrl/⌘+S; an "Unsaved changes" marker shows when the open request differs from its saved copy.
 - **History:** every sent request with its method, URL, status, time and timestamp, grouped by day. Click one to reopen it.

@@ -121,11 +121,27 @@ export async function POST(request: Request) {
       case "form-data": {
         const fd = new FormData();
         for (const [k, v] of input.body.fields) fd.append(k, v);
+        for (const f of input.body.files ?? []) {
+          if (typeof f.base64 !== "string")
+            return fail(`The file "${f.filename}" was not sent.`, started);
+          fd.append(
+            f.name,
+            new Blob([Buffer.from(f.base64, "base64")], {
+              type: f.contentType,
+            }),
+            f.filename,
+          );
+        }
         body = fd;
         // Let fetch set the multipart boundary.
         headers.delete("content-type");
         break;
       }
+      case "binary":
+        if (typeof input.body.file?.base64 !== "string")
+          return fail("The body's file was not sent.", started);
+        body = Buffer.from(input.body.file.base64, "base64");
+        break;
     }
   }
 

@@ -225,7 +225,13 @@ describe("fromPostman", () => {
     expect(parts.request.url).toBe("https://api.test/v1/items?q=x");
     expect(parts.request.params.map((p) => p.key)).toEqual(["q"]);
     expect(parts.request.auth).toEqual({ type: "none" });
-    expect(files.request.body.formData.map((f) => f.key)).toEqual(["t"]);
+    // File fields are kept, to be chosen again before sending (#27).
+    expect(
+      files.request.body.formData.map((f) => [f.key, f.type ?? "text"]),
+    ).toEqual([
+      ["f", "file"],
+      ["t", "text"],
+    ]);
     expect(files.request.auth).toEqual({
       type: "basic",
       username: "legacy",
@@ -235,7 +241,7 @@ describe("fromPostman", () => {
     expect(warnings).toEqual([
       'Auth type "oauth2" isn\'t supported, so it was set to No Auth',
       '"Parts": body mode "graphql" isn\'t supported, so the body was dropped',
-      '"Files": 1 file field(s) in form-data were skipped',
+      '"Files": choose the file again for 1 file field(s) in form-data',
       '"Weird": method TRACE isn\'t supported, so it was changed to GET',
     ]);
   });
@@ -348,6 +354,56 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
     expect(requests(again.collection)[0].request.auth).toEqual({
       type: "bearer",
       token: "T",
+    });
+  });
+});
+
+describe("file bodies (#27)", () => {
+  it("exports and re-imports file fields and binary bodies by file name", () => {
+    const file = { id: "f", name: "me.png", size: 3, type: "image/png" };
+    const req = (body: Partial<ReturnType<typeof newRequest>["body"]>) => ({
+      id: "r",
+      type: "request" as const,
+      request: newRequest({
+        method: "POST",
+        body: { ...newRequest().body, ...body },
+      }),
+    });
+    const collection: CollectionFolder = {
+      id: "c",
+      type: "folder",
+      name: "Files",
+      children: [
+        req({
+          mode: "form-data",
+          formData: [
+            { ...row("avatar", ""), type: "file", file },
+            row("n", "1"),
+          ],
+        }),
+        req({ mode: "binary", binary: file }),
+      ],
+    };
+    const pm = JSON.parse(JSON.stringify(toPostman(collection)));
+    expect(pm.item[0].request.body.formdata[0]).toMatchObject({
+      key: "avatar",
+      type: "file",
+      src: "me.png",
+    });
+    expect(pm.item[1].request.body).toEqual({
+      mode: "file",
+      file: { src: "me.png" },
+    });
+    const back = fromPostman(pm);
+    const [form, bin] = back.collection.children as CollectionRequest[];
+    expect(form.request.body.formData[0]).toMatchObject({
+      key: "avatar",
+      type: "file",
+      file: { name: "me.png" },
+    });
+    expect(bin.request.body).toMatchObject({
+      mode: "binary",
+      binary: { name: "me.png" },
     });
   });
 });

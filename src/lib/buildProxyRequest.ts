@@ -1,6 +1,19 @@
-import type { KeyValue, ProxyRequest, RequestDraft } from "./types";
+import type {
+  FileRef,
+  KeyValue,
+  ProxyFile,
+  ProxyRequest,
+  RequestDraft,
+} from "./types";
 import { interpolateUrl } from "./url";
 import { interpolate, interpolateRows, type VariableMap } from "./variables";
+
+const proxyFile = (name: string, f: FileRef): ProxyFile => ({
+  name,
+  filename: f.name,
+  contentType: f.type || "application/octet-stream",
+  fileId: f.id,
+});
 
 const enabledPairs = (rows: KeyValue[]): [string, string][] =>
   rows.filter((r) => r.enabled && r.key).map((r) => [r.key, r.value]);
@@ -82,10 +95,27 @@ export function buildProxyRequest(
       fields: enabledPairs(interpolateRows(b.urlencoded, vars)),
     };
   } else if (canHaveBody && b.mode === "form-data") {
+    const isFile = (r: KeyValue) => r.type === "file";
+    const files = b.formData
+      .filter((r) => isFile(r) && r.enabled && r.key && r.file)
+      .map((r) => proxyFile(I(r.key), r.file!));
     body = {
       type: "form-data",
-      fields: enabledPairs(interpolateRows(b.formData, vars)),
+      fields: enabledPairs(
+        interpolateRows(
+          b.formData.filter((r) => !isFile(r)),
+          vars,
+        ),
+      ),
+      ...(files.length ? { files } : {}),
     };
+  } else if (canHaveBody && b.mode === "binary" && b.binary) {
+    body = { type: "binary", file: proxyFile("", b.binary) };
+    if (!hasHeader(headers, "content-type"))
+      headers.push([
+        "Content-Type",
+        b.binary.type || "application/octet-stream",
+      ]);
   }
 
   // Default to https:// for bare hosts, but not for unresolved {{variables}}.

@@ -7,6 +7,7 @@ import type {
   RequestDraft,
 } from "../types";
 import { HTTP_METHODS } from "../types";
+import { namedFileRef } from "../fileStore";
 import { paramsFromUrl, splitUrl } from "../url";
 import { newRequest, uid } from "../utils";
 
@@ -378,7 +379,7 @@ export function parseCurl(input: string): CurlImport {
   const headers: KeyValue[] = [];
   const data: string[] = [];
   const urlencoded: { key: string; value: string }[] = [];
-  const form: { key: string; value: string }[] = [];
+  const form: KeyValue[] = [];
   let json: string | undefined;
   let auth: AuthConfig = { type: "none" };
   let get = false;
@@ -475,15 +476,26 @@ export function parseCurl(input: string): CurlImport {
         }
         const key = value.slice(0, eq);
         let v = value.slice(eq + 1);
-        if (kind === "form" && (v.startsWith("@") || v.startsWith("<"))) {
+        if (kind === "form" && v.startsWith("@")) {
+          // A file field: keep it, to be chosen again before sending.
+          const path = v.slice(1).replace(/;(type|filename|headers)=.*$/, "");
+          warn(`Choose the file for form field "${key}" (${path}) again.`);
+          form.push({
+            ...kvRow(key, ""),
+            type: "file",
+            file: namedFileRef(path),
+          });
+          break;
+        }
+        if (kind === "form" && v.startsWith("<")) {
           warn(
-            `The file for form field "${key}" can't be attached, so the field was left out.`,
+            `The file for form field "${key}" can't be read, so the field was left out.`,
           );
           break;
         }
         // Drop ";type=..." and similar attributes curl reads from -F values.
         if (kind === "form") v = v.replace(/;(type|filename|headers)=.*$/, "");
-        form.push({ key, value: v });
+        form.push(kvRow(key, v));
         break;
       }
       case "user": {
@@ -567,7 +579,7 @@ export function parseCurl(input: string): CurlImport {
         "A command can't send both -F and -d data; the -d data was left out.",
       );
     body.mode = "form-data";
-    body.formData = form.map((f) => kvRow(f.key, f.value));
+    body.formData = form;
   } else if (hasData) {
     const joined = data.join("&");
     const isForm = !contentType || /x-www-form-urlencoded/i.test(contentType);

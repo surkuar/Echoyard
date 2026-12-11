@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
+import FilePicker from "@/components/ui/FilePicker";
 import { useVariables } from "@/components/ui/useVariables";
 
 const MODES: { value: BodyConfig["mode"]; label: string }[] = [
@@ -15,6 +16,7 @@ const MODES: { value: BodyConfig["mode"]; label: string }[] = [
   { value: "form-data", label: "form-data" },
   { value: "urlencoded", label: "x-www-form-urlencoded" },
   { value: "raw", label: "raw" },
+  { value: "binary", label: "binary" },
 ];
 
 export default function BodyEditor() {
@@ -100,6 +102,7 @@ export default function BodyEditor() {
       )}
       {body.mode === "form-data" && (
         <KeyValueEditor
+          files
           variables={vars}
           label="Form data"
           rows={body.formData}
@@ -113,6 +116,20 @@ export default function BodyEditor() {
           rows={body.urlencoded}
           onChange={(urlencoded) => set({ urlencoded })}
         />
+      )}
+      {body.mode === "binary" && (
+        <div className="flex flex-col gap-2 text-sm">
+          <FilePicker
+            file={body.binary}
+            onChange={(binary) => set({ binary })}
+            label="Body file"
+          />
+          <p className="text-xs text-muted">
+            The file is sent as the whole body, with its type as the
+            Content-Type unless you set one in Headers. Picked files aren&apos;t
+            kept after a reload.
+          </p>
+        </div>
       )}
       {body.mode === "raw" && (
         <div
