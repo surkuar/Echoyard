@@ -145,6 +145,18 @@ export default function HistoryPanel() {
                           {h.error ? "Error" : h.status}
                         </span>
                         {h.timeMs !== undefined && <span>{h.timeMs} ms</span>}
+                        {h.tests && (
+                          <span
+                            title="Assertions passed"
+                            className={
+                              h.tests.passed === h.tests.total
+                                ? "text-emerald-600 dark:text-emerald-400"
+                                : "text-rose-500"
+                            }
+                          >
+                            {h.tests.passed}/{h.tests.total} passed
+                          </span>
+                        )}
                         <time dateTime={h.sentAt}>
                           {new Date(h.sentAt).toLocaleTimeString(undefined, {
                             hour: "numeric",
