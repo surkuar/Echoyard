@@ -6,6 +6,8 @@ import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
+import type { VariableMap } from "@/lib/variables";
+import { variableExtensions } from "./variableHighlight";
 
 export type CodeLanguage = "json" | "xml" | "text";
 
@@ -16,6 +18,8 @@ interface Props {
   readOnly?: boolean;
   placeholder?: string;
   "aria-label": string;
+  /** When given, {{variables}} are highlighted and autocompleted. */
+  variables?: VariableMap;
 }
 
 /**
@@ -47,6 +51,7 @@ export default function CodeEditor({
   language,
   readOnly,
   placeholder,
+  variables,
   ...rest
 }: Props) {
   const label = rest["aria-label"];
@@ -59,8 +64,9 @@ export default function CodeEditor({
     ];
     if (language === "json") ext.push(json());
     if (language === "xml") ext.push(xml());
+    if (variables) ext.push(variableExtensions(variables));
     return ext;
-  }, [language, label]);
+  }, [language, label, variables]);
 
   return (
     <CodeMirror

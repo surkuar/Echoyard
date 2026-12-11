@@ -41,7 +41,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 
 ## Features
 
-- **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value), and Params, Auth, Headers and Body tabs.
+- **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value). Params, headers, form fields, auth fields and the raw body highlight them the same way, and typing `{{` offers the variable names, and Params, Auth, Headers and Body tabs.
 - **Params** stay in sync with the URL both ways. Rows can be toggled, edited, deleted and dragged to reorder.
 - **Auth:** No Auth, Bearer Token, Basic Auth, or API Key (as a header or query param).
 - **Headers** with autocomplete for common names and values.

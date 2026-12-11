@@ -125,3 +125,59 @@ export function unresolvedVariables(
   }
   return [...names];
 }
+
+export interface VariableCompletion {
+  /** Where the typed part of the name starts (just after `{{ `). */
+  from: number;
+  /** Where the replaced text ends (after any `name}}` already there). */
+  to: number;
+  /** What has been typed of the name so far. */
+  query: string;
+  /** Matching names: ones starting with the query first. */
+  options: string[];
+}
+
+/**
+ * If the caret is inside an unfinished `{{name`, the variable names that
+ * could complete it. `names` should include the dynamic ones if wanted.
+ */
+export function completeVariable(
+  text: string,
+  caret: number,
+  names: string[],
+  limit = 8,
+): VariableCompletion | null {
+  const before = /\{\{\s*([\w.$-]*)$/.exec(text.slice(0, caret));
+  if (!before) return null;
+  const query = before[1];
+  const from = caret - query.length;
+  // Replace the rest of the name and a closing }} if they're already there.
+  const after = /^[\w.$-]*(\s*\}\})?/.exec(text.slice(caret))!;
+  const to = caret + after[0].length;
+  const q = query.toLowerCase();
+  const unique = [...new Set(names)].filter((n) => n && n !== query);
+  const starts = unique.filter((n) => n.toLowerCase().startsWith(q));
+  const contains = unique.filter(
+    (n) => !n.toLowerCase().startsWith(q) && n.toLowerCase().includes(q),
+  );
+  const options = [...starts, ...contains].slice(0, limit);
+  return options.length ? { from, to, query, options } : null;
+}
+
+/** Text with a completion applied, and where the caret goes after it. */
+export function applyVariableCompletion(
+  text: string,
+  completion: Pick<VariableCompletion, "from" | "to">,
+  name: string,
+): { text: string; caret: number } {
+  const insert = `${name}}}`;
+  return {
+    text: text.slice(0, completion.from) + insert + text.slice(completion.to),
+    caret: completion.from + insert.length,
+  };
+}
+
+/** Names to offer after `{{`: the environment's, then the dynamic ones. */
+export function variableNames(vars: VariableMap): string[] {
+  return [...Object.keys(vars), ...Object.keys(DYNAMIC_VARIABLES)];
+}

@@ -4,6 +4,12 @@ import type { ReactNode } from "react";
 import { switchAuthType, type AuthStash } from "@/lib/auth";
 import type { AuthConfig } from "@/lib/types";
 import { useAppStore } from "@/store/useAppStore";
+import VariableInput from "@/components/ui/VariableInput";
+import { useVariables } from "@/components/ui/useVariables";
+
+/** A wrapper around VariableInput that looks like the other inputs. */
+const variableBox =
+  "flex rounded-md border border-line-strong focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20";
 
 const input =
   "w-full rounded-md border border-line-strong bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20";
@@ -36,6 +42,7 @@ export default function AuthEditor() {
   const draftId = useAppStore((s) => s.draft.id);
   const updateDraft = useAppStore((s) => s.updateDraft);
   const set = (next: AuthConfig) => updateDraft({ auth: next });
+  const vars = useVariables();
 
   return (
     <div className="flex max-w-xl flex-col gap-3">
@@ -70,12 +77,14 @@ export default function AuthEditor() {
 
       {auth.type === "bearer" && (
         <Field label="Token">
-          <input
+          <VariableInput
             value={auth.token}
-            onChange={(e) => set({ ...auth, token: e.target.value })}
+            onChange={(token) => set({ ...auth, token })}
+            variables={vars}
             placeholder="{{token}}"
             aria-label="Bearer token"
-            className={input}
+            size="form"
+            className={variableBox}
           />
         </Field>
       )}
@@ -83,12 +92,13 @@ export default function AuthEditor() {
       {auth.type === "basic" && (
         <>
           <Field label="Username">
-            <input
+            <VariableInput
               value={auth.username}
-              onChange={(e) => set({ ...auth, username: e.target.value })}
+              onChange={(username) => set({ ...auth, username })}
+              variables={vars}
               aria-label="Username"
-              autoComplete="off"
-              className={input}
+              size="form"
+              className={variableBox}
             />
           </Field>
           <Field label="Password">
@@ -107,20 +117,24 @@ export default function AuthEditor() {
       {auth.type === "apikey" && (
         <>
           <Field label="Key">
-            <input
+            <VariableInput
               value={auth.key}
-              onChange={(e) => set({ ...auth, key: e.target.value })}
+              onChange={(key) => set({ ...auth, key })}
+              variables={vars}
               aria-label="API key name"
-              className={input}
+              size="form"
+              className={variableBox}
             />
           </Field>
           <Field label="Value">
-            <input
+            <VariableInput
               value={auth.value}
-              onChange={(e) => set({ ...auth, value: e.target.value })}
+              onChange={(value) => set({ ...auth, value })}
+              variables={vars}
               placeholder="{{apiKey}}"
               aria-label="API key value"
-              className={input}
+              size="form"
+              className={variableBox}
             />
           </Field>
           <Field label="Add to">

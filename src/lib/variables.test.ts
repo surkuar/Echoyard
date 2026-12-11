@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyVariableCompletion,
+  completeVariable,
   interpolate,
   interpolateRows,
   segmentVariables,
   unresolvedVariables,
   variableMap,
+  variableNames,
   withDynamicVariables,
 } from "./variables";
 
@@ -138,5 +141,43 @@ describe("dynamic variables", () => {
     expect(seg.variable).toMatchObject({ name: "$timestamp", resolved: true });
     expect(seg.variable?.dynamic).toMatch(/Unix time/);
     expect(unresolvedVariables("{{$guid}} {{$nope}}", {})).toEqual(["$nope"]);
+  });
+});
+
+describe("completeVariable", () => {
+  const names = ["baseUrl", "token", "userId", "apiToken", "$guid"];
+
+  it("offers names after {{, starting-with matches first", () => {
+    expect(completeVariable("{{", 2, names)?.options).toEqual(names);
+    const c = completeVariable("Bearer {{to", 11, names)!;
+    expect(c).toMatchObject({ from: 9, to: 11, query: "to" });
+    expect(c.options).toEqual(["token", "apiToken"]);
+  });
+
+  it("allows spaces after {{ and stops outside a placeholder", () => {
+    expect(completeVariable("{{ ba", 5, names)?.options).toEqual(["baseUrl"]);
+    expect(completeVariable("{{baseUrl}} ba", 14, names)).toBeNull();
+    expect(completeVariable("plain", 5, names)).toBeNull();
+  });
+
+  it("replaces the rest of the name and an existing }}", () => {
+    const text = "{{ba}}/users";
+    const c = completeVariable(text, 4, names)!;
+    expect(c.to).toBe(6);
+    expect(applyVariableCompletion(text, c, "baseUrl")).toEqual({
+      text: "{{baseUrl}}/users",
+      caret: 11,
+    });
+  });
+
+  it("returns null when nothing matches or the name is complete", () => {
+    expect(completeVariable("{{zzz", 5, names)).toBeNull();
+    expect(completeVariable("{{token", 7, ["token"])).toBeNull();
+  });
+
+  it("lists environment names before dynamic ones", () => {
+    const all = variableNames({ a: "1" });
+    expect(all[0]).toBe("a");
+    expect(all).toContain("$guid");
   });
 });

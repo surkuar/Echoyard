@@ -59,7 +59,12 @@ test("environment variables are highlighted and resolved when sending", async ({
     .fill("{{baseUrl}}/users/{{token}}?missing={{nope}}");
   await page.getByText("{{baseUrl}}", { exact: true }).hover();
   await expect(page.getByRole("tooltip")).toHaveText(`baseUrl = ${ECHO}`);
-  await page.getByText("{{nope}}", { exact: true }).hover();
+  // The URL bar first; the Params table highlights the same variable (#29).
+  const nope = page.getByText("{{nope}}", { exact: true });
+  await expect(nope).toHaveCount(2);
+  await nope.first().hover();
+  await expect(page.getByRole("tooltip")).toContainText("not defined");
+  await nope.last().hover();
   await expect(page.getByRole("tooltip")).toContainText("not defined");
 
   await page.getByRole("tab", { name: /Headers/ }).click();
@@ -152,4 +157,23 @@ test("JSON response tree can be searched, collapsed and copied", async ({
   await page.getByRole("button", { name: "Copy response body" }).click();
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(JSON.parse(copied).query).toEqual({ needle: "haystack" });
+});
+
+test("typing {{ offers variable names, and dynamic ones get a fresh value (#29, #30)", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/ids`);
+  await page.getByRole("tab", { name: /Headers/ }).click();
+  await page.getByLabel("Headers key 1").fill("X-Id");
+  const value = page.getByLabel("Headers value 1");
+  await value.click();
+  await value.pressSequentially("{{$gu");
+  const menu = page.getByRole("listbox", { name: "Variables" });
+  await expect(menu.getByRole("option")).toHaveText([/\$guid/]);
+  await page.keyboard.press("Enter");
+  await expect(value).toHaveValue("{{$guid}}");
+
+  await send(page);
+  const body = await echoed(page);
+  expect(body.headers["x-id"]).toMatch(/^[0-9a-f-]{36}$/);
 });

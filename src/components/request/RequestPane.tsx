@@ -241,6 +241,7 @@ export default function RequestPane() {
       >
         {tab === "Params" && (
           <KeyValueEditor
+            variables={vars}
             label="Query parameters"
             rows={draft.params}
             onChange={setParams}
@@ -249,6 +250,7 @@ export default function RequestPane() {
         {tab === "Auth" && <AuthEditor />}
         {tab === "Headers" && (
           <KeyValueEditor
+            variables={vars}
             label="Headers"
             rows={draft.headers}
             onChange={(headers) => updateDraft({ headers })}
