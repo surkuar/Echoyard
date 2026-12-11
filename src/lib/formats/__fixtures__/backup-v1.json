@@ -1,0 +1,93 @@
+{
+  "app": "echoyard",
+  "kind": "backup",
+  "version": 1,
+  "exportedAt": "2026-12-01T09:30:00.000Z",
+  "data": {
+    "collections": [
+      {
+        "id": "c1",
+        "type": "folder",
+        "name": "Demo API",
+        "children": [
+          {
+            "id": "f1",
+            "type": "folder",
+            "name": "Users",
+            "children": [
+              {
+                "id": "r1",
+                "type": "request",
+                "request": {
+                  "id": "d1",
+                  "name": "List users",
+                  "method": "GET",
+                  "url": "{{baseUrl}}/users",
+                  "params": [],
+                  "headers": [],
+                  "auth": { "type": "none" },
+                  "body": { "mode": "none", "raw": "", "rawLanguage": "json", "formData": [], "urlencoded": [] },
+                  "savedId": "r1"
+                }
+              }
+            ]
+          },
+          {
+            "id": "r2",
+            "type": "request",
+            "request": {
+              "id": "d2",
+              "name": "Health",
+              "method": "GET",
+              "url": "{{baseUrl}}/health",
+              "params": [],
+              "headers": [],
+              "auth": { "type": "none" },
+              "body": { "mode": "none", "raw": "", "rawLanguage": "json", "formData": [], "urlencoded": [] },
+              "savedId": "r2"
+            }
+          }
+        ]
+      },
+      { "id": "bad", "type": "folder", "name": "Broken", "children": [{ "type": "request" }] }
+    ],
+    "environments": [
+      {
+        "id": "e1",
+        "name": "Development",
+        "variables": [{ "id": "v1", "key": "baseUrl", "value": "http://localhost:4000", "enabled": true }],
+        "mock": { "serverId": "m1", "passthrough": true }
+      },
+      { "id": "e2", "name": "Other", "variables": [], "mock": { "serverId": "gone", "passthrough": false } }
+    ],
+    "history": [
+      {
+        "id": "h1",
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "status": 200,
+        "timeMs": 12,
+        "request": {
+          "id": "d3",
+          "name": "Untitled request",
+          "method": "GET",
+          "url": "http://localhost:4000/users",
+          "params": [],
+          "headers": [],
+          "auth": { "type": "none" },
+          "body": { "mode": "none", "raw": "", "rawLanguage": "json", "formData": [], "urlencoded": [] }
+        }
+      },
+      { "id": "h-bad", "sentAt": 5 }
+    ],
+    "mockServers": [
+      {
+        "id": "m1",
+        "name": "Users mock",
+        "slug": "users",
+        "routes": [
+          { "id": "rt1", "name": "", "enabled": true, "method": "GET", "path": "/users", "status": 200, "headers": [], "body": "[]", "bodyLanguage": "json", "delayMs": 0 }
+        ]
+      }
+    ]
+  }
+}

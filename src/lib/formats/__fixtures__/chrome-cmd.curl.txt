@@ -1,0 +1,5 @@
+curl ^"https://api.example.com/v1/items^" ^
+  -H ^"accept: */*^" ^
+  -H ^"x-trace: a^&b^" ^
+  --data-raw ^"^{^\^"id^\^":1^}^" ^
+  --compressed

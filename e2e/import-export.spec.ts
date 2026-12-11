@@ -1,0 +1,258 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+import { ECHO_PORT } from "../playwright.config";
+
+const ECHO = `http://localhost:${ECHO_PORT}`;
+
+const tree = (page: Page) => page.getByRole("tree", { name: "Collections" });
+const item = (page: Page, name: string) =>
+  tree(page).getByRole("treeitem", { name, exact: true });
+
+async function openImport(page: Page) {
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  return page.getByRole("dialog", { name: "Import" });
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Request URL")).toBeVisible();
+});
+
+test("detects the format of an imported file and previews it", async ({
+  page,
+}) => {
+  const dialog = await openImport(page);
+
+  // A Postman environment, dropped in as a file.
+  await dialog.getByLabel("File to import").setInputFiles({
+    name: "Staging.postman_environment.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        name: "QA",
+        values: [{ key: "baseUrl", value: ECHO, enabled: true }],
+        _postman_variable_scope: "environment",
+      }),
+    ),
+  });
+  await expect(dialog.getByLabel("Import preview")).toHaveText(
+    'Postman environment "QA": found 1 variable.',
+  );
+
+  // Formats that aren't supported yet say so.
+  await dialog.getByLabel("File to import").setInputFiles({
+    name: "pets.yaml",
+    mimeType: "application/yaml",
+    buffer: Buffer.from("openapi: 3.0.0\ninfo:\n  title: Pets\n"),
+  });
+  await expect(dialog.getByLabel("Import preview")).toContainText(
+    "OpenAPI / Swagger import isn't supported yet",
+  );
+
+  // A Postman collection with variables.
+  await dialog.getByLabel("File to import").setInputFiles({
+    name: "demo.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        info: {
+          name: "Detected",
+          schema:
+            "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        },
+        item: [
+          {
+            name: "Users",
+            item: [{ name: "List users", request: "{{host}}/users" }],
+          },
+          { name: "Health", request: `${ECHO}/health` },
+        ],
+        variable: [{ key: "host", value: ECHO }],
+      }),
+    ),
+  });
+  await expect(dialog.getByLabel("Import preview")).toHaveText(
+    'Postman collection "Detected": found 2 requests in 2 folders, 1 environment.',
+  );
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    'Imported "Detected" with 2 requests.',
+  );
+  await expect(dialog.getByRole("status")).toContainText(
+    'added as the environment "Detected"',
+  );
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    item(page, "Detected").getByRole("treeitem", { name: "List users" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Active environment")).toHaveValue(/.+/);
+});
+
+test("pasting a cURL command opens it as a request", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const dialog = await openImport(page);
+  await dialog.getByRole("tab", { name: "Paste text or cURL" }).click();
+  await dialog
+    .getByLabel("Text to import")
+    .fill(
+      `curl '${ECHO}/orders?limit=5' \\\n  -H 'X-Trace: abc' \\\n  -u ada:secret \\\n  --data-raw '{"item":"tea"}' \\\n  --compressed`,
+    );
+  await expect(dialog.getByLabel("Import preview")).toHaveText(
+    `cURL command: found a POST request to ${ECHO}/orders?limit=5.`,
+  );
+  await dialog.getByRole("button", { name: "Open request" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect(page.getByLabel("HTTP method")).toHaveValue("POST");
+  await expect(page.getByLabel("Request URL")).toHaveValue(
+    `${ECHO}/orders?limit=5`,
+  );
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByLabel("Response status")).toContainText("200");
+  await page.getByRole("button", { name: "Raw" }).click();
+  const echoed = JSON.parse(
+    await page.getByRole("textbox", { name: "Response body" }).innerText(),
+  );
+  expect(echoed.method).toBe("POST");
+  expect(echoed.query).toEqual({ limit: "5" });
+  expect(echoed.headers["x-trace"]).toBe("abc");
+  expect(echoed.headers.authorization).toBe("Basic YWRhOnNlY3JldA==");
+  expect(echoed.body).toBe('{"item":"tea"}');
+
+  // Save it, then copy it back out as cURL from the collection menu.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save request" });
+  await save.getByLabel("Request name").fill("Order tea");
+  await save.getByLabel("Collection name").fill("Shop");
+  await save.getByRole("button", { name: "Save", exact: true }).click();
+  await item(page, "Order tea").hover();
+  await page.getByRole("button", { name: "Actions for Order tea" }).click();
+  await page.getByRole("menuitem", { name: "Copy as cURL" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/^curl /);
+  expect(copied).toContain("-X POST");
+  expect(copied).toContain(`'${ECHO}/orders?limit=5'`);
+  expect(copied).toContain("-H 'X-Trace: abc'");
+  expect(copied).toContain(`--data-raw '{"item":"tea"}'`);
+
+  // Text that isn't a cURL command or a known format is refused.
+  const again = await openImport(page);
+  await again.getByRole("tab", { name: "Paste text or cURL" }).click();
+  await again.getByLabel("Text to import").fill("wget https://example.com");
+  await expect(again.getByLabel("Import preview")).toContainText(
+    "doesn't recognise this",
+  );
+});
+
+test("environments export to and import from Postman files", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Manage environments" }).click();
+  const dialog = page.getByRole("dialog", { name: "Manage environments" });
+  await dialog
+    .getByRole("button", { name: "Development", exact: true })
+    .click();
+
+  const downloadPromise = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Export Development" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe(
+    "Development.postman_environment.json",
+  );
+  const exported = JSON.parse(readFileSync(await download.path(), "utf8"));
+  expect(exported._postman_variable_scope).toBe("environment");
+  expect(exported.values).toContainEqual({
+    key: "baseUrl",
+    value: "http://localhost:4000",
+    type: "default",
+    enabled: true,
+  });
+
+  // Importing it back adds a copy with a unique name.
+  await dialog.getByLabel("Import environment file").setInputFiles({
+    name: "Development.postman_environment.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(exported)),
+  });
+  await expect(dialog.getByRole("status")).toContainText(
+    'Imported "Development (2)" with 2 variables.',
+  );
+  await expect(dialog.getByLabel("Environment name")).toHaveValue(
+    "Development (2)",
+  );
+
+  await dialog.getByLabel("Import environment file").setInputFiles({
+    name: "nope.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"info":{},"item":[]}'),
+  });
+  await expect(dialog.getByRole("status")).toContainText(
+    "isn't a Postman environment",
+  );
+});
+
+test("backs up all data and restores it without replacing anything", async ({
+  page,
+}) => {
+  // Something to back up.
+  await page.getByLabel("Request URL").fill(`${ECHO}/backed-up`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByLabel("Response status")).toContainText("200");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save request" });
+  await save.getByLabel("Request name").fill("Backed up");
+  await save.getByLabel("Collection name").fill("Keep me");
+  await save.getByRole("button", { name: "Save", exact: true }).click();
+
+  await page.getByRole("button", { name: "Backup and restore" }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Back up all data" }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(
+    /^echoyard-backup-\d{4}-\d{2}-\d{2}\.json$/,
+  );
+  const backup = readFileSync(await download.path(), "utf8");
+  const parsed = JSON.parse(backup);
+  expect(parsed).toMatchObject({ app: "echoyard", kind: "backup", version: 1 });
+  expect(parsed.data.collections[0].name).toBe("Keep me");
+  expect(parsed.data.history).toHaveLength(1);
+  expect(parsed.data.environments).toHaveLength(3);
+
+  // Restore into a fresh browser profile.
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByText("No collections yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "Backup and restore" }).click();
+  await page.getByRole("menuitem", { name: "Restore from backup" }).click();
+  const dialog = page.getByRole("dialog", { name: "Restore from backup" });
+  await dialog.getByLabel("File to import").setInputFiles({
+    name: download.suggestedFilename(),
+    mimeType: "application/json",
+    buffer: Buffer.from(backup),
+  });
+  await expect(dialog.getByLabel("Import preview")).toContainText(
+    "found 1 request in 1 folder, 3 environments, 1 history entry",
+  );
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "Restored 1 collection, 3 environments, 1 history entry",
+  );
+  await dialog.getByRole("button", { name: "Done" }).click();
+
+  await item(page, "Backed up").click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/backed-up`);
+  // The fresh profile's own environments were kept; restored ones were added.
+  const options = page.getByLabel("Active environment").locator("option");
+  await expect(options).toContainText(["Development", "Development (2)"]);
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(
+    page
+      .getByLabel("History")
+      .getByRole("button", { name: new RegExp(`${ECHO}/backed-up`) }),
+  ).toBeVisible();
+});

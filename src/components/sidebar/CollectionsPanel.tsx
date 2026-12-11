@@ -1,7 +1,7 @@
 "use client";
 
 import EmptyState from "@/components/ui/EmptyState";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   FolderTree,
   ChevronDown,
@@ -9,6 +9,7 @@ import {
   Copy,
   Download,
   FilePlus,
+  Terminal,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -16,13 +17,16 @@ import {
   Plus,
   Trash2,
   Upload,
-  X,
 } from "lucide-react";
+import { buildProxyRequest } from "@/lib/buildProxyRequest";
+import { toCurl } from "@/lib/codegen";
 import { downloadJson, safeFilename } from "@/lib/download";
-import { fromPostman, toPostman } from "@/lib/postman";
+import { toPostman } from "@/lib/formats/postman";
 import type { CollectionFolder, CollectionNode } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
-import { useAppStore } from "@/store/useAppStore";
+import { variableMap } from "@/lib/variables";
+import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
+import ImportDialog from "@/components/import/ImportDialog";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 
 const DRAG_TYPE = "application/x-echoyard-node";
@@ -32,16 +36,10 @@ type DropTarget = { id: string; mode: "into" | "before" } | null;
 export default function CollectionsPanel() {
   const collections = useAppStore((s) => s.collections);
   const addCollection = useAppStore((s) => s.addCollection);
-  const importCollection = useAppStore((s) => s.importCollection);
-  const importEnvironment = useAppStore((s) => s.importEnvironment);
   const [renaming, setRenaming] = useState<string | null>(null);
   // Folders start open; this tracks the ones the user collapsed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [notice, setNotice] = useState<{
-    kind: "ok" | "error";
-    lines: string[];
-  } | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
 
   const toggle = (id: string, open?: boolean) =>
     setCollapsed((prev) => {
@@ -50,34 +48,6 @@ export default function CollectionsPanel() {
       else next.add(id);
       return next;
     });
-
-  const onImport = async (file: File) => {
-    try {
-      const { collection, variables, warnings } = fromPostman(
-        JSON.parse(await file.text()),
-      );
-      importCollection(collection);
-      toggle(collection.id, true);
-      const lines = [`Imported "${collection.name}".`];
-      if (variables.length) {
-        // Echoyard has no collection variables, so they become an environment.
-        const env = importEnvironment(collection.name, variables);
-        lines.push(
-          `Its ${variables.length} variable(s) were added as the environment "${env.name}"${env.activated ? ", now active" : ". Select it to use them"}.`,
-        );
-      }
-      setNotice({ kind: "ok", lines: [...lines, ...warnings] });
-    } catch (err) {
-      const msg =
-        err instanceof SyntaxError
-          ? "The file isn't valid JSON."
-          : (err as Error).message;
-      setNotice({
-        kind: "error",
-        lines: [`Couldn't import ${file.name}. ${msg}`],
-      });
-    }
-  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -94,49 +64,15 @@ export default function CollectionsPanel() {
           New collection
         </button>
         <button
-          onClick={() => fileRef.current?.click()}
+          onClick={() => setImporting(true)}
           className="ml-auto flex items-center gap-1 rounded px-2 py-1 text-xs hover:bg-hover"
-          title="Import a Postman v2.1 collection"
+          title="Import Postman collections and environments, Echoyard backups or cURL commands"
         >
           <Upload className="h-3.5 w-3.5" />
           Import
         </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".json,application/json"
-          aria-label="Import Postman collection"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void onImport(file);
-            e.target.value = "";
-          }}
-        />
       </div>
-
-      {notice && (
-        <div
-          role="status"
-          className={cn(
-            "relative m-2 rounded-md border px-2 py-1.5 pr-6 text-xs",
-            notice.kind === "ok"
-              ? "border-emerald-500/40 bg-emerald-500/10"
-              : "border-rose-500/40 bg-rose-500/10",
-          )}
-        >
-          {notice.lines.map((l, i) => (
-            <p key={i}>{l}</p>
-          ))}
-          <button
-            onClick={() => setNotice(null)}
-            aria-label="Dismiss"
-            className="absolute top-1 right-1 text-muted"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+      {importing && <ImportDialog onClose={() => setImporting(false)} />}
 
       {collections.length === 0 ? (
         <EmptyState icon={FolderTree} title="No collections yet">
@@ -224,6 +160,22 @@ function TreeNode({
           },
         ]
       : []),
+    ...(isFolder
+      ? []
+      : [
+          {
+            label: "Copy as cURL",
+            title:
+              "Copy a curl command for this request, with the active environment's variables filled in",
+            icon: <Terminal className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              const env = selectActiveEnvironment(useAppStore.getState());
+              void navigator.clipboard.writeText(
+                toCurl(buildProxyRequest(node.request, variableMap(env))),
+              );
+            },
+          },
+        ]),
     {
       label: "Rename",
       icon: <Pencil className="h-3.5 w-3.5" />,

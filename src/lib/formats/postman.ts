@@ -1,0 +1,425 @@
+import type {
+  AuthConfig,
+  BodyConfig,
+  CollectionFolder,
+  CollectionNode,
+  HttpMethod,
+  KeyValue,
+  RawLanguage,
+  RequestDraft,
+} from "../types";
+import { HTTP_METHODS } from "../types";
+import { paramsFromUrl } from "../url";
+import { newRequest, uid } from "../utils";
+
+/**
+ * Convert collections to and from the Postman Collection v2.1 format.
+ * https://schema.postman.com/collection/json/v2.1.0/draft-07/docs/index.html
+ */
+
+export const POSTMAN_SCHEMA =
+  "https://schema.getpostman.com/json/collection/v2.1.0/collection.json";
+
+interface PmKV {
+  key: string;
+  value?: string;
+  disabled?: boolean;
+  type?: string;
+  description?: string;
+}
+
+interface PmUrl {
+  raw?: string;
+  protocol?: string;
+  host?: string | string[];
+  port?: string;
+  path?: string | string[];
+  query?: PmKV[];
+  hash?: string;
+}
+
+interface PmAuth {
+  type: string;
+  [scheme: string]: unknown;
+}
+
+interface PmBody {
+  mode?: string;
+  raw?: string;
+  urlencoded?: PmKV[];
+  formdata?: PmKV[];
+  options?: { raw?: { language?: string } };
+  disabled?: boolean;
+}
+
+interface PmRequest {
+  method?: string;
+  url?: string | PmUrl;
+  header?: PmKV[] | string;
+  auth?: PmAuth;
+  body?: PmBody;
+  description?: string;
+}
+
+interface PmEvent {
+  listen?: string;
+  script?: { exec?: string[] | string };
+}
+
+interface PmItem {
+  id?: string;
+  name?: string;
+  item?: PmItem[];
+  request?: PmRequest | string;
+  /** Folder-level auth, inherited by the folder's requests. */
+  auth?: PmAuth;
+  event?: PmEvent[];
+}
+
+export interface PostmanCollection {
+  info: { _postman_id?: string; name: string; schema: string };
+  item: PmItem[];
+  auth?: PmAuth;
+  variable?: PmKV[];
+  event?: PmEvent[];
+}
+
+// ---------- export ----------
+
+const kv = (rows: KeyValue[]): PmKV[] =>
+  rows
+    .filter((r) => r.key || r.value)
+    .map((r) => ({
+      key: r.key,
+      value: r.value,
+      ...(r.enabled ? {} : { disabled: true }),
+      ...(r.description ? { description: r.description } : {}),
+    }));
+
+function exportAuth(auth: AuthConfig): PmAuth {
+  const s = (key: string, value: string) => ({ key, value, type: "string" });
+  switch (auth.type) {
+    case "bearer":
+      return { type: "bearer", bearer: [s("token", auth.token)] };
+    case "basic":
+      return {
+        type: "basic",
+        basic: [s("username", auth.username), s("password", auth.password)],
+      };
+    case "apikey":
+      return {
+        type: "apikey",
+        apikey: [
+          s("key", auth.key),
+          s("value", auth.value),
+          s("in", auth.addTo),
+        ],
+      };
+    default:
+      return { type: "noauth" };
+  }
+}
+
+function exportBody(body: BodyConfig): PmBody | undefined {
+  switch (body.mode) {
+    case "raw":
+      return {
+        mode: "raw",
+        raw: body.raw,
+        options: { raw: { language: body.rawLanguage } },
+      };
+    case "urlencoded":
+      return { mode: "urlencoded", urlencoded: kv(body.urlencoded) };
+    case "form-data":
+      return {
+        mode: "formdata",
+        formdata: kv(body.formData).map((f) => ({ ...f, type: "text" })),
+      };
+    default:
+      return undefined;
+  }
+}
+
+function exportRequest(r: RequestDraft): PmRequest {
+  const body = exportBody(r.body);
+  return {
+    method: r.method,
+    header: kv(r.headers),
+    url: { raw: r.url, query: kv(r.params) },
+    auth: exportAuth(r.auth),
+    ...(body ? { body } : {}),
+  };
+}
+
+function exportNode(n: CollectionNode): PmItem {
+  return n.type === "folder"
+    ? { id: n.id, name: n.name, item: n.children.map(exportNode) }
+    : { id: n.id, name: n.request.name, request: exportRequest(n.request) };
+}
+
+export function toPostman(collection: CollectionFolder): PostmanCollection {
+  return {
+    info: {
+      _postman_id: collection.id,
+      name: collection.name,
+      schema: POSTMAN_SCHEMA,
+    },
+    item: collection.children.map(exportNode),
+  };
+}
+
+// ---------- import ----------
+
+const str = (v: unknown): string =>
+  v === undefined || v === null ? "" : String(v);
+
+const rows = (list: PmKV[] | undefined): KeyValue[] =>
+  (Array.isArray(list) ? list : [])
+    .filter((x) => x && typeof x === "object")
+    .map((x) => ({
+      id: uid(),
+      key: str(x.key),
+      value: str(x.value),
+      enabled: !x.disabled,
+      ...(x.description ? { description: str(x.description) } : {}),
+    }));
+
+/** Read a Postman auth scheme's [{key, value}] list into a map. */
+function authParams(auth: PmAuth, scheme: string): Record<string, string> {
+  const list = auth[scheme];
+  const out: Record<string, string> = {};
+  if (Array.isArray(list)) {
+    for (const p of list as PmKV[]) out[p.key] = str(p.value);
+  } else if (list && typeof list === "object") {
+    // v2.0 stored these as plain objects.
+    for (const [k, v] of Object.entries(list)) out[k] = str(v);
+  }
+  return out;
+}
+
+/**
+ * A request's auth. Postman requests with no auth or `inherit` use their
+ * folder's or collection's auth, passed in as `inherited`.
+ */
+function importAuth(
+  auth: PmAuth | undefined,
+  warn: (m: string) => void,
+  inherited: AuthConfig = { type: "none" },
+): AuthConfig {
+  if (!auth || auth.type === "inherit") return structuredClone(inherited);
+  if (auth.type === "noauth") return { type: "none" };
+  if (auth.type === "bearer") {
+    return { type: "bearer", token: authParams(auth, "bearer").token ?? "" };
+  }
+  if (auth.type === "basic") {
+    const p = authParams(auth, "basic");
+    return {
+      type: "basic",
+      username: p.username ?? "",
+      password: p.password ?? "",
+    };
+  }
+  if (auth.type === "apikey") {
+    const p = authParams(auth, "apikey");
+    return {
+      type: "apikey",
+      key: p.key ?? "",
+      value: p.value ?? "",
+      addTo: p.in === "query" ? "query" : "header",
+    };
+  }
+  warn(`Auth type "${auth.type}" isn't supported, so it was set to No Auth`);
+  return { type: "none" };
+}
+
+function importUrl(url: string | PmUrl | undefined): {
+  raw: string;
+  query?: PmKV[];
+} {
+  if (!url) return { raw: "" };
+  if (typeof url === "string") return { raw: url };
+  if (url.raw) return { raw: url.raw, query: url.query };
+  // Build from parts when raw is missing.
+  const host = Array.isArray(url.host) ? url.host.join(".") : (url.host ?? "");
+  const path = Array.isArray(url.path) ? url.path.join("/") : (url.path ?? "");
+  const query = (url.query ?? [])
+    .filter((q) => !q.disabled)
+    .map((q) => (q.value ? `${q.key}=${q.value}` : q.key))
+    .join("&");
+  const raw =
+    (url.protocol ? `${url.protocol}://` : "") +
+    host +
+    (url.port ? `:${url.port}` : "") +
+    (path ? `/${path}` : "") +
+    (query ? `?${query}` : "") +
+    (url.hash ? `#${url.hash}` : "");
+  return { raw, query: url.query };
+}
+
+function importBody(
+  body: PmBody | undefined,
+  warn: (m: string) => void,
+  name: string,
+): BodyConfig {
+  const base: BodyConfig = {
+    mode: "none",
+    raw: "",
+    rawLanguage: "json",
+    formData: [],
+    urlencoded: [],
+  };
+  if (!body || body.disabled || !body.mode) return base;
+  switch (body.mode) {
+    case "raw": {
+      const lang = body.options?.raw?.language;
+      const rawLanguage: RawLanguage =
+        lang === "xml" || lang === "html"
+          ? "xml"
+          : lang === "json"
+            ? "json"
+            : "text";
+      return { ...base, mode: "raw", raw: str(body.raw), rawLanguage };
+    }
+    case "urlencoded":
+      return { ...base, mode: "urlencoded", urlencoded: rows(body.urlencoded) };
+    case "formdata": {
+      const all = body.formdata ?? [];
+      const files = all.filter((f) => f.type === "file");
+      if (files.length) {
+        warn(
+          `"${name}": ${files.length} file field(s) in form-data were skipped`,
+        );
+      }
+      return {
+        ...base,
+        mode: "form-data",
+        formData: rows(all.filter((f) => f.type !== "file")),
+      };
+    }
+    default:
+      warn(
+        `"${name}": body mode "${body.mode}" isn't supported, so the body was dropped`,
+      );
+      return base;
+  }
+}
+
+/** Pre-request and test scripts with code in them. */
+const scriptCount = (events: PmEvent[] | undefined): number =>
+  (Array.isArray(events) ? events : []).filter((e) => {
+    const exec = e?.script?.exec;
+    const code = Array.isArray(exec) ? exec.join("\n") : str(exec);
+    return code.trim() !== "";
+  }).length;
+
+interface ImportContext {
+  warn: (m: string) => void;
+  /** Auth of the nearest folder or collection that sets one. */
+  auth: AuthConfig;
+  /** Number of scripts skipped so far. */
+  scripts: { count: number };
+}
+
+function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
+  const warn = ctx.warn;
+  const name = item.name || "Untitled request";
+  const req: PmRequest =
+    typeof item.request === "string"
+      ? { url: item.request }
+      : (item.request ?? {});
+  const method = str(req.method || "GET").toUpperCase();
+  if (!HTTP_METHODS.includes(method as HttpMethod)) {
+    warn(
+      `"${name}": method ${method} isn't supported, so it was changed to GET`,
+    );
+  }
+  const { raw, query } = importUrl(req.url);
+  // Params: take the URL's enabled ones, plus disabled ones from Postman.
+  const disabled = rows(query).filter((q) => !q.enabled);
+  const headers = Array.isArray(req.header) ? rows(req.header) : [];
+
+  return newRequest({
+    name,
+    method: HTTP_METHODS.includes(method as HttpMethod)
+      ? (method as HttpMethod)
+      : "GET",
+    url: raw,
+    params: paramsFromUrl(raw, disabled),
+    headers,
+    auth: importAuth(req.auth, warn, ctx.auth),
+    body: importBody(req.body, warn, name),
+  });
+}
+
+function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
+  return items.map((item): CollectionNode => {
+    ctx.scripts.count += scriptCount(item.event);
+    if (Array.isArray(item.item)) {
+      // Folders have no auth of their own here, so their requests get it.
+      const auth = importAuth(item.auth, ctx.warn, ctx.auth);
+      return {
+        id: uid(),
+        type: "folder",
+        name: item.name || "Folder",
+        children: importItems(item.item, { ...ctx, auth }),
+      };
+    }
+    const id = uid();
+    return {
+      id,
+      type: "request",
+      request: { ...importRequest(item, ctx), savedId: id },
+    };
+  });
+}
+
+export interface ImportResult {
+  collection: CollectionFolder;
+  /** The collection's variables, to add as an environment. */
+  variables: KeyValue[];
+  warnings: string[];
+}
+
+/** Parse a Postman v2.0/v2.1 collection. Throws with a readable message. */
+export function fromPostman(json: unknown): ImportResult {
+  const data = json as Partial<PostmanCollection>;
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !data.info ||
+    !Array.isArray(data.item)
+  ) {
+    throw new Error(
+      'This isn\'t a Postman collection (expected "info" and "item").',
+    );
+  }
+  const schema = str(data.info.schema);
+  if (schema && !/collection\/v2\.[01]/.test(schema)) {
+    throw new Error(
+      `Unsupported Postman schema: ${schema}. Export as Collection v2.1.`,
+    );
+  }
+  const warnings: string[] = [];
+  const warn = (m: string) => warnings.push(m);
+  const scripts = { count: scriptCount(data.event) };
+  const children = importItems(data.item, {
+    warn,
+    auth: importAuth(data.auth, warn),
+    scripts,
+  });
+  if (scripts.count) {
+    warn(
+      `${scripts.count} pre-request/test script(s) were skipped, because scripts aren't supported`,
+    );
+  }
+  return {
+    collection: {
+      id: uid(),
+      type: "folder",
+      name: str(data.info.name) || "Imported collection",
+      children,
+    },
+    variables: rows(data.variable).filter((v) => v.key),
+    warnings,
+  };
+}

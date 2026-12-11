@@ -265,14 +265,21 @@ test("collections export to and import from Postman JSON", async ({ page }) => {
   // Import a hand-written collection with a folder.
   exported.info.name = "Imported copy";
   exported.item = [{ name: "Nested", item: exported.item }];
-  await page.getByLabel("Import Postman collection").setInputFiles({
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import" });
+  await dialog.getByLabel("File to import").setInputFiles({
     name: "copy.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(exported)),
   });
-  await expect(page.getByRole("status")).toContainText(
+  await expect(dialog.getByLabel("Import preview")).toContainText(
+    "found 1 request in 2 folders",
+  );
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText(
     'Imported "Imported copy"',
   );
+  await dialog.getByRole("button", { name: "Done" }).click();
   const imported = item(page, "Imported copy");
   await expect(
     imported.getByRole("treeitem", { name: "Nested" }),
@@ -280,11 +287,17 @@ test("collections export to and import from Postman JSON", async ({ page }) => {
   await imported.getByRole("treeitem", { name: "Exported request" }).click();
   await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/export-me`);
 
-  // Bad files get a readable error.
-  await page.getByLabel("Import Postman collection").setInputFiles({
+  // Bad files get a readable error, and nothing to import.
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await dialog.getByLabel("File to import").setInputFiles({
     name: "bad.json",
     mimeType: "application/json",
     buffer: Buffer.from("{nope"),
   });
-  await expect(page.getByRole("status")).toContainText("isn't valid JSON");
+  await expect(dialog.getByLabel("Import preview")).toContainText(
+    "isn't valid JSON",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Import", exact: true }),
+  ).toBeDisabled();
 });

@@ -25,6 +25,11 @@ import {
   renameNode,
   updateNode,
 } from "@/lib/tree";
+import {
+  type Backup,
+  mergeBackup,
+  type RestoreResult,
+} from "@/lib/formats/backup";
 import { newMockRoute, planMockRequest, uniqueSlug } from "@/lib/mock";
 import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
@@ -51,6 +56,7 @@ export function migrateLegacyStorage(storage: Storage = localStorage): void {
 export type OpenTarget =
   | { kind: "request"; id: string }
   | { kind: "history"; id: string }
+  | { kind: "draft"; draft: RequestDraft }
   | { kind: "new" };
 
 /** A draft as compared for unsaved changes (its collection link aside). */
@@ -135,6 +141,13 @@ export interface AppState {
   saveDraftAs: (folderId: string, name: string) => void;
   openRequest: (id: string) => void;
   newDraft: () => void;
+  /** Open an unsaved request (e.g. one parsed from a cURL command). */
+  openDraft: (draft: RequestDraft) => void;
+  /**
+   * Add everything in a backup (collections, environments, history and mock
+   * servers) to what's there, without replacing anything.
+   */
+  restoreBackup: (backup: Backup) => RestoreResult["added"];
 
   history: HistoryEntry[];
   openHistory: (id: string) => void;
@@ -322,6 +335,8 @@ export const useAppStore = create<AppState>()(
       const openTarget = (target: OpenTarget) => {
         let draft: RequestDraft;
         if (target.kind === "new") draft = newRequest();
+        else if (target.kind === "draft")
+          draft = { ...structuredClone(target.draft), savedId: undefined };
         else if (target.kind === "request") {
           const node = findNode(get().collections, target.id);
           if (node?.type !== "request") return;
@@ -551,6 +566,28 @@ export const useAppStore = create<AppState>()(
           }),
         openRequest: (id) => requestOpen({ kind: "request", id }),
         newDraft: () => requestOpen({ kind: "new" }),
+        openDraft: (draft) => requestOpen({ kind: "draft", draft }),
+        restoreBackup: (backup) => {
+          const s = get();
+          const result = mergeBackup(
+            {
+              collections: s.collections,
+              environments: s.environments,
+              history: s.history,
+              mockServers: s.mockServers,
+            },
+            backup,
+            HISTORY_LIMIT,
+          );
+          set({
+            collections: result.collections,
+            environments: result.environments,
+            history: result.history,
+            mockServers: result.mockServers,
+          });
+          for (const m of result.addedMockServers) syncMockServer(m.id);
+          return result.added;
+        },
 
         history: [],
         openHistory: (id) => requestOpen({ kind: "history", id }),

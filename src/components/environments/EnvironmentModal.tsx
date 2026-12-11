@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, Download, Plus, Trash2, Upload, X } from "lucide-react";
+import { downloadJson, safeFilename } from "@/lib/download";
+import { MAX_IMPORT_BYTES } from "@/lib/formats/detect";
+import {
+  fromPostmanEnvironment,
+  toPostmanEnvironment,
+} from "@/lib/formats/postmanEnvironment";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
@@ -19,12 +25,49 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   const addEnvironment = useAppStore((s) => s.addEnvironment);
   const updateEnvironment = useAppStore((s) => s.updateEnvironment);
   const deleteEnvironment = useAppStore((s) => s.deleteEnvironment);
+  const importEnvironment = useAppStore((s) => s.importEnvironment);
   const mockServers = useAppStore((s) => s.mockServers);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Id of the environment whose delete is waiting for confirmation. */
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  /** Result of the last environment import. */
+  const [notice, setNotice] = useState<{
+    ok: boolean;
+    lines: string[];
+  } | null>(null);
+
+  const onImportFile = async (file: File) => {
+    try {
+      if (file.size > MAX_IMPORT_BYTES)
+        throw new Error(
+          `It's too big (the limit is ${MAX_IMPORT_BYTES / 1024 / 1024} MB).`,
+        );
+      let json: unknown;
+      try {
+        json = JSON.parse(await file.text());
+      } catch {
+        throw new Error("The file isn't valid JSON.");
+      }
+      const { name, variables, warnings } = fromPostmanEnvironment(json);
+      const env = importEnvironment(name, variables);
+      setSelectedId(env.id);
+      setNotice({
+        ok: true,
+        lines: [
+          `Imported "${env.name}" with ${variables.length} ${variables.length === 1 ? "variable" : "variables"}.`,
+          ...warnings,
+        ],
+      });
+    } catch (err) {
+      setNotice({
+        ok: false,
+        lines: [`Couldn't import ${file.name}. ${(err as Error).message}`],
+      });
+    }
+  };
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -90,10 +133,52 @@ export default function EnvironmentModal({ open, onClose }: Props) {
               <Plus className="h-4 w-4" />
               Add environment
             </button>
+            <button
+              onClick={() => fileRef.current?.click()}
+              title="Import a Postman environment (.postman_environment.json)"
+              className="mx-2 mb-2 flex items-center justify-center gap-1.5 rounded-md border border-line-strong py-1.5 text-sm text-fg-soft hover:bg-hover"
+            >
+              <Upload className="h-4 w-4" />
+              Import
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              aria-label="Import environment file"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) void onImportFile(file);
+                e.target.value = "";
+              }}
+            />
           </nav>
 
           {selected ? (
             <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">
+              {notice && (
+                <div
+                  role="status"
+                  className={cn(
+                    "relative rounded-md border px-3 py-2 pr-7 text-sm",
+                    notice.ok
+                      ? "border-emerald-500/40 bg-emerald-500/10"
+                      : "border-rose-500/40 bg-rose-500/10",
+                  )}
+                >
+                  {notice.lines.map((l, i) => (
+                    <p key={i}>{l}</p>
+                  ))}
+                  <button
+                    onClick={() => setNotice(null)}
+                    aria-label="Dismiss"
+                    className="absolute top-1.5 right-1.5 text-muted"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <input
                   value={selected.name}
@@ -115,6 +200,19 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                   )}
                 >
                   {selected.id === activeId ? "Active" : "Set active"}
+                </button>
+                <button
+                  onClick={() =>
+                    downloadJson(
+                      `${safeFilename(selected.name || "environment")}.postman_environment.json`,
+                      toPostmanEnvironment(selected),
+                    )
+                  }
+                  aria-label={`Export ${selected.name}`}
+                  title="Download as a Postman environment file"
+                  className="rounded-md border border-line-strong p-1.5 text-muted hover:bg-hover hover:text-fg"
+                >
+                  <Download className="h-4 w-4" />
                 </button>
                 {confirmDelete === selected.id ? (
                   <span className="flex items-center gap-1 text-sm">

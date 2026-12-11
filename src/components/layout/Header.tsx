@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import {
+  ArchiveRestore,
+  DatabaseBackup,
   Globe,
   Monitor,
   Moon,
@@ -10,10 +12,14 @@ import {
   Sun,
   AudioWaveform,
 } from "lucide-react";
+import { downloadJson } from "@/lib/download";
+import { backupFilename, createBackup } from "@/lib/formats/backup";
 import { cn } from "@/lib/utils";
 import type { Theme } from "@/store/useAppStore";
 import { useAppStore } from "@/store/useAppStore";
 import EnvironmentModal from "@/components/environments/EnvironmentModal";
+import ImportDialog from "@/components/import/ImportDialog";
+import Menu from "@/components/ui/Menu";
 
 export default function Header() {
   const theme = useAppStore((s) => s.theme);
@@ -23,6 +29,7 @@ export default function Header() {
   const setActive = useAppStore((s) => s.setActiveEnvironment);
   const mockServers = useAppStore((s) => s.mockServers);
   const [managing, setManaging] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const activeEnv = environments.find((e) => e.id === activeId);
   const mockServer = activeEnv?.mock?.serverId
     ? mockServers.find((m) => m.id === activeEnv.mock?.serverId)
@@ -110,9 +117,45 @@ export default function Header() {
             </button>
           ))}
         </div>
+        <Menu
+          label="Backup and restore"
+          items={[
+            {
+              label: "Back up all data",
+              title:
+                "Download your collections, environments, history and mock servers as one JSON file",
+              icon: <DatabaseBackup className="h-3.5 w-3.5" />,
+              onSelect: () => {
+                const s = useAppStore.getState();
+                downloadJson(
+                  backupFilename(),
+                  createBackup({
+                    collections: s.collections,
+                    environments: s.environments,
+                    history: s.history,
+                    mockServers: s.mockServers,
+                  }),
+                );
+              },
+            },
+            {
+              label: "Restore from backup",
+              title:
+                "Add everything from a backup file. Nothing you already have is changed or removed.",
+              icon: <ArchiveRestore className="h-3.5 w-3.5" />,
+              onSelect: () => setRestoring(true),
+            },
+          ]}
+        />
       </div>
 
       <EnvironmentModal open={managing} onClose={() => setManaging(false)} />
+      {restoring && (
+        <ImportDialog
+          title="Restore from backup"
+          onClose={() => setRestoring(false)}
+        />
+      )}
     </header>
   );
 }

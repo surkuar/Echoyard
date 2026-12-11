@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fromPostman, POSTMAN_SCHEMA, toPostman } from "./postman";
-import type { CollectionFolder, CollectionRequest } from "./types";
-import { newRequest } from "./utils";
+import type { CollectionFolder, CollectionRequest } from "../types";
+import { newRequest } from "../utils";
 
 const row = (key: string, value: string, enabled = true) => ({
   id: key,

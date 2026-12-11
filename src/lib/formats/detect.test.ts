@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { fixture } from "./__fixtures__/read";
+import {
+  describeImport,
+  detectFormat,
+  MAX_IMPORT_BYTES,
+  prepareImport,
+} from "./detect";
+import { POSTMAN_SCHEMA } from "./postman";
+
+const collection = JSON.stringify({
+  info: { name: "Demo", schema: POSTMAN_SCHEMA },
+  item: [
+    { name: "Users", item: [{ name: "List", request: "https://x.test/u" }] },
+    { name: "Health", request: { method: "GET", url: "https://x.test/h" } },
+  ],
+  variable: [{ key: "baseUrl", value: "https://x.test" }],
+});
+
+describe("detectFormat", () => {
+  it.each([
+    [collection, "", "postman-collection"],
+    [fixture("postman.postman_environment.json"), "", "postman-environment"],
+    [fixture("postman-globals.json"), "", "postman-environment"],
+    [fixture("backup-v1.json"), "", "echoyard-backup"],
+    [fixture("chrome-bash.curl.txt"), "", "curl"],
+    [fixture("openapi.yaml"), "", "openapi"],
+    ['{"swagger":"2.0"}', "", "openapi"],
+    [fixture("insomnia.json"), "", "insomnia"],
+    ["_type: export\n", "", "insomnia"],
+    [fixture("sample.har"), "", "har"],
+    ["not: json", "x.har", "har"],
+    ["a: 1", "thing.yml", "yaml"],
+    [fixture("unknown.json"), "", "unknown"],
+    ["42", "", "unknown"],
+    ["hello", "", "unknown"],
+  ])("detects %#", (text, filename, format) => {
+    expect(detectFormat(text, filename)).toBe(format);
+  });
+});
+
+describe("prepareImport", () => {
+  it("previews a Postman collection", () => {
+    const plan = prepareImport(collection);
+    expect(plan.format).toBe("postman-collection");
+    expect(describeImport(plan)).toBe(
+      'Postman collection "Demo": found 2 requests in 2 folders, 1 environment.',
+    );
+  });
+
+  it("previews a Postman environment", () => {
+    const plan = prepareImport(fixture("postman.postman_environment.json"));
+    expect(describeImport(plan)).toBe(
+      'Postman environment "Staging": found 3 variables.',
+    );
+    expect(plan.warnings).toHaveLength(1);
+  });
+
+  it("previews a cURL command", () => {
+    const plan = prepareImport("curl -X DELETE https://x.test/u/1");
+    expect(describeImport(plan)).toBe(
+      "cURL command: found a DELETE request to https://x.test/u/1.",
+    );
+  });
+
+  it("previews a backup", () => {
+    const plan = prepareImport(fixture("backup-v1.json"));
+    expect(describeImport(plan)).toBe(
+      "Echoyard backup from 2026-12-01: found 2 requests in 2 folders, 2 environments, 1 history entry and 1 mock server.",
+    );
+    const undated = prepareImport(
+      JSON.stringify({ app: "echoyard", kind: "backup", version: 1, data: {} }),
+    );
+    expect(describeImport(undated)).toBe(
+      "Echoyard backup: found 0 requests in 0 folders, 0 environments, 0 history entries and 0 mock servers.",
+    );
+  });
+
+  it("gives clear errors for bad or unsupported input", () => {
+    expect(() => prepareImport("   ")).toThrow("nothing to import");
+    expect(() => prepareImport(fixture("truncated.json"))).toThrow(
+      "isn't valid JSON",
+    );
+    expect(() => prepareImport(fixture("unknown.json"))).toThrow(
+      "isn't valid JSON, or isn't a format",
+    );
+    expect(() => prepareImport("hello")).toThrow("doesn't recognise");
+    expect(() => prepareImport(fixture("openapi.yaml"), "pets.yaml")).toThrow(
+      "OpenAPI / Swagger import isn't supported yet",
+    );
+    expect(() => prepareImport(fixture("sample.har"), "a.har")).toThrow(
+      "HAR import isn't supported yet",
+    );
+    expect(() => prepareImport(fixture("insomnia.json"))).toThrow("Insomnia");
+    expect(() => prepareImport(fixture("backup-future.json"))).toThrow(
+      "newer version",
+    );
+    expect(() =>
+      prepareImport(JSON.stringify({ info: { schema: "v1" }, item: [] })),
+    ).toThrow("Unsupported Postman schema");
+  });
+
+  it("refuses input over the size cap", () => {
+    expect(() => prepareImport("x".repeat(MAX_IMPORT_BYTES + 1))).toThrow(
+      "too big",
+    );
+  });
+});

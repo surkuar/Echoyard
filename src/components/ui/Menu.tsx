@@ -74,9 +74,14 @@ export default function Menu({
               onMouseEnter={(e) => {
                 if (!item.title) return;
                 const r = e.currentTarget.getBoundingClientRect();
+                // Beside the item, on the left when there's no room (w-60).
+                const width = 240;
                 setTip({
                   text: item.title,
-                  x: r.right + 8,
+                  x:
+                    r.right + 8 + width > window.innerWidth
+                      ? r.left - 8 - width
+                      : r.right + 8,
                   y: r.top + r.height / 2,
                 });
               }}
