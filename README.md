@@ -58,7 +58,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Backup and restore:** download everything (collections, environments, history and mock servers) as one versioned JSON file from the header's ⋯ menu. Restoring adds to what you have and never replaces or removes anything.
 - **Themes:** Light, Dark, or Auto (follows your OS setting and updates live).
 - **Mock servers (API virtualization):** create mock servers in the Mocks tab, each with routes such as `GET /users/:id` or `ANY /files/*`, a status, headers, a body and an optional delay. Bodies and header values can use `{{params.id}}`, `{{query.page}}`, `{{headers.x-key}}`, `{{body.field}}`, `{{$uuid}}`, `{{$timestamp}}` and `{{$isoDate}}`. Pick a mock server for an environment and its requests are answered by the mock instead of the real API, optionally passing unmatched requests through. Click **Mock** on any response to turn it into a route.
-- **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies.
+- **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies. Images, PDFs, audio and video are previewed, and HTML can be previewed in a sandboxed frame with scripts off. **Save** downloads any response body, named from `Content-Disposition` or the URL.
 
 ## How it works
 

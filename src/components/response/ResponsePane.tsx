@@ -10,6 +10,7 @@ import {
   Clock,
   Copy,
   CornerDownRight,
+  Download,
   HardDrive,
   Loader2,
   Search,
@@ -32,11 +33,19 @@ import MockRouteDialog, {
   type MockRouteTarget,
 } from "@/components/mocks/MockRouteDialog";
 import { normalizePath } from "@/lib/mock";
+import { downloadBlob } from "@/lib/download";
+import {
+  previewKind,
+  responseBlob,
+  responseDataUrl,
+  responseFilename,
+  type PreviewKind,
+} from "@/lib/responseFile";
 import { selectActiveEnvironment } from "@/store/useAppStore";
 
 const TABS = ["Body", "Headers", "Cookies"] as const;
 type Tab = (typeof TABS)[number];
-type View = "pretty" | "raw";
+type View = "pretty" | "raw" | "preview";
 
 const tabClass = (active: boolean) =>
   cn(
@@ -262,6 +271,12 @@ function BodyView({ result }: { result: ProxyResponse }) {
 
   const binary = result.bodyEncoding === "base64";
   const language = languageOf(result.contentType);
+  const preview = previewKind(result.contentType);
+  const views: View[] = binary
+    ? []
+    : preview
+      ? ["pretty", "raw", "preview"]
+      : ["pretty", "raw"];
 
   const json = useMemo<{ ok: true; data: Json } | { ok: false }>(() => {
     if (binary) return { ok: false };
@@ -287,12 +302,41 @@ function BodyView({ result }: { result: ProxyResponse }) {
     [json, search],
   );
 
+  const iconButton = "rounded p-1 text-muted hover:bg-hover hover:text-fg";
+  const saveButton = (
+    <button
+      onClick={() =>
+        downloadBlob(responseFilename(result), responseBlob(result))
+      }
+      className={iconButton}
+      aria-label="Save response to a file"
+      title={`Save as ${responseFilename(result)}`}
+    >
+      <Download className="h-4 w-4" />
+    </button>
+  );
+
   if (binary) {
     return (
-      <p className="p-4 text-sm text-muted">
-        Binary response ({result.contentType || "unknown type"},{" "}
-        {formatBytes(result.sizeBytes)}) can&apos;t be shown as text.
-      </p>
+      <div className="flex h-full flex-col">
+        <div className="flex items-center gap-2 border-b border-line-faint px-3 py-1.5">
+          <span className="flex-1 truncate text-xs text-muted">
+            {result.contentType || "Unknown type"},{" "}
+            {formatBytes(result.sizeBytes)}
+          </span>
+          {saveButton}
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          {preview && preview !== "html" ? (
+            <BodyPreview result={result} kind={preview} />
+          ) : (
+            <p className="p-4 text-sm text-muted">
+              This binary response can&apos;t be shown as text. Save it to open
+              it in another app.
+            </p>
+          )}
+        </div>
+      </div>
     );
   }
 
@@ -311,13 +355,12 @@ function BodyView({ result }: { result: ProxyResponse }) {
     });
 
   const showTree = view === "pretty" && json.ok;
-  const iconButton = "rounded p-1 text-muted hover:bg-hover hover:text-fg";
 
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-2 border-b border-line-faint px-3 py-1.5">
         <div className="flex rounded-md bg-hover p-0.5 text-xs">
-          {(["pretty", "raw"] as const).map((v) => (
+          {views.map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
@@ -379,7 +422,11 @@ function BodyView({ result }: { result: ProxyResponse }) {
         )}
         {!showTree && (
           <span className="flex-1 text-xs text-muted">
-            Press Ctrl/⌘+F inside the body to search
+            {view === "preview"
+              ? preview === "html"
+                ? "Scripts don't run in the preview"
+                : ""
+              : "Press Ctrl/⌘+F inside the body to search"}
           </span>
         )}
 
@@ -395,10 +442,13 @@ function BodyView({ result }: { result: ProxyResponse }) {
             <Copy className="h-4 w-4" />
           )}
         </button>
+        {saveButton}
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto">
-        {showTree ? (
+        {view === "preview" && preview ? (
+          <BodyPreview result={result} kind={preview} />
+        ) : showTree ? (
           <div className="p-3">
             <JsonTree
               data={json.data}
@@ -418,6 +468,59 @@ function BodyView({ result }: { result: ProxyResponse }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Shows an image, PDF, audio or video body from a data: URL, or HTML in a
+ * sandboxed frame with scripts off. HTML is never loaded from a blob: URL,
+ * since that would run it on Echoyard's own origin.
+ */
+function BodyPreview({
+  result,
+  kind,
+}: {
+  result: ProxyResponse;
+  kind: PreviewKind;
+}) {
+  if (kind === "html") {
+    // HTML is always text (see isTextual in the proxy), so body is UTF-8.
+    return (
+      <iframe
+        title="HTML preview"
+        sandbox=""
+        srcDoc={result.body}
+        className="h-full w-full bg-white"
+      />
+    );
+  }
+  const url = responseDataUrl(result);
+  switch (kind) {
+    case "image":
+      return (
+        <div className="flex min-h-full items-center justify-center p-4">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL */}
+          <img
+            src={url}
+            alt="Response image"
+            className="max-h-full max-w-full bg-[repeating-conic-gradient(var(--color-line)_0_25%,transparent_0_50%)] bg-[length:16px_16px] object-contain"
+          />
+        </div>
+      );
+    case "pdf":
+      return <iframe title="PDF preview" src={url} className="h-full w-full" />;
+    case "audio":
+      return (
+        <div className="p-4">
+          <audio controls src={url} className="w-full" />
+        </div>
+      );
+    case "video":
+      return (
+        <div className="flex h-full items-center justify-center p-4">
+          <video controls src={url} className="max-h-full max-w-full" />
+        </div>
+      );
+  }
 }
 
 function RedirectChain({ result }: { result: ProxyResponse }) {
