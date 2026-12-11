@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ECHO_PORT } from "../playwright.config";
+import pkg from "../package.json" with { type: "json" };
 
 const ECHO = `http://localhost:${ECHO_PORT}`;
 
@@ -94,4 +95,10 @@ test("deleting an environment asks first", async ({ page }) => {
   await dialog.getByRole("button", { name: "Delete Staging" }).click();
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(staging).toBeHidden();
+});
+
+test("shows the app version next to the name", async ({ page }) => {
+  await expect(page.getByTitle(`Echoyard version ${pkg.version}`)).toHaveText(
+    `v${pkg.version}`,
+  );
 });

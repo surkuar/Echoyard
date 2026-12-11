@@ -61,8 +61,18 @@ export default function Header() {
         <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
           <AudioWaveform className="h-4 w-4" />
         </span>
-        <span className="text-[15px] font-semibold tracking-tight">
-          Echoyard
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-[15px] font-semibold tracking-tight">
+            Echoyard
+          </span>
+          {process.env.NEXT_PUBLIC_APP_VERSION && (
+            <span
+              className="font-mono text-[11px] text-muted"
+              title={`Echoyard version ${process.env.NEXT_PUBLIC_APP_VERSION}`}
+            >
+              v{process.env.NEXT_PUBLIC_APP_VERSION}
+            </span>
+          )}
         </span>
       </div>
 
