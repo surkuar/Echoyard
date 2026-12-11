@@ -29,6 +29,9 @@ describe("detectFormat", () => {
     [fixture("insomnia.json"), "", "insomnia"],
     ["_type: export\n", "", "insomnia"],
     [fixture("sample.har"), "", "har"],
+    [fixture("firefox.har"), "", "har"],
+    [fixture("insomnia-v5.yaml"), "", "insomnia"],
+    [fixture("not-har.json"), "", "unknown"],
     ["not json", "x.har", "har"],
     [fixture("not-openapi.yaml"), "", "yaml"],
     ["openapi: 3.0.0\ninfo: [oops\n", "", "openapi"],
@@ -75,6 +78,26 @@ describe("prepareImport", () => {
     );
   });
 
+  it("previews HAR files and Insomnia exports", () => {
+    expect(
+      describeImport(prepareImport(fixture("chrome.har"), "chrome.har")),
+    ).toBe('HAR file "chrome": found 3 requests to 2 hosts.');
+    expect(describeImport(prepareImport(fixture("sample.har")))).toBe(
+      'HAR file "HAR import": found 0 requests to 0 hosts.',
+    );
+    const v4 = prepareImport(fixture("insomnia-v4.json"));
+    expect(describeImport(v4)).toBe(
+      "Insomnia export: found 6 requests in 3 folders, 2 environments.",
+    );
+    expect(v4.warnings).toHaveLength(9);
+    expect(
+      describeImport(prepareImport(fixture("insomnia-v5.yaml"), "notes.yaml")),
+    ).toBe("Insomnia export: found 3 requests in 2 folders, 1 environment.");
+    expect(describeImport(prepareImport(fixture("insomnia.json")))).toBe(
+      "Insomnia export: found 0 requests in 1 folder, 0 environments.",
+    );
+  });
+
   it("previews a cURL command", () => {
     const plan = prepareImport("curl -X DELETE https://x.test/u/1");
     expect(describeImport(plan)).toBe(
@@ -106,17 +129,22 @@ describe("prepareImport", () => {
     expect(() => prepareImport("hello")).toThrow("doesn't recognise");
     expect(() =>
       prepareImport(fixture("not-openapi.yaml"), "app.yaml"),
-    ).toThrow("This YAML isn't an OpenAPI or Swagger document");
+    ).toThrow("This YAML isn't an OpenAPI, Swagger or Insomnia document");
     expect(() => prepareImport(fixture("broken.yaml"), "x.yaml")).toThrow(
       "isn't valid JSON or YAML",
     );
     expect(() => prepareImport(fixture("openapi-4.json"))).toThrow(
       "OpenAPI 4.0.0 isn't supported",
     );
-    expect(() => prepareImport(fixture("sample.har"), "a.har")).toThrow(
-      "HAR import isn't supported yet",
+    expect(() => prepareImport("not json", "a.har")).toThrow(
+      "This HAR file isn't valid JSON",
     );
-    expect(() => prepareImport(fixture("insomnia.json"))).toThrow("Insomnia");
+    expect(() => prepareImport("_type: export\nx: [oops\n")).toThrow(
+      "looks like an Insomnia export, but it isn't valid",
+    );
+    expect(() => prepareImport(fixture("insomnia-v3.json"))).toThrow(
+      "format 3 isn't supported",
+    );
     expect(() => prepareImport(fixture("backup-future.json"))).toThrow(
       "newer version",
     );

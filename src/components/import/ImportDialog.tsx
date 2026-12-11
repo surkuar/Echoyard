@@ -116,6 +116,30 @@ export default function ImportDialog({
         );
         break;
       }
+      case "har": {
+        importCollection(plan.collection);
+        const { requests } = countNodes([plan.collection]);
+        lines.push(
+          `Imported "${plan.collection.name}" with ${plural(requests, "request")}, a folder per host.`,
+        );
+        break;
+      }
+      case "insomnia": {
+        for (const c of plan.collections) {
+          importCollection(c);
+          const { requests } = countNodes([c]);
+          lines.push(
+            `Imported "${c.name}" with ${plural(requests, "request")}.`,
+          );
+        }
+        for (const e of plan.environments) {
+          const env = importEnvironment(e.name, e.variables);
+          lines.push(
+            `Added the environment "${env.name}"${env.activated ? ", now active" : ""}.`,
+          );
+        }
+        break;
+      }
       case "postman-environment": {
         const env = importEnvironment(
           plan.environment.name,
@@ -266,8 +290,8 @@ export default function ImportDialog({
                   }}
                 />
                 <p className="text-xs text-muted">
-                  Postman collections and environments, OpenAPI and Swagger
-                  (.json, .yaml) and Echoyard backups. Up to{" "}
+                  Postman, Insomnia, OpenAPI and Swagger (.json, .yaml), HAR
+                  files from browser dev tools, and Echoyard backups. Up to{" "}
                   {MAX_IMPORT_BYTES / 1024 / 1024} MB.
                 </p>
               </div>
@@ -278,7 +302,7 @@ export default function ImportDialog({
                 onChange={(e) => setPasted(e.target.value)}
                 aria-label="Text to import"
                 placeholder={
-                  "Paste a cURL command, e.g. curl https://api.example.com/users -H 'Accept: application/json'\n\n…or a Postman collection or environment, an OpenAPI or Swagger document (JSON or YAML), or an Echoyard backup."
+                  "Paste a cURL command, e.g. curl https://api.example.com/users -H 'Accept: application/json'\n\n…or a Postman, Insomnia, OpenAPI or Swagger export (JSON or YAML), a HAR file, or an Echoyard backup."
                 }
                 spellCheck={false}
                 className="h-48 w-full resize-y rounded-md border border-line-strong bg-transparent p-2 font-mono text-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"

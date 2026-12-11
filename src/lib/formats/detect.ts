@@ -2,6 +2,8 @@ import { parse as parseYaml } from "yaml";
 import type { CollectionFolder, KeyValue, RequestDraft } from "../types";
 import { type Backup, countNodes, isBackup, parseBackup } from "./backup";
 import { looksLikeCurl, parseCurl } from "./curl";
+import { fromHar, isHar } from "./har";
+import { fromInsomnia, isInsomnia } from "./insomnia";
 import { fromOpenApi, isOpenApi } from "./openapi";
 import { fromPostman } from "./postman";
 import {
@@ -21,20 +23,14 @@ export type ImportFormat =
   | "postman-environment"
   | "echoyard-backup"
   | "openapi"
+  | "har"
+  | "insomnia"
   | "curl";
 
-/** Formats recognised but not imported yet, with their display names. */
-const UNSUPPORTED = {
-  insomnia: "Insomnia",
-  har: "HAR",
-  yaml: "YAML",
-} as const;
-
-export type DetectedFormat =
-  ImportFormat | keyof typeof UNSUPPORTED | "unknown";
+export type DetectedFormat = ImportFormat | "yaml" | "unknown";
 
 export const SUPPORTED_SUMMARY =
-  "Echoyard can import Postman collections (v2.0/v2.1), Postman environments, OpenAPI 3.0/3.1 and Swagger 2.0 (JSON or YAML), Echoyard backups and cURL commands.";
+  "Echoyard can import Postman collections (v2.0/v2.1), Postman environments, OpenAPI 3.0/3.1 and Swagger 2.0 (JSON or YAML), Insomnia exports (v4 JSON, v5 YAML), HAR files, Echoyard backups and cURL commands.";
 
 /**
  * Parse text as JSON, or failing that as YAML. Returns undefined when it's
@@ -62,13 +58,8 @@ function jsonFormat(json: unknown): DetectedFormat {
     return "postman-collection";
   if (isPostmanEnvironment(d)) return "postman-environment";
   if (isOpenApi(d)) return "openapi";
-  if (d._type === "export" || "__export_format" in d) return "insomnia";
-  if (
-    d.log &&
-    typeof d.log === "object" &&
-    Array.isArray((d.log as { entries?: unknown }).entries)
-  )
-    return "har";
+  if (isInsomnia(d)) return "insomnia";
+  if (isHar(d)) return "har";
   return "unknown";
 }
 
@@ -116,6 +107,13 @@ export type ImportPlan =
       version: string;
       warnings: string[];
     }
+  | { format: "har"; collection: CollectionFolder; warnings: string[] }
+  | {
+      format: "insomnia";
+      collections: CollectionFolder[];
+      environments: { name: string; variables: KeyValue[] }[];
+      warnings: string[];
+    }
   | { format: "curl"; request: RequestDraft; warnings: string[] }
   | { format: "echoyard-backup"; backup: Backup; warnings: string[] };
 
@@ -158,9 +156,24 @@ export function prepareImport(text: string, filename = ""): ImportPlan {
       const { collection, environment, version, warnings } = fromOpenApi(doc);
       return { format, collection, environment, version, warnings };
     }
+    case "har": {
+      const doc = parseDocument(text);
+      if (doc === undefined) throw new Error("This HAR file isn't valid JSON.");
+      const { collection, warnings } = fromHar(doc, filename);
+      return { format, collection, warnings };
+    }
+    case "insomnia": {
+      const doc = parseDocument(text);
+      if (doc === undefined)
+        throw new Error(
+          "This looks like an Insomnia export, but it isn't valid JSON or YAML.",
+        );
+      const { collections, environments, warnings } = fromInsomnia(doc);
+      return { format, collections, environments, warnings };
+    }
     case "yaml":
       throw new Error(
-        `This YAML isn't an OpenAPI or Swagger document. ${SUPPORTED_SUMMARY}`,
+        `This YAML isn't an OpenAPI, Swagger or Insomnia document. ${SUPPORTED_SUMMARY}`,
       );
     case "unknown": {
       const t = text.trim();
@@ -170,10 +183,6 @@ export function prepareImport(text: string, filename = ""): ImportPlan {
         );
       throw new Error(`Echoyard doesn't recognise this. ${SUPPORTED_SUMMARY}`);
     }
-    default:
-      throw new Error(
-        `${UNSUPPORTED[format]} import isn't supported yet. ${SUPPORTED_SUMMARY}`,
-      );
   }
 }
 
@@ -192,6 +201,14 @@ export function describeImport(plan: ImportPlan): string {
     case "openapi": {
       const { requests, folders } = countNodes([plan.collection]);
       return `${plan.version} "${plan.collection.name}": found ${plural(requests, "request")} in ${plural(folders, "folder")}, 1 environment.`;
+    }
+    case "har": {
+      const { requests, folders } = countNodes(plan.collection.children);
+      return `HAR file "${plan.collection.name}": found ${plural(requests, "request")} to ${plural(folders, "host")}.`;
+    }
+    case "insomnia": {
+      const { requests, folders } = countNodes(plan.collections);
+      return `Insomnia export: found ${plural(requests, "request")} in ${plural(folders, "folder")}, ${plural(plan.environments.length, "environment")}.`;
     }
     case "curl":
       return `cURL command: found a ${plan.request.method} request to ${plan.request.url}.`;
