@@ -2,10 +2,13 @@
 
 import EmptyState from "@/components/ui/EmptyState";
 import { useState } from "react";
-import { History, Trash2 } from "lucide-react";
+import { Download, History, Trash2 } from "lucide-react";
 import type { HistoryEntry } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
-import { useAppStore } from "@/store/useAppStore";
+import { downloadJson } from "@/lib/download";
+import { harFilename, toHar } from "@/lib/formats/har";
+import { variableMap } from "@/lib/variables";
+import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 
 function dayLabel(iso: string, now = new Date()): string {
   const d = new Date(iso);
@@ -54,8 +57,24 @@ export default function HistoryPanel() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center justify-between border-b border-line px-3 py-1.5 text-xs">
+      <div className="flex items-center gap-1 border-b border-line px-3 py-1.5 text-xs">
         <span className="text-muted">{history.length} requests</span>
+        <button
+          onClick={() =>
+            downloadJson(
+              harFilename(),
+              toHar(
+                history,
+                variableMap(selectActiveEnvironment(useAppStore.getState())),
+              ),
+            )
+          }
+          title="Download these requests, with their status and timing, as a HAR file. Responses aren't kept in history, so their bodies aren't included."
+          className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export as HAR
+        </button>
         {confirmClear ? (
           <span className="flex items-center gap-1">
             <button

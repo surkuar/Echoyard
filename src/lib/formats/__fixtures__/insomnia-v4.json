@@ -1,0 +1,59 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_date": "2026-11-30T12:00:00.000Z",
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    { "_id": "wrk_1", "_type": "workspace", "parentId": null, "name": "Shop", "scope": "collection" },
+    { "_id": "fld_users", "_type": "request_group", "parentId": "wrk_1", "name": "Users", "metaSortKey": -10, "environment": { "x": 1 } },
+    { "_id": "fld_admin", "_type": "request_group", "parentId": "fld_users", "name": "Admin", "metaSortKey": 0 },
+    {
+      "_id": "req_list", "_type": "request", "parentId": "fld_users", "name": "List users", "metaSortKey": 1,
+      "method": "GET", "url": "{{ _.baseUrl }}/users?active=true",
+      "parameters": [
+        { "name": "limit", "value": "{{ _.pageSize }}" },
+        { "name": "debug", "value": "1", "disabled": true }
+      ],
+      "headers": [{ "name": "X-Trace", "value": "{{ trace }}" }, { "name": "X-Off", "value": "1", "disabled": true }],
+      "authentication": { "type": "bearer", "token": "{{ _.token }}", "prefix": "" },
+      "body": {}
+    },
+    {
+      "_id": "req_create", "_type": "request", "parentId": "fld_admin", "name": "Create user", "metaSortKey": 2,
+      "method": "POST", "url": "{{ _.baseUrl }}/users",
+      "headers": [{ "name": "Content-Type", "value": "application/json" }],
+      "authentication": { "type": "basic", "username": "{{ _.api.user }}", "password": "{% prompt 'Password' %}" },
+      "body": { "mimeType": "application/json", "text": "{\n  \"name\": \"{{ _.defaultName }}\"\n}" }
+    },
+    {
+      "_id": "req_login", "_type": "request", "parentId": "wrk_1", "name": "Log in", "metaSortKey": 5,
+      "method": "POST", "url": "{{ _.baseUrl }}/login",
+      "authentication": { "type": "apikey", "key": "api_key", "value": "{{ _.apiKey }}", "addTo": "queryParams" },
+      "body": { "mimeType": "application/x-www-form-urlencoded", "params": [{ "name": "user", "value": "ada" }, { "name": "remember", "value": "1", "disabled": true }] }
+    },
+    {
+      "_id": "req_upload", "_type": "request", "parentId": "wrk_1", "name": "Upload", "metaSortKey": 6,
+      "method": "PUT", "url": "{{ _.baseUrl }}/files",
+      "headers": [{ "name": "Content-Type", "value": "multipart/form-data" }],
+      "authentication": { "type": "oauth2", "grantType": "client_credentials" },
+      "body": { "mimeType": "multipart/form-data", "params": [{ "name": "note", "value": "hi" }, { "name": "file", "type": "file", "fileName": "/tmp/a.png" }] }
+    },
+    {
+      "_id": "req_gql", "_type": "request", "parentId": "wrk_1", "name": "Query", "metaSortKey": 7,
+      "method": "POST", "url": "{{ _.baseUrl }}/graphql",
+      "authentication": { "type": "bearer", "token": "x", "disabled": true },
+      "body": { "mimeType": "application/graphql", "text": "{\"query\":\"{ me { id } }\"}" }
+    },
+    {
+      "_id": "req_bin", "_type": "request", "parentId": "wrk_1", "name": "Binary", "metaSortKey": 8,
+      "method": "PROPFIND", "url": "https://files.example.com/x",
+      "body": { "mimeType": "application/octet-stream", "fileName": "/tmp/x.bin" }
+    },
+    { "_id": "ws_1", "_type": "websocket_request", "parentId": "wrk_1", "name": "Live" },
+    { "_id": "env_base", "_type": "environment", "parentId": "wrk_1", "name": "Base Environment", "data": { "baseUrl": "http://localhost:3000", "pageSize": 20, "api": { "user": "admin" } } },
+    { "_id": "env_dev", "_type": "environment", "parentId": "env_base", "name": "Dev", "metaSortKey": 1, "data": { "token": "dev-token" } },
+    { "_id": "env_prod", "_type": "environment", "parentId": "env_base", "name": "Production", "metaSortKey": 2, "data": { "baseUrl": "https://shop.example.com", "token": "" } },
+    { "_id": "jar_1", "_type": "cookie_jar", "parentId": "wrk_1", "name": "Default Jar" },
+    { "_id": "spc_1", "_type": "api_spec", "parentId": "wrk_1", "fileName": "Shop", "contents": "" }
+  ]
+}

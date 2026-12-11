@@ -1,0 +1,46 @@
+type: collection.insomnia.rest/5.0
+name: Notes API
+meta:
+  id: wrk_5
+collection:
+  - name: Notes
+    meta:
+      id: fld_notes
+    children:
+      - url: "{{ _.baseUrl }}/notes"
+        name: List notes
+        meta:
+          id: req_1
+        method: GET
+        parameters:
+          - name: q
+            value: milk
+        headers:
+          - name: Accept
+            value: application/json
+      - url: "{{ _.baseUrl }}/notes"
+        name: Add note
+        meta:
+          id: req_2
+        method: POST
+        body:
+          mimeType: application/json
+          text: '{"title":"Shopping"}'
+        authentication:
+          type: bearer
+          token: "{{ _.token }}"
+  - url: "{{ _.baseUrl }}/health"
+    name: Health
+    meta:
+      id: req_3
+  - name: Socket
+    meta:
+      id: ws_1
+environments:
+  name: Base Environment
+  data:
+    baseUrl: http://localhost:4000
+  subEnvironments:
+    - name: Local
+      data:
+        token: local-token
