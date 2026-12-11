@@ -276,6 +276,26 @@ export interface AppState {
   send: () => Promise<void>;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
+  /**
+   * Send a request the way Send does (inherited auth, cookie jar, mocks,
+   * assertions) with another environment and extra variables, without
+   * touching the open tabs. Used by the collection runner (#49). Rejects
+   * only when `signal` aborts.
+   */
+  executeRequest: (
+    draft: RequestDraft,
+    options?: {
+      /** Undefined: the active one; null: no environment. */
+      environmentId?: string | null;
+      /** Override the environment's variables (a data file row). */
+      variables?: Record<string, string>;
+      signal?: AbortSignal;
+      addToHistory?: boolean;
+    },
+  ) => Promise<ProxyResult>;
+  /** The collection or folder whose runner is open (not persisted). */
+  runnerTargetId: string | null;
+  openRunner: (id: string | null) => void;
   /** Timeout for requests that don't set their own, in ms. */
   defaultTimeoutMs: number;
   setDefaultTimeoutMs: (ms: number) => void;
@@ -523,6 +543,60 @@ export const useAppStore = create<AppState>()(
         });
       };
       const requestOpen = openTarget;
+
+      /**
+       * Send `sent` (its auth already resolved) through the proxy with `env`
+       * and `extra` variables: mocks, the cookie jar and assertions included.
+       * Rejects when `signal` aborts or the proxy can't be reached.
+       */
+      const execute = async (
+        sent: RequestDraft,
+        env: Environment | undefined,
+        extra: Record<string, string>,
+        signal?: AbortSignal,
+      ): Promise<ProxyResult> => {
+        const vars = { ...variableMap(env), ...extra };
+        await flushMockSyncs();
+        const request = await attachFileData(
+          buildProxyRequest(sent, withDynamicVariables(vars)),
+        );
+        const withCookies =
+          sent.sendCookies === false
+            ? request
+            : withJarCookies(request, get().cookieJar);
+        const plan = planMockRequest({
+          url: request.url,
+          method: request.method,
+          settings: env?.mock,
+          servers: get().mockServers,
+          origin: window.location.origin,
+        });
+        const res = await fetch("/api/proxy", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            ...withCookies,
+            url: plan.url,
+            timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
+          }),
+          signal,
+        });
+        let result = (await res.json()) as ProxyResult;
+        if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
+        if (result.ok && result.cookies.length) {
+          // A mock answers for the request's own URL.
+          const sources = responseCookieSources(
+            result,
+            plan.mock ? request.url : result.url,
+          );
+          set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) }));
+        }
+        if (result.ok && sent.assertions?.length) {
+          const tests = runAssertions(sent.assertions, result, vars);
+          if (tests.length) result = { ...result, tests };
+        }
+        return result;
+      };
 
       /** Apply `fn` to every open tab's draft, the active one included. */
       const mapTabDrafts = (
@@ -953,54 +1027,12 @@ export const useAppStore = create<AppState>()(
           const controller = new AbortController();
           inFlight.set(sent.id, controller);
           try {
-            await flushMockSyncs();
-            const request = await attachFileData(
-              buildProxyRequest(
-                sent,
-                withDynamicVariables(
-                  variableMap(selectActiveEnvironment(get())),
-                ),
-              ),
+            const result = await execute(
+              sent,
+              selectActiveEnvironment(get()),
+              {},
+              controller.signal,
             );
-            const withCookies =
-              sent.sendCookies === false
-                ? request
-                : withJarCookies(request, get().cookieJar);
-            const plan = planMockRequest({
-              url: request.url,
-              method: request.method,
-              settings: selectActiveEnvironment(get())?.mock,
-              servers: get().mockServers,
-              origin: window.location.origin,
-            });
-            const res = await fetch("/api/proxy", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                ...withCookies,
-                url: plan.url,
-                timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
-              }),
-              signal: controller.signal,
-            });
-            let result = (await res.json()) as ProxyResult;
-            if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
-            if (result.ok && result.cookies.length) {
-              // A mock answers for the request's own URL.
-              const sources = responseCookieSources(
-                result,
-                plan.mock ? request.url : result.url,
-              );
-              set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) }));
-            }
-            if (result.ok && sent.assertions?.length) {
-              const tests = runAssertions(
-                sent.assertions,
-                result,
-                variableMap(selectActiveEnvironment(get())),
-              );
-              if (tests.length) result = { ...result, tests };
-            }
             finish(result);
           } catch (err) {
             const timeMs = Math.round(performance.now() - started);
@@ -1032,6 +1064,38 @@ export const useAppStore = create<AppState>()(
           }
         },
         cancelSend: () => inFlight.get(get().draft.id)?.abort(),
+        executeRequest: async (draft, options = {}) => {
+          const s = get();
+          const env =
+            options.environmentId === undefined
+              ? selectActiveEnvironment(s)
+              : s.environments.find((e) => e.id === options.environmentId);
+          const sent = withEffectiveAuth(structuredClone(draft), s.collections);
+          let result: ProxyResult;
+          try {
+            result = await execute(
+              sent,
+              env,
+              options.variables ?? {},
+              options.signal,
+            );
+          } catch (err) {
+            if (options.signal?.aborted) throw err;
+            result = {
+              ok: false,
+              error:
+                err instanceof FileError
+                  ? err.message
+                  : `Could not reach the local proxy: ${(err as Error).message}`,
+              timeMs: 0,
+            };
+          }
+          if (options.addToHistory)
+            set((st) => ({ history: addToHistory(st.history, sent, result) }));
+          return result;
+        },
+        runnerTargetId: null,
+        openRunner: (id) => set({ runnerTargetId: id }),
       };
     },
     {

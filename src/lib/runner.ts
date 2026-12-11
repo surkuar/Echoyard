@@ -1,0 +1,381 @@
+/**
+ * Collection runner (#49): send a folder's requests in order, for a number of
+ * iterations or one per data-file row, and collect a report. The engine is
+ * independent of the store: it is given a `send` function.
+ */
+import { flattenRequests } from "./tree";
+import type {
+  CollectionFolder,
+  HttpMethod,
+  ProxyResponse,
+  ProxyResult,
+  RequestDraft,
+  TestResult,
+} from "./types";
+
+/** A request picked for a run. */
+export interface RunItem {
+  /** The collection item's id. */
+  id: string;
+  request: RequestDraft;
+  /** Folder names from the run's folder down to the request. */
+  path: string[];
+  enabled: boolean;
+}
+
+/** The requests in `folder`, in tree order, all enabled. */
+export function runItems(folder: CollectionFolder): RunItem[] {
+  return flattenRequests(folder.children).map(({ node, path }) => ({
+    id: node.id,
+    request: node.request,
+    path,
+    enabled: true,
+  }));
+}
+
+export interface RunResult {
+  /** 1-based. */
+  iteration: number;
+  itemId: string;
+  name: string;
+  path: string[];
+  method: HttpMethod;
+  /** The URL as written, with {{variables}}. */
+  url: string;
+  status?: number;
+  statusText?: string;
+  timeMs: number;
+  sizeBytes?: number;
+  error?: string;
+  tests: TestResult[];
+  /** False when the request failed to send or an assertion failed. */
+  passed: boolean;
+  /** The full response, kept in memory to view; not in exported reports. */
+  response?: ProxyResponse;
+}
+
+export interface RunTotals {
+  requests: number;
+  passed: number;
+  failed: number;
+  assertions: number;
+  assertionsPassed: number;
+  /** Sum of the requests' times, in ms. */
+  timeMs: number;
+}
+
+export interface RunReport {
+  name: string;
+  environment: string | null;
+  startedAt: string;
+  finishedAt: string;
+  iterations: number;
+  results: RunResult[];
+  totals: RunTotals;
+  /** Set when the run ended before every request was sent. */
+  stopped?: "cancelled" | "failure";
+}
+
+export interface RunOptions {
+  items: RunItem[];
+  /** Used when there are no data rows. */
+  iterations: number;
+  /** One iteration per row; its values are variables for that iteration. */
+  data?: Record<string, string>[];
+  delayMs?: number;
+  stopOnFailure?: boolean;
+  signal?: AbortSignal;
+  name: string;
+  environment?: string | null;
+  /** Send one request; rejects (or the signal aborts) to cancel. */
+  send: (
+    item: RunItem,
+    variables: Record<string, string>,
+    iteration: number,
+  ) => Promise<ProxyResult>;
+  /** Called after each result, for live progress. */
+  onResult?: (result: RunResult, done: number, total: number) => void;
+  /** Waits between requests; replaceable in tests. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  now?: () => Date;
+}
+
+export const MAX_ITERATIONS = 1000;
+
+/** Resolves after `ms`, or early when `signal` aborts. */
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted || ms <= 0) return resolve();
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done);
+  });
+}
+
+export function totals(results: RunResult[]): RunTotals {
+  const tests = results.flatMap((r) => r.tests);
+  return {
+    requests: results.length,
+    passed: results.filter((r) => r.passed).length,
+    failed: results.filter((r) => !r.passed).length,
+    assertions: tests.length,
+    assertionsPassed: tests.filter((t) => t.passed).length,
+    timeMs: results.reduce((n, r) => n + r.timeMs, 0),
+  };
+}
+
+function toResult(
+  item: RunItem,
+  iteration: number,
+  result: ProxyResult,
+): RunResult {
+  const base = {
+    iteration,
+    itemId: item.id,
+    name: item.request.name,
+    path: item.path,
+    method: item.request.method,
+    url: item.request.url,
+    timeMs: result.timeMs,
+  };
+  if (!result.ok)
+    return { ...base, error: result.error, tests: [], passed: false };
+  const tests = result.tests ?? [];
+  return {
+    ...base,
+    status: result.status,
+    statusText: result.statusText,
+    sizeBytes: result.sizeBytes,
+    tests,
+    passed: tests.every((t) => t.passed),
+    response: result,
+  };
+}
+
+/** Run the enabled items, in order, for each iteration. */
+export async function runCollection(options: RunOptions): Promise<RunReport> {
+  const now = options.now ?? (() => new Date());
+  const wait = options.sleep ?? sleep;
+  const items = options.items.filter((i) => i.enabled);
+  const rows = options.data?.length ? options.data : undefined;
+  const iterations = rows
+    ? rows.length
+    : Math.max(1, Math.min(MAX_ITERATIONS, Math.floor(options.iterations)));
+  const total = items.length * iterations;
+  const startedAt = now().toISOString();
+  const results: RunResult[] = [];
+  let stopped: RunReport["stopped"];
+
+  run: for (let i = 1; i <= iterations; i++) {
+    const variables = rows?.[i - 1] ?? {};
+    for (const item of items) {
+      if (options.signal?.aborted) {
+        stopped = "cancelled";
+        break run;
+      }
+      if (results.length && options.delayMs)
+        await wait(options.delayMs, options.signal);
+      if (options.signal?.aborted) {
+        stopped = "cancelled";
+        break run;
+      }
+      let sent: ProxyResult;
+      try {
+        sent = await options.send(item, variables, i);
+      } catch (err) {
+        if (options.signal?.aborted) {
+          stopped = "cancelled";
+          break run;
+        }
+        sent = { ok: false, error: (err as Error).message, timeMs: 0 };
+      }
+      const result = toResult(item, i, sent);
+      results.push(result);
+      options.onResult?.(result, results.length, total);
+      if (!result.passed && options.stopOnFailure) {
+        stopped = "failure";
+        break run;
+      }
+    }
+  }
+
+  return {
+    name: options.name,
+    environment: options.environment ?? null,
+    startedAt,
+    finishedAt: now().toISOString(),
+    iterations,
+    results,
+    totals: totals(results),
+    ...(stopped ? { stopped } : {}),
+  };
+}
+
+// ---------- data files ----------
+
+/** Split CSV text into rows of fields, with "quoted" fields and "" escapes. */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  const src = text.replace(/^﻿/, "");
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field === "") quoted = true;
+    else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else field += ch;
+  }
+  if (field !== "" || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((f) => f.trim() !== ""));
+}
+
+const asText = (v: unknown): string =>
+  v === null || v === undefined
+    ? ""
+    : typeof v === "object"
+      ? JSON.stringify(v)
+      : String(v);
+
+/**
+ * Read a data file: a JSON array of objects, or CSV with a header row. Each
+ * row becomes one iteration's variables. Throws with a readable message.
+ */
+export function parseDataFile(
+  text: string,
+  filename = "",
+): Record<string, string>[] {
+  const trimmed = text.trim();
+  if (!trimmed) throw new Error("The data file is empty.");
+  const json = /\.json$/i.test(filename) || /^[[{]/.test(trimmed);
+  if (json) {
+    let data: unknown;
+    try {
+      data = JSON.parse(trimmed);
+    } catch {
+      throw new Error("The data file isn't valid JSON.");
+    }
+    if (
+      !Array.isArray(data) ||
+      !data.every((r) => r && typeof r === "object" && !Array.isArray(r))
+    )
+      throw new Error(
+        "A JSON data file must be an array of objects, one per iteration.",
+      );
+    if (!data.length) throw new Error("The data file has no rows.");
+    return data.map((r: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(r).map(([k, v]) => [k, asText(v)])),
+    );
+  }
+  const [header, ...rows] = parseCsv(trimmed);
+  const keys = header.map((h) => h.trim());
+  if (!rows.length) throw new Error("The data file has no rows.");
+  return rows.map((r) =>
+    Object.fromEntries(keys.flatMap((k, i) => (k ? [[k, r[i] ?? ""]] : []))),
+  );
+}
+
+// ---------- reports ----------
+
+/** The report without responses, ready to save as JSON. */
+export function toJsonReport(report: RunReport): object {
+  return {
+    app: "echoyard",
+    kind: "run-report",
+    version: 1,
+    ...report,
+    results: report.results.map((r) => {
+      const copy = { ...r };
+      delete copy.response;
+      return copy;
+    }),
+  };
+}
+
+const xml = (s: string) =>
+  s
+    // Characters XML 1.0 doesn't allow at all.
+    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const seconds = (ms: number) => (ms / 1000).toFixed(3);
+
+/** The report as JUnit XML: a test suite per iteration, a case per request. */
+export function toJUnit(report: RunReport): string {
+  const t = report.totals;
+  const lines = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuites name="${xml(report.name)}" tests="${t.requests}" failures="${t.failed}" time="${seconds(t.timeMs)}">`,
+  ];
+  for (let i = 1; i <= report.iterations; i++) {
+    const results = report.results.filter((r) => r.iteration === i);
+    if (!results.length) continue;
+    const s = totals(results);
+    const suite =
+      report.iterations > 1 ? `${report.name} (iteration ${i})` : report.name;
+    lines.push(
+      `  <testsuite name="${xml(suite)}" tests="${s.requests}" failures="${s.failed}" errors="0" skipped="0" time="${seconds(s.timeMs)}" timestamp="${xml(report.startedAt)}">`,
+    );
+    for (const r of results) {
+      const classname = [report.name, ...r.path].join(" / ");
+      const open = `    <testcase classname="${xml(classname)}" name="${xml(`${r.method} ${r.name}`)}" time="${seconds(r.timeMs)}"`;
+      if (r.passed) {
+        lines.push(`${open} />`);
+        continue;
+      }
+      lines.push(`${open}>`);
+      const failed = r.tests.filter((x) => !x.passed);
+      const message = r.error
+        ? r.error
+        : `${failed.length} of ${r.tests.length} assertion(s) failed`;
+      const detail = r.error
+        ? r.error
+        : failed.map((x) => `${x.name}: ${x.message}`).join("\n");
+      lines.push(
+        `      <failure message="${xml(message)}" type="${r.error ? "RequestError" : "AssertionFailure"}">${xml(detail)}</failure>`,
+      );
+      lines.push("    </testcase>");
+    }
+    lines.push("  </testsuite>");
+  }
+  lines.push("</testsuites>", "");
+  return lines.join("\n");
+}
+
+/** File name for a report, e.g. "shop-run-2026-12-11.xml". */
+export function reportFilename(
+  name: string,
+  ext: "json" | "xml",
+  date = new Date(),
+): string {
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "collection";
+  return `${slug}-run-${date.toISOString().slice(0, 10)}.${ext}`;
+}

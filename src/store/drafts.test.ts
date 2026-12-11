@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { findNode } from "@/lib/tree";
+import { newRequest } from "@/lib/utils";
 import type { CollectionFolder, ProxyResult } from "@/lib/types";
 import {
   isDraftDirty,
@@ -486,5 +487,116 @@ describe("cookie jar (#25)", () => {
     expect(store().cookieJar).toEqual([]);
     store().openCookieManager(false);
     expect(store().cookieManagerOpen).toBe(false);
+  });
+});
+
+describe("executeRequest for the collection runner (#49)", () => {
+  let sent: { url: string; headers: [string, string][] }[] = [];
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async (_url: string, init: { body: string; signal?: AbortSignal }) => {
+          if (init.signal?.aborted) throw new DOMException("x", "AbortError");
+          const req = JSON.parse(init.body);
+          if (req.url.includes("down")) throw new Error("offline");
+          sent.push(req);
+          return {
+            json: async () => ({
+              ok: true,
+              status: 200,
+              statusText: "OK",
+              headers: [],
+              cookies: [],
+              body: '{"user":"ada"}',
+              bodyEncoding: "utf8",
+              contentType: "application/json",
+              sizeBytes: 14,
+              timeMs: 1,
+              url: req.url,
+            }),
+          };
+        },
+      ),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("uses the chosen environment, data variables and inherited auth", async () => {
+    const collection = store().addCollection("C");
+    store().setFolderAuth(collection, { type: "bearer", token: "{{tok}}" });
+    const dev = store().addEnvironment("Dev");
+    store().updateEnvironment(dev, {
+      variables: [
+        { id: "1", key: "host", value: "https://dev.test", enabled: true },
+        { id: "2", key: "tok", value: "dev-token", enabled: true },
+        { id: "3", key: "user", value: "env-user", enabled: true },
+      ],
+    });
+    const id = store().addRequest(collection);
+    const node = findNode(store().collections, id);
+    if (node?.type !== "request") throw new Error("no request");
+    const draft = {
+      ...node.request,
+      url: "{{host}}/users/{{user}}",
+      assertions: [
+        {
+          id: "a",
+          enabled: true,
+          target: "res.body.user",
+          operator: "eq" as const,
+          expected: "{{user}}",
+        },
+      ],
+    };
+    const before = store().draft;
+
+    const result = await store().executeRequest(draft, {
+      environmentId: dev,
+      variables: { user: "ada" },
+    });
+    expect(sent[0].url).toBe("https://dev.test/users/ada");
+    expect(sent[0].headers).toContainEqual([
+      "Authorization",
+      "Bearer dev-token",
+    ]);
+    expect(result.ok && result.tests).toEqual([
+      expect.objectContaining({ passed: true }),
+    ]);
+    // The open tab and history are left alone unless asked.
+    expect(store().draft).toBe(before);
+    expect(store().history).toHaveLength(0);
+
+    await store().executeRequest(draft, {
+      environmentId: null,
+      addToHistory: true,
+    });
+    expect(sent[1].url).toBe("{{host}}/users/{{user}}");
+    expect(store().history).toHaveLength(1);
+  });
+
+  it("reports an unreachable proxy, and rejects when cancelled", async () => {
+    const down = newRequest({ url: "https://down.test" });
+    const result = await store().executeRequest(down);
+    expect(result).toMatchObject({
+      ok: false,
+      error: "Could not reach the local proxy: offline",
+    });
+    const abort = new AbortController();
+    abort.abort();
+    await expect(
+      store().executeRequest(newRequest({ url: "https://x.test" }), {
+        signal: abort.signal,
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("opens and closes the runner", () => {
+    store().openRunner("c");
+    expect(store().runnerTargetId).toBe("c");
+    store().openRunner(null);
+    expect(store().runnerTargetId).toBeNull();
   });
 });

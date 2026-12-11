@@ -16,6 +16,7 @@ import {
   FolderPlus,
   KeyRound,
   Pencil,
+  Play,
   Plus,
   Trash2,
   Upload,
@@ -167,6 +168,12 @@ function TreeNode({
             title: `Set the auth that requests in this ${isRoot ? "collection" : "folder"} use when their auth is Inherit`,
             icon: <KeyRound className="h-3.5 w-3.5" />,
             onSelect: () => useAppStore.getState().editFolderAuth(node.id),
+          },
+          {
+            label: "Run…",
+            title: `Send every request in this ${isRoot ? "collection" : "folder"} in order, and check their assertions`,
+            icon: <Play className="h-3.5 w-3.5" />,
+            onSelect: () => useAppStore.getState().openRunner(node.id),
           },
         ]
       : []),
