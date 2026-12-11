@@ -12,6 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "watch": "next typegen && concurrently -k -n types,test -c blue,green \"tsc --noEmit --watch --preserveWatchOutput\" \"vitest watch\"",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test"
   },
@@ -35,6 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.1.2",
+    "concurrently": "^10.1.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "prettier": "^3.10.2",

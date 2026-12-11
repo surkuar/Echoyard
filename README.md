@@ -16,15 +16,16 @@ npm run dev
 
 ## Scripts
 
-| Command                           | What it does                                            |
-| --------------------------------- | ------------------------------------------------------- |
-| `npm run dev`                     | Start the dev server                                    |
-| `npm run build` / `npm start`     | Production build and server                             |
-| `npm run lint`                    | ESLint (fails on warnings)                              |
-| `npm run typecheck`               | Generate Next.js route types, then `tsc --noEmit`       |
-| `npm run format` / `format:check` | Prettier (with Tailwind class sorting)                  |
-| `npm test` / `test:coverage`      | Vitest unit tests, with coverage thresholds             |
-| `npm run test:e2e`                | Playwright end-to-end tests (run `npm run build` first) |
+| Command                           | What it does                                                             |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `npm run dev`                     | Start the dev server                                                     |
+| `npm run watch`                   | Re-run type checks and Vitest unit tests as you edit (Ctrl+C stops both) |
+| `npm run build` / `npm start`     | Production build and server                                              |
+| `npm run lint`                    | ESLint (fails on warnings)                                               |
+| `npm run typecheck`               | Generate Next.js route types, then `tsc --noEmit`                        |
+| `npm run format` / `format:check` | Prettier (with Tailwind class sorting)                                   |
+| `npm test` / `test:coverage`      | Vitest unit tests, with coverage thresholds                              |
+| `npm run test:e2e`                | Playwright end-to-end tests (run `npm run build` first)                  |
 
 ## CI
 
