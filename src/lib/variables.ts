@@ -32,13 +32,41 @@ function lookup(vars: VariableMap, name: string): string | undefined {
   return undefined;
 }
 
+/** What variableMap does with secret variables. */
+export type SecretMode =
+  /** Use the real value: for sending. */
+  | "include"
+  /** Leave them out, so {{name}} stays as is: for snippets and exports. */
+  | "omit"
+  /** Show a mask instead of the value: for highlighting and hovers. */
+  | "mask";
+
+export const SECRET_MASK = "••••••";
+
 /** Enabled variables of an environment as a lookup map. */
-export function variableMap(env: Environment | undefined | null): VariableMap {
+export function variableMap(
+  env: Environment | undefined | null,
+  secrets: SecretMode = "include",
+): VariableMap {
   const map: VariableMap = {};
   for (const v of env?.variables ?? []) {
-    if (v.enabled && v.key) map[v.key] = v.value;
+    if (!v.enabled || !v.key) continue;
+    if (!v.secret || secrets === "include") map[v.key] = v.value;
+    else if (secrets === "mask") map[v.key] = v.value ? SECRET_MASK : "";
   }
   return map;
+}
+
+/** Whether an environment has any secret variables with a value. */
+export const hasSecrets = (env: Environment | undefined | null): boolean =>
+  !!env?.variables.some((v) => v.secret && v.value);
+
+/** A copy of the environment with secret values blanked, for exports. */
+export function withoutSecretValues(env: Environment): Environment {
+  return {
+    ...env,
+    variables: env.variables.map((v) => (v.secret ? { ...v, value: "" } : v)),
+  };
 }
 
 /**

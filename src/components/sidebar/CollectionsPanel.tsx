@@ -168,12 +168,14 @@ function TreeNode({
           {
             label: "Copy as cURL",
             title:
-              "Copy a curl command for this request, with the active environment's variables filled in",
+              "Copy a curl command for this request, with the active environment's variables filled in (secret ones left as {{name}})",
             icon: <Terminal className="h-3.5 w-3.5" />,
             onSelect: () => {
               const env = selectActiveEnvironment(useAppStore.getState());
               void navigator.clipboard.writeText(
-                toCurl(buildProxyRequest(node.request, variableMap(env))),
+                toCurl(
+                  buildProxyRequest(node.request, variableMap(env, "omit")),
+                ),
               );
             },
           },
@@ -209,7 +211,10 @@ function TreeNode({
             onSelect: () => {
               const { doc } = toOpenApi(
                 node as CollectionFolder,
-                variableMap(selectActiveEnvironment(useAppStore.getState())),
+                variableMap(
+                  selectActiveEnvironment(useAppStore.getState()),
+                  "omit",
+                ),
               );
               const file = `${safeFilename(name)}.openapi.${format}`;
               if (format === "json") downloadJson(file, doc);

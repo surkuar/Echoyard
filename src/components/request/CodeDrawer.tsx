@@ -9,7 +9,7 @@ import {
   type SnippetLanguage,
 } from "@/lib/codegen";
 import { cn } from "@/lib/utils";
-import { variableMap } from "@/lib/variables";
+import { hasSecrets, variableMap } from "@/lib/variables";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 
@@ -25,12 +25,16 @@ export default function CodeDrawer({
   const env = useAppStore(selectActiveEnvironment);
   const [lang, setLang] = useState<SnippetLanguage>("curl");
   const [resolve, setResolve] = useState(true);
+  const [withSecrets, setWithSecrets] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const code = useMemo(() => {
-    const req = buildProxyRequest(draft, resolve ? variableMap(env) : {});
-    return generateSnippet(lang, req);
-  }, [draft, env, lang, resolve]);
+    // Secret values stay as {{name}} unless asked for.
+    const vars = resolve
+      ? variableMap(env, withSecrets ? "include" : "omit")
+      : {};
+    return generateSnippet(lang, buildProxyRequest(draft, vars));
+  }, [draft, env, lang, resolve, withSecrets]);
 
   useEffect(() => {
     if (!open) return;
@@ -89,6 +93,20 @@ export default function CodeDrawer({
           />
           Resolve variables
         </label>
+        {resolve && hasSecrets(env) && (
+          <label
+            className="flex items-center gap-1.5 text-fg-soft"
+            title="Secret variables stay as {{name}} unless this is on"
+          >
+            <input
+              type="checkbox"
+              checked={withSecrets}
+              onChange={(e) => setWithSecrets(e.target.checked)}
+              className="accent-brand-500"
+            />
+            Include secret values
+          </label>
+        )}
         <button
           onClick={async () => {
             await navigator.clipboard.writeText(code);

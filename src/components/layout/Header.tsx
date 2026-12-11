@@ -21,6 +21,23 @@ import EnvironmentModal from "@/components/environments/EnvironmentModal";
 import ImportDialog from "@/components/import/ImportDialog";
 import Menu from "@/components/ui/Menu";
 
+function backUp(includeSecrets: boolean) {
+  const s = useAppStore.getState();
+  downloadJson(
+    backupFilename(),
+    createBackup(
+      {
+        collections: s.collections,
+        environments: s.environments,
+        history: s.history,
+        mockServers: s.mockServers,
+      },
+      new Date(),
+      { includeSecrets },
+    ),
+  );
+}
+
 export default function Header() {
   const theme = useAppStore((s) => s.theme);
   const setTheme = useAppStore((s) => s.setTheme);
@@ -123,20 +140,16 @@ export default function Header() {
             {
               label: "Back up all data",
               title:
-                "Download your collections, environments, history and mock servers as one JSON file",
+                "Download your collections, environments, history and mock servers as one JSON file. Secret variable values are left out.",
               icon: <DatabaseBackup className="h-3.5 w-3.5" />,
-              onSelect: () => {
-                const s = useAppStore.getState();
-                downloadJson(
-                  backupFilename(),
-                  createBackup({
-                    collections: s.collections,
-                    environments: s.environments,
-                    history: s.history,
-                    mockServers: s.mockServers,
-                  }),
-                );
-              },
+              onSelect: () => backUp(false),
+            },
+            {
+              label: "Back up with secret values",
+              title:
+                "The same, but including the values of secret variables. Keep this file private.",
+              icon: <DatabaseBackup className="h-3.5 w-3.5" />,
+              onSelect: () => backUp(true),
             },
             {
               label: "Restore from backup",

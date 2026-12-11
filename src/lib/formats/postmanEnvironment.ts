@@ -20,7 +20,14 @@ export interface PostmanEnvironment {
   _postman_exported_using?: string;
 }
 
-export function toPostmanEnvironment(env: Environment): PostmanEnvironment {
+/**
+ * Secret variables keep Postman's "secret" type. Their values are left out
+ * unless `includeSecrets` is set.
+ */
+export function toPostmanEnvironment(
+  env: Environment,
+  { includeSecrets = false }: { includeSecrets?: boolean } = {},
+): PostmanEnvironment {
   return {
     id: env.id,
     name: env.name,
@@ -28,8 +35,8 @@ export function toPostmanEnvironment(env: Environment): PostmanEnvironment {
       .filter((v) => v.key || v.value)
       .map((v) => ({
         key: v.key,
-        value: v.value,
-        type: "default",
+        value: v.secret && !includeSecrets ? "" : v.value,
+        type: v.secret ? "secret" : "default",
         enabled: v.enabled,
       })),
     _postman_variable_scope: "environment",
@@ -66,11 +73,9 @@ export function fromPostmanEnvironment(json: unknown): EnvironmentImport {
   }
   const d = json as PostmanEnvironment;
   const warnings: string[] = [];
-  let secrets = 0;
   const variables: KeyValue[] = [];
   for (const v of d.values) {
     if (!v || typeof v !== "object" || !v.key) continue;
-    if (v.type === "secret") secrets++;
     variables.push({
       id: uid(),
       key: String(v.key),
@@ -81,12 +86,8 @@ export function fromPostmanEnvironment(json: unknown): EnvironmentImport {
             ? v.value
             : JSON.stringify(v.value),
       enabled: v.enabled !== false,
+      ...(v.type === "secret" ? { secret: true } : {}),
     });
-  }
-  if (secrets) {
-    warnings.push(
-      `${secrets} secret variable(s) were imported as plain variables.`,
-    );
   }
   const fallback =
     d._postman_variable_scope === "globals" ? "Globals" : "Imported";

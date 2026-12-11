@@ -17,6 +17,11 @@ export interface KeyValue {
   value: string;
   enabled: boolean;
   description?: string;
+  /**
+   * Environment variables only: the value is masked in the UI and left out
+   * of exports, backups and code snippets unless asked for.
+   */
+  secret?: boolean;
 }
 
 export type AuthConfig =

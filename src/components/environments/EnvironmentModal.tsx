@@ -9,6 +9,7 @@ import {
   toPostmanEnvironment,
 } from "@/lib/formats/postmanEnvironment";
 import { cn } from "@/lib/utils";
+import { hasSecrets } from "@/lib/variables";
 import { useAppStore } from "@/store/useAppStore";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 
@@ -31,6 +32,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Id of the environment whose delete is waiting for confirmation. */
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [exportSecrets, setExportSecrets] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   /** Result of the last environment import. */
@@ -205,11 +207,17 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                   onClick={() =>
                     downloadJson(
                       `${safeFilename(selected.name || "environment")}.postman_environment.json`,
-                      toPostmanEnvironment(selected),
+                      toPostmanEnvironment(selected, {
+                        includeSecrets: exportSecrets,
+                      }),
                     )
                   }
                   aria-label={`Export ${selected.name}`}
-                  title="Download as a Postman environment file"
+                  title={
+                    hasSecrets(selected) && !exportSecrets
+                      ? "Download as a Postman environment file, without secret values"
+                      : "Download as a Postman environment file"
+                  }
                   className="rounded-md border border-line-strong p-1.5 text-muted hover:bg-hover hover:text-fg"
                 >
                   <Download className="h-4 w-4" />
@@ -251,6 +259,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                 )}
               </div>
               <KeyValueEditor
+                secrets
                 label="Variables"
                 keyPlaceholder="Variable"
                 valuePlaceholder="Value"
@@ -259,10 +268,23 @@ export default function EnvironmentModal({ open, onClose }: Props) {
                   updateEnvironment(selected.id, { variables })
                 }
               />
+              {hasSecrets(selected) && (
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  <input
+                    type="checkbox"
+                    checked={exportSecrets}
+                    onChange={(e) => setExportSecrets(e.target.checked)}
+                    className="accent-brand-500"
+                  />
+                  Include secret values when exporting this environment
+                </label>
+              )}
               <p className="text-xs text-muted">
                 Use variables as {"{{name}}"} in the URL, params, headers, auth
                 and body. They are replaced with the active environment&apos;s
-                values when you send.
+                values when you send. Click the lock on a row to make it secret:
+                its value is masked, and left out of exports, backups and code
+                snippets unless you ask for it.
               </p>
 
               <fieldset className="mt-2 flex flex-col gap-2 rounded-md border border-line p-3">

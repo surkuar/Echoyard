@@ -1,7 +1,14 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { GripVertical, Trash2 } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  GripVertical,
+  Lock,
+  LockOpen,
+  Trash2,
+} from "lucide-react";
 import type { KeyValue } from "@/lib/types";
 import type { VariableMap } from "@/lib/variables";
 import VariableInput from "./VariableInput";
@@ -20,6 +27,8 @@ interface Props {
   label: string;
   /** When given, cells highlight and autocomplete {{variables}}. */
   variables?: VariableMap;
+  /** Let rows be marked secret: their values are masked until revealed. */
+  secrets?: boolean;
 }
 
 const cell =
@@ -38,12 +47,21 @@ export default function KeyValueEditor({
   valueSuggestions,
   label,
   variables,
+  secrets,
 }: Props) {
   const listId = useId();
   const dragIndex = useRef<number | null>(null);
   const [dragOver, setDragOver] = useState<number | null>(null);
   // Stable id for the trailing blank row so focus survives the first keystroke.
   const [newRowId, setNewRowId] = useState(uid);
+  // Secret rows shown in clear text for now. Not saved.
+  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const toggleReveal = (id: string) =>
+    setRevealed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
 
   const update = (index: number, patch: Partial<KeyValue>) => {
     if (index === rows.length) {
@@ -81,7 +99,7 @@ export default function KeyValueEditor({
             <th className="w-14" aria-label="Enabled" />
             <th className="px-2 py-1.5 font-medium">{keyPlaceholder}</th>
             <th className="px-2 py-1.5 font-medium">{valuePlaceholder}</th>
-            <th className="w-9" aria-label="Actions" />
+            <th className={secrets ? "w-24" : "w-9"} aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -164,6 +182,7 @@ export default function KeyValueEditor({
                     label={`${label} value ${i + 1}`}
                     list={suggestions.length ? valueListId : undefined}
                     variables={variables}
+                    masked={!!r.secret && !revealed.has(r.id)}
                   />
                   {suggestions.length > 0 && (
                     <datalist id={valueListId}>
@@ -173,7 +192,45 @@ export default function KeyValueEditor({
                     </datalist>
                   )}
                 </td>
-                <td className="text-center">
+                <td className="text-right whitespace-nowrap">
+                  {secrets && !isNew && r.secret && (
+                    <button
+                      onClick={() => toggleReveal(r.id)}
+                      aria-label={`${revealed.has(r.id) ? "Hide" : "Show"} ${r.key || "value"}`}
+                      title={revealed.has(r.id) ? "Hide value" : "Show value"}
+                      className="rounded p-1 text-subtle hover:text-fg"
+                    >
+                      {revealed.has(r.id) ? (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      ) : (
+                        <Eye className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {secrets && !isNew && (
+                    <button
+                      onClick={() => update(i, { secret: !r.secret })}
+                      aria-label={`Mark ${r.key || "row"} as ${r.secret ? "not secret" : "secret"}`}
+                      aria-pressed={!!r.secret}
+                      title={
+                        r.secret
+                          ? "Secret: masked, and left out of exports and snippets. Click to make it plain."
+                          : "Mark as secret"
+                      }
+                      className={cn(
+                        "rounded p-1 hover:text-fg",
+                        r.secret
+                          ? "text-amber-600 dark:text-amber-400"
+                          : "text-subtle opacity-0 group-hover:opacity-100 focus:opacity-100",
+                      )}
+                    >
+                      {r.secret ? (
+                        <Lock className="h-3.5 w-3.5" />
+                      ) : (
+                        <LockOpen className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
                   {!isNew && (
                     <button
                       onClick={() => remove(i)}
@@ -208,6 +265,7 @@ function Cell({
   label,
   list,
   variables,
+  masked,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -215,8 +273,10 @@ function Cell({
   label: string;
   list?: string;
   variables?: VariableMap;
+  /** Show dots instead of the value (a secret that isn't revealed). */
+  masked?: boolean;
 }) {
-  if (variables)
+  if (variables && !masked)
     return (
       <VariableInput
         value={value}
@@ -238,6 +298,7 @@ function Cell({
       list={list}
       spellCheck={false}
       className={cell}
+      {...(masked ? { type: "password", autoComplete: "off" } : {})}
     />
   );
 }

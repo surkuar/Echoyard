@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  SECRET_MASK,
+  hasSecrets,
+  withoutSecretValues,
   applyVariableCompletion,
   completeVariable,
   interpolate,
@@ -179,5 +182,44 @@ describe("completeVariable", () => {
     const all = variableNames({ a: "1" });
     expect(all[0]).toBe("a");
     expect(all).toContain("$guid");
+  });
+});
+
+describe("secret variables (#28)", () => {
+  const env = {
+    id: "e",
+    name: "Dev",
+    variables: [
+      { id: "1", key: "token", value: "s3cret", enabled: true, secret: true },
+      { id: "2", key: "empty", value: "", enabled: true, secret: true },
+      { id: "3", key: "host", value: "x.test", enabled: true },
+    ],
+  };
+
+  it("are used when sending, masked for display and left out of snippets", () => {
+    expect(variableMap(env)).toEqual({
+      token: "s3cret",
+      empty: "",
+      host: "x.test",
+    });
+    expect(variableMap(env, "mask")).toEqual({
+      token: SECRET_MASK,
+      empty: "",
+      host: "x.test",
+    });
+    expect(variableMap(env, "omit")).toEqual({ host: "x.test" });
+    expect(interpolate("{{token}}", variableMap(env, "omit"))).toBe(
+      "{{token}}",
+    );
+  });
+
+  it("can be detected and blanked", () => {
+    expect(hasSecrets(env)).toBe(true);
+    expect(hasSecrets({ ...env, variables: [env.variables[2]] })).toBe(false);
+    expect(withoutSecretValues(env).variables.map((v) => v.value)).toEqual([
+      "",
+      "",
+      "x.test",
+    ]);
   });
 });

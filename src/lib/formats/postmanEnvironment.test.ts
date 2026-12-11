@@ -17,7 +17,27 @@ describe("Postman environments", () => {
       ["token", "s3cret", true],
       ["retries", "3", false],
     ]);
-    expect(env.warnings[0]).toContain("1 secret");
+    // Postman's "secret" type becomes an Echoyard secret (#28).
+    expect(env.variables.map((v) => !!v.secret)).toEqual([false, true, false]);
+    expect(env.warnings).toEqual([]);
+  });
+
+  it("leaves secret values out of exports unless asked (#28)", () => {
+    const env = {
+      id: "e1",
+      name: "Dev",
+      variables: [
+        { id: "1", key: "token", value: "s3cret", enabled: true, secret: true },
+        { id: "2", key: "host", value: "x.test", enabled: true },
+      ],
+    };
+    expect(toPostmanEnvironment(env).values).toEqual([
+      { key: "token", value: "", type: "secret", enabled: true },
+      { key: "host", value: "x.test", type: "default", enabled: true },
+    ]);
+    expect(
+      toPostmanEnvironment(env, { includeSecrets: true }).values[0],
+    ).toEqual({ key: "token", value: "s3cret", type: "secret", enabled: true });
   });
 
   it("imports globals and fills in a name", () => {

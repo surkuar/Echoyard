@@ -65,7 +65,10 @@ export default function HistoryPanel() {
               harFilename(),
               toHar(
                 history,
-                variableMap(selectActiveEnvironment(useAppStore.getState())),
+                variableMap(
+                  selectActiveEnvironment(useAppStore.getState()),
+                  "omit",
+                ),
               ),
             )
           }

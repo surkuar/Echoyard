@@ -38,6 +38,39 @@ describe("backups", () => {
     expect(backupFilename(now)).toBe("echoyard-backup-2026-12-10.json");
   });
 
+  it("blanks secret values unless asked to keep them (#28)", () => {
+    const data = {
+      ...empty(),
+      environments: [
+        {
+          id: "e",
+          name: "Dev",
+          variables: [
+            {
+              id: "1",
+              key: "token",
+              value: "s3cret",
+              enabled: true,
+              secret: true,
+            },
+            { id: "2", key: "host", value: "x.test", enabled: true },
+          ],
+        },
+      ],
+    };
+    const values = (b: ReturnType<typeof createBackup>) =>
+      b.data.environments[0].variables.map((v) => [v.key, v.value, v.secret]);
+    expect(values(createBackup(data))).toEqual([
+      ["token", "", true],
+      ["host", "x.test", undefined],
+    ]);
+    expect(
+      values(createBackup(data, new Date(), { includeSecrets: true }))[0],
+    ).toEqual(["token", "s3cret", true]);
+    // The data itself is untouched.
+    expect(data.environments[0].variables[0].value).toBe("s3cret");
+  });
+
   it("skips items it can't read and says so", () => {
     const { backup, warnings } = load();
     expect(backup.data.collections).toHaveLength(1);

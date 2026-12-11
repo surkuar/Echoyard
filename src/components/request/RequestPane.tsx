@@ -17,13 +17,9 @@ import {
 } from "@/lib/headerSuggestions";
 import { HTTP_METHODS, type HttpMethod } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
-import { variableMap } from "@/lib/variables";
+import { useVariables } from "@/components/ui/useVariables";
 import { MAX_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
-import {
-  selectActiveEnvironment,
-  selectSending,
-  useAppStore,
-} from "@/store/useAppStore";
+import { selectSending, useAppStore } from "@/store/useAppStore";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
@@ -45,7 +41,6 @@ export default function RequestPane() {
   const defaultTimeoutMs = useAppStore((s) => s.defaultTimeoutMs);
   const setDefaultTimeoutMs = useAppStore((s) => s.setDefaultTimeoutMs);
   const sending = useAppStore(selectSending);
-  const env = useAppStore(selectActiveEnvironment);
   const [tab, setTab] = useState<Tab>("Params");
   const collections = useAppStore((s) => s.collections);
   const saveDraft = useAppStore((s) => s.saveDraft);
@@ -84,7 +79,7 @@ export default function RequestPane() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const vars = variableMap(env);
+  const vars = useVariables();
 
   const badge = (t: Tab): string | number | null => {
     if (t === "Params")

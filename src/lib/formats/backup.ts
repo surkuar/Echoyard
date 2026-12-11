@@ -8,6 +8,7 @@ import type {
   MockServer,
 } from "../types";
 import { uid } from "../utils";
+import { withoutSecretValues } from "../variables";
 
 /**
  * A full Echoyard backup: collections, environments, history and mock servers
@@ -32,7 +33,15 @@ export interface Backup {
   data: BackupData;
 }
 
-export function createBackup(data: BackupData, now = new Date()): Backup {
+/**
+ * Secret variable values are blanked unless `includeSecrets` is set, so a
+ * backup can be shared without leaking tokens.
+ */
+export function createBackup(
+  data: BackupData,
+  now = new Date(),
+  { includeSecrets = false }: { includeSecrets?: boolean } = {},
+): Backup {
   return {
     app: "echoyard",
     kind: "backup",
@@ -40,7 +49,9 @@ export function createBackup(data: BackupData, now = new Date()): Backup {
     exportedAt: now.toISOString(),
     data: structuredClone({
       collections: data.collections,
-      environments: data.environments,
+      environments: includeSecrets
+        ? data.environments
+        : data.environments.map(withoutSecretValues),
       history: data.history,
       mockServers: data.mockServers,
     }),

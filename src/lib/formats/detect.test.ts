@@ -58,7 +58,7 @@ describe("prepareImport", () => {
     expect(describeImport(plan)).toBe(
       'Postman environment "Staging": found 3 variables.',
     );
-    expect(plan.warnings).toHaveLength(1);
+    expect(plan.warnings).toEqual([]);
   });
 
   it("previews OpenAPI documents in YAML and JSON", () => {
