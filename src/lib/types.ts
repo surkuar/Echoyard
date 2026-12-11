@@ -42,6 +42,8 @@ export interface KeyValue {
 
 export type AuthConfig =
   | { type: "none" }
+  /** Use the nearest folder's or collection's auth (see effectiveAuth). */
+  | { type: "inherit" }
   | { type: "bearer"; token: string }
   | { type: "basic"; username: string; password: string }
   | { type: "apikey"; key: string; value: string; addTo: "header" | "query" };
@@ -255,6 +257,11 @@ export interface CollectionFolder {
   type: "folder";
   name: string;
   children: CollectionNode[];
+  /**
+   * Auth for requests inside that are set to Inherit. Unset (or Inherit) on
+   * a folder passes its parent's on; unset on a collection means no auth.
+   */
+  auth?: AuthConfig;
 }
 
 export type CollectionNode = CollectionFolder | CollectionRequest;

@@ -1,4 +1,5 @@
 "use client";
+import { withEffectiveAuth } from "@/lib/auth";
 
 import EmptyState from "@/components/ui/EmptyState";
 import { useState } from "react";
@@ -13,6 +14,7 @@ import {
   Folder,
   FolderOpen,
   FolderPlus,
+  KeyRound,
   Pencil,
   Plus,
   Trash2,
@@ -160,6 +162,12 @@ function TreeNode({
               setRenaming(id);
             },
           },
+          {
+            label: "Auth…",
+            title: `Set the auth that requests in this ${isRoot ? "collection" : "folder"} use when their auth is Inherit`,
+            icon: <KeyRound className="h-3.5 w-3.5" />,
+            onSelect: () => useAppStore.getState().editFolderAuth(node.id),
+          },
         ]
       : []),
     ...(isFolder
@@ -171,11 +179,14 @@ function TreeNode({
               "Copy a curl command for this request, with the active environment's variables filled in (secret ones left as {{name}})",
             icon: <Terminal className="h-3.5 w-3.5" />,
             onSelect: () => {
-              const env = selectActiveEnvironment(useAppStore.getState());
+              const state = useAppStore.getState();
+              const env = selectActiveEnvironment(state);
+              const request = withEffectiveAuth(
+                { ...node.request, savedId: node.id },
+                state.collections,
+              );
               void navigator.clipboard.writeText(
-                toCurl(
-                  buildProxyRequest(node.request, variableMap(env, "omit")),
-                ),
+                toCurl(buildProxyRequest(request, variableMap(env, "omit"))),
               );
             },
           },

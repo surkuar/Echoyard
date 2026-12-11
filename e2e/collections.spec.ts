@@ -301,3 +301,101 @@ test("collections export to and import from Postman JSON", async ({ page }) => {
     dialog.getByRole("button", { name: "Import", exact: true }),
   ).toBeDisabled();
 });
+
+test("requests inherit auth from their folder or collection", async ({
+  page,
+}) => {
+  const echoed = async () => {
+    await page.getByRole("button", { name: "Send" }).click();
+    await expect(page.getByLabel("Response status")).toContainText("200");
+    await page.getByRole("button", { name: "Raw" }).click();
+    const text = await page
+      .getByRole("textbox", { name: "Response body" })
+      .innerText();
+    await page.getByRole("button", { name: "Pretty" }).click();
+    return JSON.parse(text);
+  };
+  const editAuth = async (name: string) => {
+    await item(page, name).hover();
+    await page.getByRole("button", { name: `Actions for ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Auth…" }).click();
+    return page.getByRole("dialog", { name: `Auth for ${name}` });
+  };
+
+  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Shop");
+  await page.keyboard.press("Enter");
+
+  // Set a bearer token once, on the collection.
+  let dialog = await editAuth("Shop");
+  await expect(dialog.getByLabel("Auth type")).toHaveValue("none");
+  await dialog.getByLabel("Auth type").selectOption("bearer");
+  await dialog.getByLabel("Bearer token").fill("shop-token");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  // A new request in it inherits that.
+  await item(page, "Shop").hover();
+  await page.getByRole("button", { name: "Add request to Shop" }).click();
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Request URL").fill(`${ECHO}/products`);
+  await page.getByRole("tab", { name: /Auth/ }).click();
+  await expect(page.getByLabel("Auth type")).toHaveValue("inherit");
+  await expect(page.getByLabel("Inherited auth")).toContainText(
+    "Uses Bearer token from the collection Shop.",
+  );
+  expect((await echoed()).headers.authorization).toBe("Bearer shop-token");
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  // A folder can set its own, which its requests use instead.
+  await item(page, "Shop").hover();
+  await page.getByRole("button", { name: "Actions for Shop" }).click();
+  await page.getByRole("menuitem", { name: "Add folder" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Admin");
+  await page.keyboard.press("Enter");
+  dialog = await editAuth("Admin");
+  await expect(dialog.getByLabel("Auth type")).toHaveValue("inherit");
+  await dialog.getByLabel("Auth type").selectOption("basic");
+  await dialog.getByLabel("Username").fill("ada");
+  await dialog.getByLabel("Password").fill("pw");
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await item(page, "Admin").hover();
+  await page.getByRole("button", { name: "Actions for Admin" }).click();
+  await page.getByRole("menuitem", { name: "Add request" }).click();
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Request URL").fill(`${ECHO}/admin`);
+  await page.getByRole("tab", { name: /Auth/ }).click();
+  await expect(page.getByLabel("Inherited auth")).toContainText(
+    "Uses Basic auth from the folder Admin.",
+  );
+  expect((await echoed()).headers.authorization).toBe(
+    `Basic ${Buffer.from("ada:pw").toString("base64")}`,
+  );
+
+  // "Edit it there" opens the folder's auth; changing it applies at once.
+  await page.getByRole("button", { name: "Edit it there" }).click();
+  dialog = page.getByRole("dialog", { name: "Auth for Admin" });
+  await dialog.getByLabel("Auth type").selectOption("inherit");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByLabel("Inherited auth")).toContainText(
+    "Uses Bearer token from the collection Shop.",
+  );
+  expect((await echoed()).headers.authorization).toBe("Bearer shop-token");
+
+  // A request's own auth still wins.
+  await page.getByLabel("Auth type").selectOption("none");
+  expect((await echoed()).headers.authorization).toBeUndefined();
+
+  // Exported to Postman, the auth stays on the collection.
+  await item(page, "Shop").hover();
+  await page.getByRole("button", { name: "Actions for Shop" }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "Export collection" }).click();
+  const pm = JSON.parse(
+    readFileSync((await (await downloadPromise).path())!, "utf8"),
+  );
+  expect(pm.auth).toMatchObject({ type: "bearer" });
+  expect(pm.item[0].request).not.toHaveProperty("auth");
+});

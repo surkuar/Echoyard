@@ -501,6 +501,25 @@ describe("toOpenApi", () => {
     expect(doc.components).toBeUndefined();
   });
 
+  it("exports the auth that Inherit requests would use (#54)", () => {
+    const { doc } = toOpenApi({
+      id: "c",
+      type: "folder",
+      name: "C",
+      auth: { type: "bearer", token: "{{t}}" },
+      children: [
+        req("a", { url: "https://x.test/a", auth: { type: "inherit" } }),
+      ],
+    });
+    const paths = JSON.parse(JSON.stringify(doc.paths));
+    expect(paths["/a"].get.security).toEqual([{ bearerAuth: [] }]);
+    expect(JSON.parse(JSON.stringify(doc.components))).toEqual({
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer" },
+      },
+    });
+  });
+
   it("round-trips through YAML and back in", () => {
     const { doc } = toOpenApi(collection, {
       baseUrl: "https://shop.example.com",

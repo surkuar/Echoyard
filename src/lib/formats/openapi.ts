@@ -1,3 +1,4 @@
+import { withEffectiveAuth } from "../auth";
 import type {
   AuthConfig,
   BodyConfig,
@@ -847,7 +848,14 @@ export function toOpenApi(
   const walk = (nodes: CollectionNode[], tag?: string) => {
     for (const n of nodes) {
       if (n.type === "folder") walk(n.children, n.name);
-      else requests.push({ request: n.request, tag });
+      // Requests set to Inherit export the auth they would send with.
+      else
+        requests.push({
+          request: withEffectiveAuth({ ...n.request, savedId: n.id }, [
+            collection,
+          ]),
+          tag,
+        });
     }
   };
   walk(collection.children);

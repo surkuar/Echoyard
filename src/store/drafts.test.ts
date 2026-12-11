@@ -265,3 +265,54 @@ describe("cancel and timeout (#23)", () => {
     await sending;
   });
 });
+
+describe("inherited auth (#54)", () => {
+  let sent: { headers: [string, string][] }[] = [];
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        sent.push(JSON.parse(init.body));
+        return { json: async () => ({ ok: false, error: "x", timeMs: 1 }) };
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("new requests in a collection inherit, and send the folder's auth", async () => {
+    const collection = store().addCollection("C");
+    store().setFolderAuth(collection, { type: "bearer", token: "{{tok}}" });
+    const env = store().addEnvironment("Dev");
+    store().setActiveEnvironment(env);
+    store().updateEnvironment(env, {
+      variables: [{ id: "v", key: "tok", value: "abc", enabled: true }],
+    });
+    const id = store().addRequest(collection);
+    expect(store().draft.savedId).toBe(id);
+    expect(store().draft.auth).toEqual({ type: "inherit" });
+    store().setUrl("https://a.test");
+
+    expect(store().resolvedRequest().headers).toContainEqual([
+      "Authorization",
+      "Bearer abc",
+    ]);
+    await store().send();
+    expect(sent[0].headers).toContainEqual(["Authorization", "Bearer abc"]);
+    // History keeps the auth that was sent; the request keeps Inherit.
+    expect(store().history[0].request.auth).toEqual({
+      type: "bearer",
+      token: "{{tok}}",
+    });
+    expect(store().draft.auth).toEqual({ type: "inherit" });
+  });
+
+  it("opens and closes the folder auth dialog", () => {
+    expect(store().folderAuthId).toBeNull();
+    store().editFolderAuth("x");
+    expect(store().folderAuthId).toBe("x");
+    store().editFolderAuth(null);
+    expect(store().folderAuthId).toBeNull();
+  });
+});

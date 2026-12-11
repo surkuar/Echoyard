@@ -164,14 +164,24 @@ function exportRequest(r: RequestDraft): PmRequest {
     method: r.method,
     header: kv(r.headers),
     url: { raw: r.url, query: kv(r.params) },
-    auth: exportAuth(r.auth),
+    // In Postman a request without auth inherits its parent's.
+    ...(r.auth.type === "inherit" ? {} : { auth: exportAuth(r.auth) }),
     ...(body ? { body } : {}),
   };
 }
 
+/** A folder's or collection's own auth, if it sets one. */
+const ownAuth = (f: CollectionFolder): { auth?: PmAuth } =>
+  f.auth && f.auth.type !== "inherit" ? { auth: exportAuth(f.auth) } : {};
+
 function exportNode(n: CollectionNode): PmItem {
   return n.type === "folder"
-    ? { id: n.id, name: n.name, item: n.children.map(exportNode) }
+    ? {
+        id: n.id,
+        name: n.name,
+        item: n.children.map(exportNode),
+        ...ownAuth(n),
+      }
     : { id: n.id, name: n.request.name, request: exportRequest(n.request) };
 }
 
@@ -183,6 +193,7 @@ export function toPostman(collection: CollectionFolder): PostmanCollection {
       schema: POSTMAN_SCHEMA,
     },
     item: collection.children.map(exportNode),
+    ...ownAuth(collection),
   };
 }
 
@@ -216,15 +227,14 @@ function authParams(auth: PmAuth, scheme: string): Record<string, string> {
 }
 
 /**
- * A request's auth. Postman requests with no auth or `inherit` use their
- * folder's or collection's auth, passed in as `inherited`.
+ * An item's auth. Postman items with no auth or `inherit` use their parent's,
+ * which Echoyard keeps as Inherit, so the auth stays on the folder.
  */
 function importAuth(
   auth: PmAuth | undefined,
   warn: (m: string) => void,
-  inherited: AuthConfig = { type: "none" },
 ): AuthConfig {
-  if (!auth || auth.type === "inherit") return structuredClone(inherited);
+  if (!auth || auth.type === "inherit") return { type: "inherit" };
   if (auth.type === "noauth") return { type: "none" };
   if (auth.type === "bearer") {
     return { type: "bearer", token: authParams(auth, "bearer").token ?? "" };
@@ -344,8 +354,6 @@ const scriptCount = (events: PmEvent[] | undefined): number =>
 
 interface ImportContext {
   warn: (m: string) => void;
-  /** Auth of the nearest folder or collection that sets one. */
-  auth: AuthConfig;
   /** Number of scripts skipped so far. */
   scripts: { count: number };
 }
@@ -376,22 +384,31 @@ function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
     url: raw,
     params: paramsFromUrl(raw, disabled),
     headers,
-    auth: importAuth(req.auth, warn, ctx.auth),
+    auth: importAuth(req.auth, warn),
     body: importBody(req.body, warn, name),
   });
+}
+
+/** A folder's or collection's auth, left unset when it inherits. */
+function folderAuth(
+  auth: PmAuth | undefined,
+  warn: (m: string) => void,
+): { auth?: AuthConfig } {
+  const a = importAuth(auth, warn);
+  return a.type === "inherit" ? {} : { auth: a };
 }
 
 function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
   return items.map((item): CollectionNode => {
     ctx.scripts.count += scriptCount(item.event);
     if (Array.isArray(item.item)) {
-      // Folders have no auth of their own here, so their requests get it.
-      const auth = importAuth(item.auth, ctx.warn, ctx.auth);
+      const auth = folderAuth(item.auth, ctx.warn);
       return {
         id: uid(),
         type: "folder",
         name: item.name || "Folder",
-        children: importItems(item.item, { ...ctx, auth }),
+        children: importItems(item.item, ctx),
+        ...auth,
       };
     }
     const id = uid();
@@ -432,11 +449,8 @@ export function fromPostman(json: unknown): ImportResult {
   const warnings: string[] = [];
   const warn = (m: string) => warnings.push(m);
   const scripts = { count: scriptCount(data.event) };
-  const children = importItems(data.item, {
-    warn,
-    auth: importAuth(data.auth, warn),
-    scripts,
-  });
+  const auth = folderAuth(data.auth, warn);
+  const children = importItems(data.item, { warn, scripts });
   if (scripts.count) {
     warn(
       `${scripts.count} pre-request/test script(s) were skipped, because scripts aren't supported`,
@@ -448,6 +462,7 @@ export function fromPostman(json: unknown): ImportResult {
       type: "folder",
       name: str(data.info.name) || "Imported collection",
       children,
+      ...auth,
     },
     variables: rows(data.variable).filter((v) => v.key),
     warnings,

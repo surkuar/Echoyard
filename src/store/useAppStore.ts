@@ -3,8 +3,10 @@
 import { runAssertions, summarize } from "@/lib/assertions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { withEffectiveAuth } from "@/lib/auth";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import type {
+  AuthConfig,
   CollectionFolder,
   CollectionNode,
   Environment,
@@ -135,6 +137,8 @@ export interface AppState {
   addCollection: (name: string) => string;
   importCollection: (collection: CollectionFolder) => void;
   addFolder: (parentId: string, name: string) => string;
+  /** Set the auth that a folder's or collection's Inherit requests use. */
+  setFolderAuth: (id: string, auth: AuthConfig) => void;
   /** Add an empty request to a folder and open it. Returns its id. */
   addRequest: (folderId: string, name?: string) => string;
   renameItem: (id: string, name: string) => void;
@@ -189,6 +193,9 @@ export interface AppState {
   result: ProxyResult | null;
   /** Ids of drafts with a request in flight. */
   sendingIds: string[];
+  /** The folder or collection whose auth dialog is open (not persisted). */
+  folderAuthId: string | null;
+  editFolderAuth: (id: string | null) => void;
   send: () => Promise<void>;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
@@ -481,9 +488,16 @@ export const useAppStore = create<AppState>()(
           }));
           return folder.id;
         },
+        setFolderAuth: (id, auth) =>
+          set((s) => ({
+            collections: updateNode(s.collections, id, (n) =>
+              n.type === "folder" ? { ...n, auth } : n,
+            ),
+          })),
         addRequest: (folderId, name = "New request") => {
           const id = uid();
-          const request = newRequest({ name });
+          // Requests made in a collection use its auth unless changed.
+          const request = newRequest({ name, auth: { type: "inherit" } });
           set((s) => ({
             collections: insertNode(s.collections, folderId, {
               id,
@@ -614,7 +628,7 @@ export const useAppStore = create<AppState>()(
 
         resolvedRequest: () =>
           buildProxyRequest(
-            get().draft,
+            withEffectiveAuth(get().draft, get().collections),
             variableMap(selectActiveEnvironment(get())),
           ),
 
@@ -719,16 +733,22 @@ export const useAppStore = create<AppState>()(
 
         result: null,
         sendingIds: [],
+        folderAuthId: null,
+        editFolderAuth: (id) => set({ folderAuthId: id }),
         send: async () => {
           // Record what was sent, even if the user switches requests or keeps
           // editing while it's in flight (#13).
-          const sent = structuredClone(get().draft);
+          // Inherited auth is resolved now, so history keeps what was sent.
+          const sent = withEffectiveAuth(
+            structuredClone(get().draft),
+            get().collections,
+          );
           if (get().sendingIds.includes(sent.id)) return;
           set((s) => ({
             sendingIds: [...s.sendingIds, sent.id],
             // A sent draft can be reopened from history, so it isn't lost.
             ...(isDraftDirty(s) && !s.draft.savedId
-              ? { draftBaseline: draftSnapshot(sent) }
+              ? { draftBaseline: draftSnapshot(s.draft) }
               : {}),
           }));
           const finish = (result: ProxyResult) =>

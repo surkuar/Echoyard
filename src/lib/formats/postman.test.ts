@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inheritedAuth, withEffectiveAuth } from "../auth";
 import { fromPostman, POSTMAN_SCHEMA, toPostman } from "./postman";
 import type { CollectionFolder, CollectionRequest } from "../types";
 import { newRequest } from "../utils";
@@ -289,7 +290,13 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
   it("imports the example from the issue", () => {
     const { collection, variables, warnings } = fromPostman(issueSample);
     const [r] = requests(collection);
-    expect(r.request.auth).toEqual({ type: "bearer", token: "T" });
+    // The auth stays on the collection; the request inherits it (#54).
+    expect(collection.auth).toEqual({ type: "bearer", token: "T" });
+    expect(r.request.auth).toEqual({ type: "inherit" });
+    expect(inheritedAuth([collection], r.id).auth).toEqual({
+      type: "bearer",
+      token: "T",
+    });
     expect(variables).toEqual([
       expect.objectContaining({
         key: "baseUrl",
@@ -335,8 +342,20 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
         { name: "top", request: { url: "d" } },
       ],
     });
+    const own = Object.fromEntries(
+      requests(collection).map((r) => [r.request.name, r.request.auth.type]),
+    );
+    expect(own).toEqual({
+      missing: "inherit",
+      own: "bearer",
+      none: "none",
+      top: "inherit",
+    });
     const auths = Object.fromEntries(
-      requests(collection).map((r) => [r.request.name, r.request.auth]),
+      requests(collection).map((r) => [
+        r.request.name,
+        withEffectiveAuth(r.request, [collection]).auth,
+      ]),
     );
     expect(auths).toEqual({
       missing: { type: "basic", username: "u", password: "p" },
@@ -346,15 +365,46 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
     });
   });
 
-  it("round-trips resolved auth through export", () => {
+  it("round-trips folder and collection auth through export", () => {
     const { collection } = fromPostman(issueSample);
-    const again = fromPostman(
-      JSON.parse(JSON.stringify(toPostman(collection))),
-    );
-    expect(requests(again.collection)[0].request.auth).toEqual({
+    const pm = JSON.parse(JSON.stringify(toPostman(collection)));
+    expect(pm.auth).toEqual({
       type: "bearer",
-      token: "T",
+      bearer: [{ key: "token", value: "T", type: "string" }],
     });
+    // Postman reads a request without auth as inheriting.
+    expect(pm.item[0].request).not.toHaveProperty("auth");
+    const again = fromPostman(pm);
+    expect(again.collection.auth).toEqual({ type: "bearer", token: "T" });
+    expect(requests(again.collection)[0].request.auth).toEqual({
+      type: "inherit",
+    });
+
+    const folder: CollectionFolder = {
+      id: "f",
+      type: "folder",
+      name: "F",
+      auth: { type: "basic", username: "u", password: "p" },
+      children: [],
+    };
+    const passThrough: CollectionFolder = {
+      ...folder,
+      id: "g",
+      auth: { type: "inherit" },
+    };
+    const out = toPostman({
+      id: "c",
+      type: "folder",
+      name: "C",
+      children: [folder, passThrough],
+    });
+    expect(out).not.toHaveProperty("auth");
+    expect(out.item[0].auth?.type).toBe("basic");
+    expect(out.item[1]).not.toHaveProperty("auth");
+    const back = fromPostman(JSON.parse(JSON.stringify(out)));
+    const [f, g] = back.collection.children as CollectionFolder[];
+    expect(f.auth).toEqual({ type: "basic", username: "u", password: "p" });
+    expect(g).not.toHaveProperty("auth");
   });
 });
 

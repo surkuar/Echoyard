@@ -1,4 +1,5 @@
 "use client";
+import { withEffectiveAuth } from "@/lib/auth";
 
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
@@ -23,6 +24,7 @@ export default function CodeDrawer({
 }) {
   const draft = useAppStore((s) => s.draft);
   const env = useAppStore(selectActiveEnvironment);
+  const collections = useAppStore((s) => s.collections);
   const [lang, setLang] = useState<SnippetLanguage>("curl");
   const [resolve, setResolve] = useState(true);
   const [withSecrets, setWithSecrets] = useState(false);
@@ -33,8 +35,11 @@ export default function CodeDrawer({
     const vars = resolve
       ? variableMap(env, withSecrets ? "include" : "omit")
       : {};
-    return generateSnippet(lang, buildProxyRequest(draft, vars));
-  }, [draft, env, lang, resolve, withSecrets]);
+    return generateSnippet(
+      lang,
+      buildProxyRequest(withEffectiveAuth(draft, collections), vars),
+    );
+  }, [draft, collections, env, lang, resolve, withSecrets]);
 
   useEffect(() => {
     if (!open) return;

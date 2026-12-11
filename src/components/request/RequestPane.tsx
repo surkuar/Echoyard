@@ -10,6 +10,7 @@ import {
   Send,
   Square,
 } from "lucide-react";
+import { withEffectiveAuth } from "@/lib/auth";
 import { findNode } from "@/lib/tree";
 import {
   COMMON_HEADERS,
@@ -94,7 +95,10 @@ export default function RequestPane() {
       return draft.params.filter((p) => p.enabled && p.key).length || null;
     if (t === "Headers")
       return draft.headers.filter((h) => h.enabled && h.key).length || null;
-    if (t === "Auth") return draft.auth.type === "none" ? null : "•";
+    if (t === "Auth")
+      return withEffectiveAuth(draft, collections).auth.type === "none"
+        ? null
+        : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
     if (t === "Assertions")
       return (
