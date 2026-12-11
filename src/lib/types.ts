@@ -49,8 +49,43 @@ export interface RequestDraft {
   followRedirects?: boolean;
   /** Give up after this many ms. Unset uses the default for all requests. */
   timeoutMs?: number;
+  /** Checks run on the response after each send (#48). */
+  assertions?: Assertion[];
   /** Id of the collection item this draft was opened from or saved to. */
   savedId?: string;
+}
+
+export const ASSERT_OPERATORS = [
+  "eq",
+  "neq",
+  "gt",
+  "lt",
+  "contains",
+  "matches",
+  "isDefined",
+  "isType",
+] as const;
+export type AssertOperator = (typeof ASSERT_OPERATORS)[number];
+
+/** One row of the Assertions table, e.g. res.status eq 200. */
+export interface Assertion {
+  id: string;
+  enabled: boolean;
+  /** res.status, res.responseTime, res.headers.<name>, res.body or res.body.<path> */
+  target: string;
+  operator: AssertOperator;
+  /** What to compare with; may contain {{variables}}. */
+  expected: string;
+}
+
+/** The outcome of one assertion against a response. */
+export interface TestResult {
+  id: string;
+  /** e.g. "res.status eq 200", with variables filled in. */
+  name: string;
+  passed: boolean;
+  /** Why it failed, or what was checked. */
+  message: string;
 }
 
 /** What the browser sends to /api/proxy (already interpolated). */
@@ -110,6 +145,8 @@ export interface ProxyResponse {
   redirects?: RedirectHop[];
   /** Set by the app when the request was answered by a mock server. */
   mock?: { server: string; route?: string };
+  /** Set by the app: the request's assertions checked against this response. */
+  tests?: TestResult[];
 }
 
 export interface ProxyError {
@@ -187,4 +224,6 @@ export interface HistoryEntry {
   mocked?: boolean;
   /** True when the raw body was too big to keep, so it was left out. */
   bodyDropped?: boolean;
+  /** How many assertions passed, when the request had any. */
+  tests?: { passed: number; total: number };
 }

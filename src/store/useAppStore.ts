@@ -1,5 +1,6 @@
 "use client";
 
+import { runAssertions, summarize } from "@/lib/assertions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
@@ -277,6 +278,9 @@ export function addToHistory(
       ? { status: result.status, timeMs: result.timeMs }
       : { error: result.error, timeMs: result.timeMs }),
     ...mocked,
+    ...(result.ok && result.tests?.length
+      ? { tests: summarize(result.tests) }
+      : {}),
   };
   return [entry, ...history].slice(0, HISTORY_LIMIT);
 }
@@ -760,6 +764,14 @@ export const useAppStore = create<AppState>()(
             });
             let result = (await res.json()) as ProxyResult;
             if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
+            if (result.ok && sent.assertions?.length) {
+              const tests = runAssertions(
+                sent.assertions,
+                result,
+                variableMap(selectActiveEnvironment(get())),
+              );
+              if (tests.length) result = { ...result, tests };
+            }
             finish(result);
           } catch (err) {
             const timeMs = Math.round(performance.now() - started);
