@@ -225,7 +225,8 @@ function TreeNode({
       ? [
           {
             label: "Export collection",
-            hint: "Postman v2.1 JSON",
+            title:
+              "Download as a JSON file you can import into Echoyard or other API tools",
             icon: <Download className="h-3.5 w-3.5" />,
             onSelect: () =>
               downloadJson(

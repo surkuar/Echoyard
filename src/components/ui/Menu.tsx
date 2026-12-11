@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface MenuItem {
   label: string;
   icon?: ReactNode;
-  /** Small secondary line under the label, e.g. a file format. */
-  hint?: string;
+  /** Tooltip shown on hover, e.g. what the action produces. */
+  title?: string;
   onSelect: () => void;
   danger?: boolean;
 }
@@ -24,6 +24,9 @@ export default function Menu({
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Fixed-position tooltip so the sidebar's scroll area doesn't clip it.
+  const [tip, setTip] = useState<{ text: string; x: number; y: number }>();
+  const baseId = useId();
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,10 +66,21 @@ export default function Menu({
           role="menu"
           className="absolute top-full right-0 z-40 mt-1 min-w-48 rounded-md border border-line bg-raised p-1 text-sm shadow-float"
         >
-          {items.map((item) => (
+          {items.map((item, i) => (
             <button
               key={item.label}
               role="menuitem"
+              aria-describedby={item.title ? `${baseId}-${i}` : undefined}
+              onMouseEnter={(e) => {
+                if (!item.title) return;
+                const r = e.currentTarget.getBoundingClientRect();
+                setTip({
+                  text: item.title,
+                  x: r.right + 8,
+                  y: r.top + r.height / 2,
+                });
+              }}
+              onMouseLeave={() => setTip(undefined)}
               onClick={(e) => {
                 e.stopPropagation();
                 setOpen(false);
@@ -78,16 +92,23 @@ export default function Menu({
               )}
             >
               {item.icon}
-              <span className="flex flex-col">
-                {item.label}
-                {item.hint && (
-                  <span aria-hidden className="text-[11px] text-muted">
-                    {item.hint}
-                  </span>
-                )}
-              </span>
+              {item.label}
+              {item.title && (
+                <span id={`${baseId}-${i}`} className="sr-only">
+                  {item.title}
+                </span>
+              )}
             </button>
           ))}
+        </div>
+      )}
+      {open && tip && (
+        <div
+          role="tooltip"
+          style={{ left: tip.x, top: tip.y }}
+          className="pointer-events-none fixed z-50 w-60 -translate-y-1/2 rounded-md border border-line bg-raised px-2.5 py-1.5 text-xs text-fg-soft shadow-float"
+        >
+          {tip.text}
         </div>
       )}
     </div>
