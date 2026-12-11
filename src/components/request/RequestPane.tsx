@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, Code2, FilePlus2, Loader2, Save, Send } from "lucide-react";
+import {
+  Check,
+  Code2,
+  FilePlus2,
+  Loader2,
+  Save,
+  Send,
+  Square,
+} from "lucide-react";
 import { findNode } from "@/lib/tree";
 import {
   COMMON_HEADERS,
@@ -10,6 +18,7 @@ import {
 import { HTTP_METHODS, type HttpMethod } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
 import { variableMap } from "@/lib/variables";
+import { MAX_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import {
   selectActiveEnvironment,
   selectSending,
@@ -32,6 +41,9 @@ export default function RequestPane() {
   const setUrl = useAppStore((s) => s.setUrl);
   const setParams = useAppStore((s) => s.setParams);
   const send = useAppStore((s) => s.send);
+  const cancelSend = useAppStore((s) => s.cancelSend);
+  const defaultTimeoutMs = useAppStore((s) => s.defaultTimeoutMs);
+  const setDefaultTimeoutMs = useAppStore((s) => s.setDefaultTimeoutMs);
   const sending = useAppStore(selectSending);
   const env = useAppStore(selectActiveEnvironment);
   const [tab, setTab] = useState<Tab>("Params");
@@ -81,7 +93,8 @@ export default function RequestPane() {
       return draft.headers.filter((h) => h.enabled && h.key).length || null;
     if (t === "Auth") return draft.auth.type === "none" ? null : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
-    if (t === "Settings") return draft.followRedirects === false ? "•" : null;
+    if (t === "Settings")
+      return draft.followRedirects === false || draft.timeoutMs ? "•" : null;
     return null;
   };
 
@@ -149,18 +162,27 @@ export default function RequestPane() {
             aria-label="Request URL"
           />
         </div>
-        <button
-          type="submit"
-          disabled={sending || !draft.url.trim()}
-          className="flex items-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-        >
-          {sending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
+        {sending ? (
+          <button
+            type="button"
+            onClick={cancelSend}
+            title="Stop waiting for this request"
+            className="group flex w-[5.75rem] items-center justify-center gap-1.5 rounded-md border border-line-strong px-4 text-sm font-medium hover:bg-hover"
+          >
+            <Loader2 className="h-4 w-4 animate-spin group-hover:hidden" />
+            <Square className="hidden h-3.5 w-3.5 fill-current group-hover:block" />
+            Cancel
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!draft.url.trim()}
+            className="flex w-[5.75rem] items-center justify-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+          >
             <Send className="h-4 w-4" />
-          )}
-          Send
-        </button>
+            Send
+          </button>
+        )}
         <button
           type="button"
           onClick={save}
@@ -276,6 +298,47 @@ export default function RequestPane() {
             <p className="pl-6 text-xs text-muted">
               When off, a 3xx response is shown as is, with its Location and
               cookies. When on, cookies set along the way are still listed.
+            </p>
+            <label className="mt-4 flex items-center gap-2">
+              <span className="w-56">Timeout for this request (ms)</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_TIMEOUT_MS}
+                step={1000}
+                value={draft.timeoutMs ?? ""}
+                placeholder={`Default (${defaultTimeoutMs})`}
+                onChange={(e) =>
+                  updateDraft({
+                    timeoutMs: clampTimeout(
+                      e.target.value === ""
+                        ? undefined
+                        : Number(e.target.value),
+                    ),
+                  })
+                }
+                className="w-40 rounded-md border border-line-strong bg-panel px-2 py-1 font-mono text-sm outline-none focus:border-brand-500"
+              />
+            </label>
+            <label className="mt-2 flex items-center gap-2">
+              <span className="w-56">Default for all requests (ms)</span>
+              <input
+                type="number"
+                min={1}
+                max={MAX_TIMEOUT_MS}
+                step={1000}
+                // Saved when you leave the field, so it can be cleared to retype.
+                key={defaultTimeoutMs}
+                defaultValue={defaultTimeoutMs}
+                onBlur={(e) => setDefaultTimeoutMs(Number(e.target.value))}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                className="w-40 rounded-md border border-line-strong bg-panel px-2 py-1 font-mono text-sm outline-none focus:border-brand-500"
+              />
+            </label>
+            <p className="text-xs text-muted">
+              Up to {MAX_TIMEOUT_MS / 1000} s. Leave this request&apos;s timeout
+              empty to use the default. You can also cancel a request while
+              it&apos;s running.
             </p>
           </div>
         )}

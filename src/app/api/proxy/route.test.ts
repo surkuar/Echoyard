@@ -153,6 +153,27 @@ describe("POST /api/proxy", () => {
     expect(json.error).toMatch(/timed out/);
   });
 
+  it("stops the upstream request when the browser cancels", async () => {
+    const controller = new AbortController();
+    const pending = POST(
+      new Request("http://localhost/api/proxy", {
+        method: "POST",
+        body: JSON.stringify({
+          method: "GET",
+          url: `${base}/slow`,
+          headers: [],
+        }),
+        signal: controller.signal,
+      }),
+    );
+    setTimeout(() => controller.abort(), 20);
+    const res = await pending;
+    const json = (await res.json()) as ProxyError;
+    expect(res.status).toBe(502);
+    expect(json.error).toMatch(/cancelled/);
+    expect(json.timeMs).toBeLessThan(400);
+  });
+
   it.each([
     ["invalid JSON", "{not json", /expected a JSON body/],
     [

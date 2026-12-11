@@ -35,6 +35,7 @@ import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
 import { variableMap } from "@/lib/variables";
+import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
@@ -58,6 +59,9 @@ export type OpenTarget =
   | { kind: "history"; id: string }
   | { kind: "draft"; draft: RequestDraft }
   | { kind: "new" };
+
+/** Requests in flight, by draft id, so they can be cancelled. */
+const inFlight = new Map<string, AbortController>();
 
 /** A draft as compared for unsaved changes (its collection link aside). */
 export const draftSnapshot = (draft: RequestDraft): string =>
@@ -184,6 +188,11 @@ export interface AppState {
   /** Ids of drafts with a request in flight. */
   sendingIds: string[];
   send: () => Promise<void>;
+  /** Stop the open draft's request in flight, if any. */
+  cancelSend: () => void;
+  /** Timeout for requests that don't set their own, in ms. */
+  defaultTimeoutMs: number;
+  setDefaultTimeoutMs: (ms: number) => void;
 }
 
 const row = (key: string, value: string): KeyValue => ({
@@ -368,6 +377,9 @@ export const useAppStore = create<AppState>()(
       return {
         theme: "system",
         setTheme: (theme) => set({ theme }),
+        defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
+        setDefaultTimeoutMs: (ms) =>
+          set({ defaultTimeoutMs: clampTimeout(ms) ?? DEFAULT_TIMEOUT_MS }),
         resolvedTheme: "dark",
         setResolvedTheme: (resolvedTheme) => set({ resolvedTheme }),
         storageError: null,
@@ -721,6 +733,8 @@ export const useAppStore = create<AppState>()(
               ...(s.draft.id === sent.id ? { result } : {}),
             }));
           const started = performance.now();
+          const controller = new AbortController();
+          inFlight.set(sent.id, controller);
           try {
             await flushMockSyncs();
             const request = buildProxyRequest(
@@ -737,24 +751,43 @@ export const useAppStore = create<AppState>()(
             const res = await fetch("/api/proxy", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ ...request, url: plan.url }),
+              body: JSON.stringify({
+                ...request,
+                url: plan.url,
+                timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
+              }),
+              signal: controller.signal,
             });
             let result = (await res.json()) as ProxyResult;
             if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
             finish(result);
           } catch (err) {
+            const timeMs = Math.round(performance.now() - started);
+            if (controller.signal.aborted) {
+              // Cancelled: show it, but don't add it to history.
+              set((s) =>
+                s.draft.id === sent.id
+                  ? {
+                      result: { ok: false, error: "Request cancelled", timeMs },
+                    }
+                  : {},
+              );
+              return;
+            }
             const result: ProxyResult = {
               ok: false,
               error: `Could not reach the local proxy: ${(err as Error).message}`,
-              timeMs: Math.round(performance.now() - started),
+              timeMs,
             };
             finish(result);
           } finally {
+            if (inFlight.get(sent.id) === controller) inFlight.delete(sent.id);
             set((s) => ({
               sendingIds: s.sendingIds.filter((id) => id !== sent.id),
             }));
           }
         },
+        cancelSend: () => inFlight.get(get().draft.id)?.abort(),
       };
     },
     {
@@ -763,6 +796,7 @@ export const useAppStore = create<AppState>()(
       storage: createJSONStorage(() => appStorage),
       partialize: (s) => ({
         theme: s.theme,
+        defaultTimeoutMs: s.defaultTimeoutMs,
         draft: s.draft,
         draftBaseline: s.draftBaseline,
         environments: s.environments,

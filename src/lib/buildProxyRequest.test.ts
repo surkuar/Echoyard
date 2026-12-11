@@ -168,4 +168,11 @@ describe("buildProxyRequest fixes", () => {
       buildProxyRequest(newRequest({ followRedirects: false })).followRedirects,
     ).toBe(false);
   });
+
+  it("passes a request's own timeout only when set (#23)", () => {
+    expect(buildProxyRequest(newRequest()).timeoutMs).toBeUndefined();
+    expect(buildProxyRequest(newRequest({ timeoutMs: 5000 })).timeoutMs).toBe(
+      5000,
+    );
+  });
 });

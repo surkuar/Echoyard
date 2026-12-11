@@ -99,6 +99,7 @@ export function buildProxyRequest(
     headers,
     body,
     ...(draft.followRedirects === false ? { followRedirects: false } : {}),
+    ...(draft.timeoutMs ? { timeoutMs: draft.timeoutMs } : {}),
     ...(credentialHeaders.length ? { credentialHeaders } : {}),
   };
 }
