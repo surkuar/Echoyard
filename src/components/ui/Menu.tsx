@@ -61,7 +61,7 @@ export default function Menu({
       {open && (
         <div
           role="menu"
-          className="absolute top-full right-0 z-40 mt-1 min-w-40 rounded-md border border-line bg-raised p-1 text-sm shadow-float"
+          className="absolute top-full right-0 z-40 mt-1 min-w-48 rounded-md border border-line bg-raised p-1 text-sm shadow-float"
         >
           {items.map((item) => (
             <button
@@ -73,7 +73,7 @@ export default function Menu({
                 item.onSelect();
               }}
               className={cn(
-                "flex w-full items-center gap-2 rounded px-3 py-1.5 text-left hover:bg-hover",
+                "flex w-full items-center gap-2 rounded px-3 py-1.5 text-left whitespace-nowrap hover:bg-hover",
                 item.danger && "text-rose-600 dark:text-rose-400",
               )}
             >
