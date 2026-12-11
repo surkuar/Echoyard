@@ -1,0 +1,45 @@
+openapi: 3.0.0
+info:
+  title: Cycles
+  version: "1"
+servers:
+  - url: https://cycles.example.com
+paths:
+  /loop:
+    $ref: "#/paths/~1loop"
+  /node:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Node"
+      responses:
+        "200":
+          description: OK
+  /self:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/Self"
+        - $ref: "#/components/parameters/Missing"
+      responses:
+        "200":
+          description: OK
+components:
+  parameters:
+    Self:
+      $ref: "#/components/parameters/Self"
+  schemas:
+    Node:
+      type: object
+      properties:
+        value:
+          type: string
+        next:
+          $ref: "#/components/schemas/Node"
+        alias:
+          $ref: "#/components/schemas/Alias"
+    Alias:
+      $ref: "#/components/schemas/Alias2"
+    Alias2:
+      $ref: "#/components/schemas/Alias"

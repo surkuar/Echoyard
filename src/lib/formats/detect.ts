@@ -1,6 +1,8 @@
+import { parse as parseYaml } from "yaml";
 import type { CollectionFolder, KeyValue, RequestDraft } from "../types";
 import { type Backup, countNodes, isBackup, parseBackup } from "./backup";
 import { looksLikeCurl, parseCurl } from "./curl";
+import { fromOpenApi, isOpenApi } from "./openapi";
 import { fromPostman } from "./postman";
 import {
   fromPostmanEnvironment,
@@ -15,11 +17,14 @@ export const IMPORT_ACCEPT =
   ".json,.yaml,.yml,.har,.txt,.sh,application/json,text/plain";
 
 export type ImportFormat =
-  "postman-collection" | "postman-environment" | "echoyard-backup" | "curl";
+  | "postman-collection"
+  | "postman-environment"
+  | "echoyard-backup"
+  | "openapi"
+  | "curl";
 
 /** Formats recognised but not imported yet, with their display names. */
 const UNSUPPORTED = {
-  openapi: "OpenAPI / Swagger",
   insomnia: "Insomnia",
   har: "HAR",
   yaml: "YAML",
@@ -29,7 +34,25 @@ export type DetectedFormat =
   ImportFormat | keyof typeof UNSUPPORTED | "unknown";
 
 export const SUPPORTED_SUMMARY =
-  "Echoyard can import Postman collections (v2.0/v2.1), Postman environments, Echoyard backups and cURL commands.";
+  "Echoyard can import Postman collections (v2.0/v2.1), Postman environments, OpenAPI 3.0/3.1 and Swagger 2.0 (JSON or YAML), Echoyard backups and cURL commands.";
+
+/**
+ * Parse text as JSON, or failing that as YAML. Returns undefined when it's
+ * neither, or isn't an object or array.
+ */
+export function parseDocument(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  try {
+    const doc: unknown = parseYaml(text, { maxAliasCount: 100 });
+    return doc && typeof doc === "object" ? doc : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function jsonFormat(json: unknown): DetectedFormat {
   if (!json || typeof json !== "object") return "unknown";
@@ -38,8 +61,7 @@ function jsonFormat(json: unknown): DetectedFormat {
   if (d.info && typeof d.info === "object" && Array.isArray(d.item))
     return "postman-collection";
   if (isPostmanEnvironment(d)) return "postman-environment";
-  if (typeof d.openapi === "string" || typeof d.swagger === "string")
-    return "openapi";
+  if (isOpenApi(d)) return "openapi";
   if (d._type === "export" || "__export_format" in d) return "insomnia";
   if (
     d.log &&
@@ -59,6 +81,12 @@ export function detectFormat(text: string, filename = ""): DetectedFormat {
   } catch {
     // not JSON
   }
+  const doc = parseDocument(t);
+  if (doc !== undefined) {
+    const format = jsonFormat(doc);
+    // YAML documents that aren't anything Echoyard knows.
+    return format === "unknown" ? "yaml" : format;
+  }
   if (/^(openapi|swagger)\s*:/m.test(t)) return "openapi";
   if (/^_type\s*:\s*export/m.test(t)) return "insomnia";
   if (/\.ya?ml$/i.test(filename)) return "yaml";
@@ -77,6 +105,15 @@ export type ImportPlan =
   | {
       format: "postman-environment";
       environment: { name: string; variables: KeyValue[] };
+      warnings: string[];
+    }
+  | {
+      format: "openapi";
+      collection: CollectionFolder;
+      /** baseUrl, path parameters and auth placeholders. */
+      environment: { name: string; variables: KeyValue[] };
+      /** e.g. "OpenAPI 3.1.0" */
+      version: string;
       warnings: string[];
     }
   | { format: "curl"; request: RequestDraft; warnings: string[] }
@@ -112,6 +149,19 @@ export function prepareImport(text: string, filename = ""): ImportPlan {
       const { backup, warnings } = parseBackup(JSON.parse(text));
       return { format, backup, warnings };
     }
+    case "openapi": {
+      const doc = parseDocument(text);
+      if (doc === undefined)
+        throw new Error(
+          "This looks like an OpenAPI document, but it isn't valid JSON or YAML.",
+        );
+      const { collection, environment, version, warnings } = fromOpenApi(doc);
+      return { format, collection, environment, version, warnings };
+    }
+    case "yaml":
+      throw new Error(
+        `This YAML isn't an OpenAPI or Swagger document. ${SUPPORTED_SUMMARY}`,
+      );
     case "unknown": {
       const t = text.trim();
       if (/^[[{]/.test(t))
@@ -139,6 +189,10 @@ export function describeImport(plan: ImportPlan): string {
     }
     case "postman-environment":
       return `Postman environment "${plan.environment.name}": found ${plural(plan.environment.variables.length, "variable")}.`;
+    case "openapi": {
+      const { requests, folders } = countNodes([plan.collection]);
+      return `${plan.version} "${plan.collection.name}": found ${plural(requests, "request")} in ${plural(folders, "folder")}, 1 environment.`;
+    }
     case "curl":
       return `cURL command: found a ${plan.request.method} request to ${plan.request.url}.`;
     case "echoyard-backup": {

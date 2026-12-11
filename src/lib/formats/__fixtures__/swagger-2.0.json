@@ -1,0 +1,67 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Legacy Users", "version": "1" },
+  "host": "legacy.example.com",
+  "basePath": "/api",
+  "schemes": ["http", "https"],
+  "consumes": ["application/json"],
+  "securityDefinitions": {
+    "basicAuth": { "type": "basic" },
+    "token": { "type": "apiKey", "in": "query", "name": "token" }
+  },
+  "security": [{ "token": [] }],
+  "paths": {
+    "/users": {
+      "post": {
+        "summary": "Create user",
+        "tags": ["users"],
+        "parameters": [
+          { "name": "body", "in": "body", "schema": { "$ref": "#/definitions/User" } }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "summary": "Get user",
+        "tags": ["users"],
+        "security": [{ "basicAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "type": "integer", "default": 7 },
+          { "name": "fields", "in": "query", "type": "string", "enum": ["all", "short"] }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/login": {
+      "post": {
+        "summary": "Log in",
+        "consumes": ["application/x-www-form-urlencoded"],
+        "parameters": [
+          { "name": "username", "in": "formData", "type": "string", "required": true },
+          { "name": "password", "in": "formData", "type": "string", "required": true }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/avatar": {
+      "post": {
+        "summary": "Upload avatar",
+        "parameters": [
+          { "name": "note", "in": "formData", "type": "string" },
+          { "name": "file", "in": "formData", "type": "file" }
+        ],
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  },
+  "definitions": {
+    "User": {
+      "allOf": [
+        { "$ref": "#/definitions/Base" },
+        { "type": "object", "properties": { "name": { "type": "string", "example": "Ada" }, "admin": { "type": "boolean" } } }
+      ]
+    },
+    "Base": { "type": "object", "properties": { "createdAt": { "type": "string", "format": "date-time" } } }
+  }
+}

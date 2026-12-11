@@ -1,0 +1,66 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Notes" },
+  "servers": [{ "url": "https://notes.example.com/api/" }],
+  "webhooks": { "newNote": { "post": { "responses": { "200": { "description": "OK" } } } } },
+  "paths": {
+    "/notes": {
+      "post": {
+        "operationId": "createNote",
+        "security": [{ "oauth": ["write"] }],
+        "requestBody": {
+          "content": {
+            "application/vnd.notes+json": {
+              "examples": {
+                "simple": { "$ref": "#/components/examples/SimpleNote" }
+              }
+            }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      },
+      "get": {
+        "parameters": [
+          { "name": "tags", "in": "query", "required": true, "schema": { "type": ["array", "null"], "items": { "type": "string" }, "examples": [["work"]] } },
+          { "name": "q", "in": "query", "required": true, "examples": { "one": { "value": "milk" } } },
+          { "$ref": "other.yaml#/components/parameters/Page" }
+        ],
+        "security": [{}, { "key": [] }],
+        "responses": { "200": { "description": "OK" } }
+      }
+    },
+    "/notes/{id}": {
+      "put": {
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "security": [{ "cookieKey": [] }],
+        "requestBody": {
+          "content": {
+            "application/xml": { "schema": { "type": "object" } }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      },
+      "patch": {
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "security": [{ "missing": [] }],
+        "requestBody": {
+          "content": {
+            "text/plain": { "example": "hello" }
+          }
+        },
+        "responses": { "200": { "description": "OK" } }
+      }
+    }
+  },
+  "components": {
+    "examples": {
+      "SimpleNote": { "value": { "title": "Shopping", "done": false } }
+    },
+    "securitySchemes": {
+      "oauth": { "type": "oauth2", "flows": {} },
+      "key": { "type": "apiKey", "in": "query", "name": "api_key" },
+      "cookieKey": { "type": "apiKey", "in": "cookie", "name": "sid" },
+      "mutual": { "type": "mutualTLS" }
+    }
+  }
+}

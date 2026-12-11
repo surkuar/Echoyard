@@ -1,8 +1,15 @@
 /** Trigger a browser download of `data` as a pretty-printed JSON file. */
 export function downloadJson(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], {
-    type: "application/json",
-  });
+  downloadText(filename, JSON.stringify(data, null, 2), "application/json");
+}
+
+/** Trigger a browser download of `text` as a file of the given type. */
+export function downloadText(
+  filename: string,
+  text: string,
+  type: string,
+): void {
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

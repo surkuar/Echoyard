@@ -101,6 +101,21 @@ export default function ImportDialog({
         }
         break;
       }
+      case "openapi": {
+        importCollection(plan.collection);
+        const { requests } = countNodes([plan.collection]);
+        lines.push(
+          `Imported "${plan.collection.name}" with ${plural(requests, "request")}.`,
+        );
+        const env = importEnvironment(
+          plan.environment.name,
+          plan.environment.variables,
+        );
+        lines.push(
+          `Its server and placeholders were added as the environment "${env.name}"${env.activated ? ", now active" : ". Select it to use them"}.`,
+        );
+        break;
+      }
       case "postman-environment": {
         const env = importEnvironment(
           plan.environment.name,
@@ -251,8 +266,9 @@ export default function ImportDialog({
                   }}
                 />
                 <p className="text-xs text-muted">
-                  Postman collections and environments (.json) and Echoyard
-                  backups. Up to {MAX_IMPORT_BYTES / 1024 / 1024} MB.
+                  Postman collections and environments, OpenAPI and Swagger
+                  (.json, .yaml) and Echoyard backups. Up to{" "}
+                  {MAX_IMPORT_BYTES / 1024 / 1024} MB.
                 </p>
               </div>
             ) : (
@@ -262,7 +278,7 @@ export default function ImportDialog({
                 onChange={(e) => setPasted(e.target.value)}
                 aria-label="Text to import"
                 placeholder={
-                  "Paste a cURL command, e.g. curl https://api.example.com/users -H 'Accept: application/json'\n\n…or the JSON of a Postman collection, environment or Echoyard backup."
+                  "Paste a cURL command, e.g. curl https://api.example.com/users -H 'Accept: application/json'\n\n…or a Postman collection or environment, an OpenAPI or Swagger document (JSON or YAML), or an Echoyard backup."
                 }
                 spellCheck={false}
                 className="h-48 w-full resize-y rounded-md border border-line-strong bg-transparent p-2 font-mono text-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"

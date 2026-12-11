@@ -20,7 +20,9 @@ import {
 } from "lucide-react";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import { toCurl } from "@/lib/codegen";
-import { downloadJson, safeFilename } from "@/lib/download";
+import { stringify as toYaml } from "yaml";
+import { downloadJson, downloadText, safeFilename } from "@/lib/download";
+import { toOpenApi } from "@/lib/formats/openapi";
 import { toPostman } from "@/lib/formats/postman";
 import type { CollectionFolder, CollectionNode } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
@@ -199,6 +201,21 @@ function TreeNode({
                 toPostman(node as CollectionFolder),
               ),
           },
+          ...(["yaml", "json"] as const).map((format) => ({
+            label: `Export as OpenAPI 3.0 (${format.toUpperCase()})`,
+            title:
+              "Download a basic OpenAPI 3.0 description of these requests: paths, parameters, example bodies and auth",
+            icon: <Download className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              const { doc } = toOpenApi(
+                node as CollectionFolder,
+                variableMap(selectActiveEnvironment(useAppStore.getState())),
+              );
+              const file = `${safeFilename(name)}.openapi.${format}`;
+              if (format === "json") downloadJson(file, doc);
+              else downloadText(file, toYaml(doc), "application/yaml");
+            },
+          })),
         ]
       : []),
     {
