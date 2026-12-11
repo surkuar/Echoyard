@@ -123,6 +123,8 @@ export interface AppState {
   addCollection: (name: string) => string;
   importCollection: (collection: CollectionFolder) => void;
   addFolder: (parentId: string, name: string) => string;
+  /** Add an empty request to a folder and open it. Returns its id. */
+  addRequest: (folderId: string, name?: string) => string;
   renameItem: (id: string, name: string) => void;
   deleteItem: (id: string) => void;
   duplicateItem: (id: string) => void;
@@ -446,6 +448,19 @@ export const useAppStore = create<AppState>()(
             collections: insertNode(s.collections, parentId, folder),
           }));
           return folder.id;
+        },
+        addRequest: (folderId, name = "New request") => {
+          const id = uid();
+          const request = newRequest({ name });
+          set((s) => ({
+            collections: insertNode(s.collections, folderId, {
+              id,
+              type: "request",
+              request: { ...request, savedId: id },
+            }),
+          }));
+          requestOpen({ kind: "request", id });
+          return id;
         },
         renameItem: (id, name) =>
           set((s) => ({

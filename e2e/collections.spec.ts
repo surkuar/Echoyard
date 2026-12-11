@@ -98,6 +98,49 @@ test("save, reopen, update and organise requests in collections", async ({
   ).toBeVisible();
 });
 
+test("adds a new request inside a collection and a folder", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "New collection" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Shop");
+  await page.keyboard.press("Enter");
+
+  // The + on a collection row adds a request and opens it, ready to name.
+  await item(page, "Shop").hover();
+  await page.getByRole("button", { name: "Add request to Shop" }).click();
+  await page
+    .getByRole("textbox", { name: "Name", exact: true })
+    .fill("List products");
+  await page.keyboard.press("Enter");
+  await expect(
+    item(page, "Shop").getByRole("treeitem", { name: "List products" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Request name")).toHaveValue("List products");
+  await expect(page.getByLabel("Request URL")).toHaveValue("");
+  await page.getByLabel("Request URL").fill(`${ECHO}/products`);
+  await page.keyboard.press("ControlOrMeta+s");
+  await expect(page.getByText("Unsaved changes")).toBeHidden();
+
+  // Folders have it in their actions menu too.
+  await item(page, "Shop").hover();
+  await page.getByRole("button", { name: "Actions for Shop" }).click();
+  await page.getByRole("menuitem", { name: "Add folder" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Orders");
+  await page.keyboard.press("Enter");
+  await item(page, "Orders").hover();
+  await page.getByRole("button", { name: "Actions for Orders" }).click();
+  await page.getByRole("menuitem", { name: "Add request" }).click();
+  await page.keyboard.press("Enter");
+  await expect(
+    item(page, "Orders").getByRole("treeitem", { name: "New request" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Request name")).toHaveValue("New request");
+
+  await page.reload();
+  await item(page, "List products").click();
+  await expect(page.getByLabel("Request URL")).toHaveValue(`${ECHO}/products`);
+});
+
 test("asks before unsaved edits are replaced by another request", async ({
   page,
 }) => {

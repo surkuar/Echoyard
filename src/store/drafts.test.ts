@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProxyResult } from "@/lib/types";
+import { findNode } from "@/lib/tree";
+import type { CollectionFolder, ProxyResult } from "@/lib/types";
 import { isDraftDirty, selectSending, useAppStore } from "./useAppStore";
 
 const initial = useAppStore.getState();
@@ -170,5 +171,39 @@ describe("sent drafts (#12)", () => {
     expect(isDraftDirty(store())).toBe(false);
     store().setUrl("https://scratch.test/more");
     expect(isDraftDirty(store())).toBe(true);
+  });
+});
+
+describe("adding a request to a folder", () => {
+  it("creates an empty request in the folder and opens it", () => {
+    const collection = store().addCollection("C");
+    const folder = store().addFolder(collection, "F");
+    const id = store().addRequest(folder);
+
+    const parent = findNode(store().collections, folder) as CollectionFolder;
+    expect(parent.children.map((c) => c.id)).toEqual([id]);
+    const node = findNode(store().collections, id);
+    expect(node?.type === "request" && node.request.name).toBe("New request");
+    expect(store().draft.savedId).toBe(id);
+    expect(store().draft.url).toBe("");
+    expect(isDraftDirty(store())).toBe(false);
+
+    store().renameItem(id, "List users");
+    expect(store().draft.name).toBe("List users");
+    expect(isDraftDirty(store())).toBe(false);
+  });
+
+  it("asks before replacing unsaved edits, but still adds the request", () => {
+    const { a } = seed();
+    store().openRequest(a);
+    store().setUrl("https://a.test/edited");
+    const collection = store().collections[0].id;
+    const id = store().addRequest(collection);
+
+    expect(findNode(store().collections, id)).toBeDefined();
+    expect(store().pendingOpen).toEqual({ kind: "request", id });
+    expect(store().draft.url).toBe("https://a.test/edited");
+    store().continueOpen();
+    expect(store().draft.savedId).toBe(id);
   });
 });

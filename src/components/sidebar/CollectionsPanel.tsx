@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Copy,
   Download,
+  FilePlus,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -184,6 +185,7 @@ function TreeNode({
   const activeId = useAppStore((s) => s.draft.savedId);
   const openRequest = useAppStore((s) => s.openRequest);
   const addFolder = useAppStore((s) => s.addFolder);
+  const addRequest = useAppStore((s) => s.addRequest);
   const renameItem = useAppStore((s) => s.renameItem);
   const deleteItem = useAppStore((s) => s.deleteItem);
   const duplicateItem = useAppStore((s) => s.duplicateItem);
@@ -196,9 +198,20 @@ function TreeNode({
   const name = isFolder ? node.name : node.request.name;
   const open = isFolder && !collapsed.has(node.id);
 
+  const onAddRequest = () => {
+    const id = addRequest(node.id);
+    toggle(node.id, true);
+    setRenaming(id);
+  };
+
   const menu: MenuItem[] = [
     ...(isFolder
       ? [
+          {
+            label: "Add request",
+            icon: <FilePlus className="h-3.5 w-3.5" />,
+            onSelect: onAddRequest,
+          },
           {
             label: "Add folder",
             icon: <FolderPlus className="h-3.5 w-3.5" />,
@@ -388,11 +401,26 @@ function TreeNode({
             </button>
           </span>
         ) : (
-          <Menu
-            items={menu}
-            label={`Actions for ${name}`}
-            className="opacity-0 group-hover:opacity-100 focus-within:opacity-100"
-          />
+          <>
+            {isFolder && (
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onAddRequest();
+                }}
+                aria-label={`Add request to ${name}`}
+                title="Add request"
+                className="shrink-0 rounded p-0.5 text-zinc-500 opacity-0 group-hover:opacity-100 hover:bg-zinc-200 hover:text-zinc-800 focus:opacity-100 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+            )}
+            <Menu
+              items={menu}
+              label={`Actions for ${name}`}
+              className="opacity-0 group-hover:opacity-100 focus-within:opacity-100"
+            />
+          </>
         )}
       </div>
 
