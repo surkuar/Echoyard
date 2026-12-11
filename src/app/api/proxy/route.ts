@@ -3,7 +3,12 @@ import {
   DEFAULT_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
 } from "@/lib/timeout";
-import { cookieHeaderFor, parseSetCookie, type JarCookie } from "@/lib/cookies";
+import {
+  cookieHeaderFor,
+  mergeCookies,
+  parseSetCookie,
+  type JarCookie,
+} from "@/lib/cookies";
 import {
   HTTP_METHODS,
   type HttpMethod,
@@ -310,7 +315,7 @@ export async function POST(request: Request) {
     }
 
     const fromJar = cookieHeaderFor(next, jar);
-    const cookie = [userCookie, fromJar].filter(Boolean).join("; ");
+    const cookie = mergeCookies(userCookie, fromJar);
     if (cookie) headers.set("cookie", cookie);
     else headers.delete("cookie");
 

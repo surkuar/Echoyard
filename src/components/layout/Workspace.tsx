@@ -12,6 +12,7 @@ import Sidebar from "./Sidebar";
 import RequestPane from "@/components/request/RequestPane";
 import ResponsePane from "@/components/response/ResponsePane";
 import FolderAuthDialog from "@/components/sidebar/FolderAuthDialog";
+import CookieJarDialog from "@/components/cookies/CookieJarDialog";
 
 /** The 3-pane workspace: sidebar | (request builder / response viewer). */
 export default function Workspace() {
@@ -126,6 +127,7 @@ export default function Workspace() {
         </main>
       </div>
       <FolderAuthDialog />
+      <CookieJarDialog />
     </div>
   );
 }

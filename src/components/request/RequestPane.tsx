@@ -106,7 +106,11 @@ export default function RequestPane() {
         null
       );
     if (t === "Settings")
-      return draft.followRedirects === false || draft.timeoutMs ? "•" : null;
+      return draft.followRedirects === false ||
+        draft.timeoutMs ||
+        draft.sendCookies === false
+        ? "•"
+        : null;
     return null;
   };
 
@@ -319,6 +323,24 @@ export default function RequestPane() {
             <p className="pl-6 text-xs text-muted">
               When off, a 3xx response is shown as is, with its Location and
               cookies. When on, cookies set along the way are still listed.
+            </p>
+            <label className="mt-4 flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={draft.sendCookies !== false}
+                onChange={(e) =>
+                  updateDraft({
+                    sendCookies: e.target.checked ? undefined : false,
+                  })
+                }
+                className="accent-brand-500"
+              />
+              Send cookies from the cookie jar
+            </label>
+            <p className="pl-6 text-xs text-muted">
+              Cookies that earlier responses set for this domain and path are
+              added as a Cookie header, unless this request sets its own.
+              Cookies this response sets are always kept.
             </p>
             <label className="mt-4 flex items-center gap-2">
               <span className="w-56">Timeout for this request (ms)</span>

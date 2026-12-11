@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   ArchiveRestore,
+  Cookie,
   DatabaseBackup,
   Globe,
   Monitor,
@@ -46,6 +47,8 @@ export default function Header() {
   const setActive = useAppStore((s) => s.setActiveEnvironment);
   const mockServers = useAppStore((s) => s.mockServers);
   const [managing, setManaging] = useState(false);
+  const cookieCount = useAppStore((s) => s.cookieJar.length);
+  const openCookies = useAppStore((s) => s.openCookieManager);
   const [restoring, setRestoring] = useState(false);
   const activeEnv = environments.find((e) => e.id === activeId);
   const mockServer = activeEnv?.mock?.serverId
@@ -102,6 +105,19 @@ export default function Header() {
           title="Manage environments"
         >
           <Settings2 className="h-4 w-4" />
+        </button>
+        <button
+          onClick={() => openCookies(true)}
+          className="relative rounded-md p-2 text-fg-soft hover:bg-hover"
+          aria-label="Manage cookies"
+          title="Manage cookies: the cookies responses set, sent with later requests"
+        >
+          <Cookie className="h-4 w-4" />
+          {cookieCount > 0 && (
+            <span className="absolute top-0.5 right-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-center text-[9px] leading-3.5 font-semibold text-white">
+              {cookieCount}
+            </span>
+          )}
         </button>
 
         <div

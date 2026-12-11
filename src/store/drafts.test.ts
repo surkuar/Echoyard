@@ -316,3 +316,87 @@ describe("inherited auth (#54)", () => {
     expect(store().folderAuthId).toBeNull();
   });
 });
+
+describe("cookie jar (#25)", () => {
+  let sent: { headers: [string, string][] }[] = [];
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal("window", { location: { origin: "http://localhost" } });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: { body: string }) => {
+        const req = JSON.parse(init.body);
+        sent.push(req);
+        return {
+          json: async () => ({
+            ok: true,
+            status: 200,
+            statusText: "OK",
+            headers: [],
+            cookies: [
+              {
+                name: "sid",
+                value: `s${sent.length}`,
+                path: "/",
+                httpOnly: true,
+                secure: false,
+              },
+            ],
+            body: "",
+            bodyEncoding: "utf8",
+            contentType: "",
+            sizeBytes: 0,
+            timeMs: 1,
+            url: req.url,
+          }),
+        };
+      }),
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const cookieOf = (i: number) =>
+    sent[i].headers.find(([k]) => k.toLowerCase() === "cookie")?.[1];
+
+  it("keeps cookies from responses and sends them with later requests", async () => {
+    store().newDraft();
+    store().setUrl("https://api.test/login");
+    await store().send();
+    expect(cookieOf(0)).toBeUndefined();
+    expect(store().cookieJar).toMatchObject([
+      { name: "sid", value: "s1", domain: "api.test", hostOnly: true },
+    ]);
+
+    store().setUrl("https://api.test/me");
+    await store().send();
+    expect(cookieOf(1)).toBe("sid=s1");
+    expect(store().cookieJar).toHaveLength(1);
+    expect(store().cookieJar[0].value).toBe("s2");
+
+    // Another host doesn't get them.
+    store().setUrl("https://other.test/");
+    await store().send();
+    expect(cookieOf(2)).toBeUndefined();
+
+    // Turned off for this request, or replaced by its own Cookie header.
+    store().setUrl("https://api.test/me");
+    store().updateDraft({ sendCookies: false });
+    await store().send();
+    expect(cookieOf(3)).toBeUndefined();
+    store().updateDraft({
+      sendCookies: undefined,
+      headers: [{ id: "h", key: "Cookie", value: "mine=1", enabled: true }],
+    });
+    await store().send();
+    expect(cookieOf(4)).toBe("mine=1");
+  });
+
+  it("opens the cookie manager and edits the jar", () => {
+    store().openCookieManager(true);
+    expect(store().cookieManagerOpen).toBe(true);
+    store().setCookieJar([]);
+    expect(store().cookieJar).toEqual([]);
+    store().openCookieManager(false);
+    expect(store().cookieManagerOpen).toBe(false);
+  });
+});

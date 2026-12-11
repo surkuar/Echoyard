@@ -5,6 +5,12 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { withEffectiveAuth } from "@/lib/auth";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
+import {
+  responseCookieSources,
+  storeCookies,
+  withJarCookies,
+  type StoredCookie,
+} from "@/lib/cookieJar";
 import type {
   AuthConfig,
   CollectionFolder,
@@ -196,6 +202,12 @@ export interface AppState {
   /** The folder or collection whose auth dialog is open (not persisted). */
   folderAuthId: string | null;
   editFolderAuth: (id: string | null) => void;
+  /** Cookies kept from responses and sent with later requests (#25). */
+  cookieJar: StoredCookie[];
+  setCookieJar: (jar: StoredCookie[]) => void;
+  /** Whether the Cookies dialog is open (not persisted). */
+  cookieManagerOpen: boolean;
+  openCookieManager: (open: boolean) => void;
   send: () => Promise<void>;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
@@ -735,6 +747,10 @@ export const useAppStore = create<AppState>()(
         sendingIds: [],
         folderAuthId: null,
         editFolderAuth: (id) => set({ folderAuthId: id }),
+        cookieJar: [],
+        setCookieJar: (jar) => set({ cookieJar: jar }),
+        cookieManagerOpen: false,
+        openCookieManager: (open) => set({ cookieManagerOpen: open }),
         send: async () => {
           // Record what was sent, even if the user switches requests or keeps
           // editing while it's in flight (#13).
@@ -770,6 +786,10 @@ export const useAppStore = create<AppState>()(
                 ),
               ),
             );
+            const withCookies =
+              sent.sendCookies === false
+                ? request
+                : withJarCookies(request, get().cookieJar);
             const plan = planMockRequest({
               url: request.url,
               method: request.method,
@@ -781,7 +801,7 @@ export const useAppStore = create<AppState>()(
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                ...request,
+                ...withCookies,
                 url: plan.url,
                 timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
               }),
@@ -789,6 +809,14 @@ export const useAppStore = create<AppState>()(
             });
             let result = (await res.json()) as ProxyResult;
             if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
+            if (result.ok && result.cookies.length) {
+              // A mock answers for the request's own URL.
+              const sources = responseCookieSources(
+                result,
+                plan.mock ? request.url : result.url,
+              );
+              set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) }));
+            }
             if (result.ok && sent.assertions?.length) {
               const tests = runAssertions(
                 sent.assertions,
@@ -843,6 +871,7 @@ export const useAppStore = create<AppState>()(
         activeEnvironmentId: s.activeEnvironmentId,
         collections: s.collections,
         history: s.history,
+        cookieJar: s.cookieJar,
       }),
       migrate: (persisted, version) => {
         const state = persisted as Partial<AppState>;

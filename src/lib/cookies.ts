@@ -78,3 +78,19 @@ export function cookieHeaderFor(url: URL, jar: JarCookie[]): string {
   }
   return [...pairs].map(([k, v]) => `${k}=${v}`).join("; ");
 }
+
+/**
+ * The request's Cookie header plus cookies set during redirects. A cookie
+ * set again by a redirect replaces the request's one of the same name, so
+ * a fresh session id isn't sent after a stale one.
+ */
+export function mergeCookies(user: string | null, fromJar: string): string {
+  const set = new Set(
+    fromJar ? fromJar.split("; ").map((p) => p.split("=")[0]) : [],
+  );
+  const kept = (user ?? "")
+    .split(";")
+    .map((p) => p.trim())
+    .filter((p) => p && !set.has(p.split("=")[0].trim()));
+  return [...kept, ...(fromJar ? [fromJar] : [])].join("; ");
+}

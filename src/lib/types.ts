@@ -86,6 +86,8 @@ export interface RequestDraft {
   followRedirects?: boolean;
   /** Give up after this many ms. Unset uses the default for all requests. */
   timeoutMs?: number;
+  /** Send matching cookies from the cookie jar (default true, #25). */
+  sendCookies?: boolean;
   /** Checks run on the response after each send (#48). */
   assertions?: Assertion[];
   /** Id of the collection item this draft was opened from or saved to. */

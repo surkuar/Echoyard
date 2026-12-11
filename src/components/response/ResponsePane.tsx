@@ -626,15 +626,29 @@ function RedirectChain({ result }: { result: ProxyResponse }) {
 }
 
 function CookiesView({ result }: { result: ProxyResponse }) {
+  const openCookies = useAppStore((s) => s.openCookieManager);
+  const manage = (
+    <button
+      type="button"
+      onClick={() => openCookies(true)}
+      className="text-brand-600 underline-offset-2 hover:underline dark:text-brand-400"
+    >
+      Manage cookies
+    </button>
+  );
   if (result.cookies.length === 0) {
     return (
       <p className="p-4 text-sm text-muted">
-        No cookies were set by this response.
+        No cookies were set by this response. {manage}
       </p>
     );
   }
   return (
     <div className="h-full overflow-auto">
+      <p className="px-3 pt-2 text-xs text-muted">
+        Saved to the cookie jar and sent with later requests to the same domain.{" "}
+        {manage}
+      </p>
       <table className="w-full text-xs">
         <thead className="text-left text-muted">
           <tr>

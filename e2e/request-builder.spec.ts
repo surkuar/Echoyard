@@ -202,3 +202,56 @@ test("checks assertions against the response (#48)", async ({ page }) => {
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText("2/3 passed")).toBeVisible();
 });
+
+test("keeps cookies in a jar and sends them with later requests", async ({
+  page,
+}) => {
+  // The echo server sets sid=abc123 and theme=dark on every response.
+  await page.getByLabel("Request URL").fill(`${ECHO}/login`);
+  await send(page);
+  expect((await echoed(page)).headers.cookie).toBeUndefined();
+  await page.getByRole("tab", { name: /Cookies/ }).click();
+  await expect(page.getByText("Saved to the cookie jar")).toBeVisible();
+  await expect(page.getByLabel("Manage cookies")).toContainText("2");
+
+  await page.getByLabel("Request URL").fill(`${ECHO}/me`);
+  await send(page);
+  await page.getByRole("tab", { name: /Body/ }).last().click();
+  expect((await echoed(page)).headers.cookie).toBe("sid=abc123; theme=dark");
+
+  // Edit and delete cookies in the Cookies dialog.
+  await page.getByLabel("Manage cookies").click();
+  const dialog = page.getByRole("dialog", { name: "Cookies" });
+  const domain = dialog.getByRole("region", { name: "Cookies for localhost" });
+  await expect(domain.getByRole("row")).toHaveCount(3);
+  await domain.getByLabel("Value of sid for localhost").fill("edited");
+  await domain.getByLabel("Delete theme for localhost").click();
+  await dialog.getByLabel("New cookie domain").fill("localhost");
+  await dialog.getByLabel("New cookie name").fill("extra");
+  await dialog.getByLabel("New cookie value").fill("1");
+  await dialog.getByRole("button", { name: "Add cookie" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The page reloads with the jar; the request sends the edited cookies.
+  await page.reload();
+  await page.getByLabel("Request URL").fill(`${ECHO}/me?status=201`);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText("201 Created")).toBeVisible();
+  expect((await echoed(page)).headers.cookie).toBe("sid=edited; extra=1");
+
+  // A request can opt out in its Settings tab.
+  await page.getByRole("tab", { name: /Settings/ }).click();
+  await page.getByLabel("Send cookies from the cookie jar").uncheck();
+  await page.getByLabel("Request URL").fill(`${ECHO}/me`);
+  await send(page);
+  expect((await echoed(page)).headers.cookie).toBeUndefined();
+
+  // Clear all, with a second click to confirm.
+  await page.getByLabel("Manage cookies").click();
+  await dialog.getByRole("button", { name: "Clear all" }).click();
+  await dialog
+    .getByRole("button", { name: "Click again to delete every cookie" })
+    .click();
+  await expect(dialog.getByText("No cookies yet")).toBeVisible();
+});

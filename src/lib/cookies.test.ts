@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cookieHeaderFor, parseSetCookie } from "./cookies";
+import { cookieHeaderFor, mergeCookies, parseSetCookie } from "./cookies";
 
 describe("parseSetCookie", () => {
   it("parses name, value and flags", () => {
@@ -66,5 +66,16 @@ describe("cookieHeaderFor", () => {
     expect(cookieHeaderFor(new URL("https://api.x.test/admin/x"), jar)).toBe(
       "d=1; p=1; s=1",
     );
+  });
+});
+
+describe("mergeCookies", () => {
+  it("lets cookies set during redirects replace the request's own", () => {
+    expect(mergeCookies("sid=old; theme=dark", "sid=new")).toBe(
+      "theme=dark; sid=new",
+    );
+    expect(mergeCookies("a=1", "")).toBe("a=1");
+    expect(mergeCookies(null, "b=2")).toBe("b=2");
+    expect(mergeCookies(null, "")).toBe("");
   });
 });
