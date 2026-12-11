@@ -224,7 +224,8 @@ function TreeNode({
     ...(isRoot
       ? [
           {
-            label: "Export as Postman",
+            label: "Export collection",
+            hint: "Postman v2.1 JSON",
             icon: <Download className="h-3.5 w-3.5" />,
             onSelect: () =>
               downloadJson(

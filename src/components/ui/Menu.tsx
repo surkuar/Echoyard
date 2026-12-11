@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 export interface MenuItem {
   label: string;
   icon?: ReactNode;
+  /** Small secondary line under the label, e.g. a file format. */
+  hint?: string;
   onSelect: () => void;
   danger?: boolean;
 }
@@ -76,7 +78,12 @@ export default function Menu({
               )}
             >
               {item.icon}
-              {item.label}
+              <span className="flex flex-col">
+                {item.label}
+                {item.hint && (
+                  <span aria-hidden className="text-[11px] text-muted">
+                    {item.hint}
+                  </span>
                 )}
               </span>
             </button>

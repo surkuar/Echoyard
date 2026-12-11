@@ -207,7 +207,7 @@ test("collections export to and import from Postman JSON", async ({ page }) => {
   await item(page, "Round trip").hover();
   await page.getByRole("button", { name: "Actions for Round trip" }).click();
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("menuitem", { name: "Export as Postman" }).click();
+  await page.getByRole("menuitem", { name: "Export collection" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toBe(
     "Round_trip.postman_collection.json",
