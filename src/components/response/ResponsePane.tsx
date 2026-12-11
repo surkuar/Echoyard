@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  CircleCheck,
+  CircleX,
   ChevronsDownUp,
   ChevronsUpDown,
   Clock,
@@ -24,9 +26,13 @@ import {
   parseJson,
   type Json,
 } from "@/lib/jsonTree";
-import type { ProxyResponse } from "@/lib/types";
+import type { ProxyResponse, TestResult } from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
-import { selectSending, useAppStore } from "@/store/useAppStore";
+import {
+  selectActiveEnvironment,
+  selectSending,
+  useAppStore,
+} from "@/store/useAppStore";
 import CodeEditor, { type CodeLanguage } from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
 import MockRouteDialog, {
@@ -41,9 +47,8 @@ import {
   responseFilename,
   type PreviewKind,
 } from "@/lib/responseFile";
-import { selectActiveEnvironment } from "@/store/useAppStore";
 
-const TABS = ["Body", "Headers", "Cookies"] as const;
+const TABS = ["Body", "Headers", "Cookies", "Tests"] as const;
 type Tab = (typeof TABS)[number];
 type View = "pretty" | "raw" | "preview";
 
@@ -98,6 +103,11 @@ export default function ResponsePane() {
     );
   }
 
+  const tests = result.tests?.length ? result.tests : undefined;
+  const passed = tests?.filter((t) => t.passed).length ?? 0;
+  // A response without assertions has no Tests tab: show its body instead.
+  const view: Tab = tab === "Tests" && !tests ? "Body" : tab;
+
   return (
     <div className={cn("flex h-full flex-col", sending && "opacity-60")}>
       <div className="flex items-center justify-between border-b border-line px-3">
@@ -106,19 +116,31 @@ export default function ResponsePane() {
           role="tablist"
           aria-label="Response"
         >
-          {TABS.map((t) => (
+          {TABS.filter((t) => t !== "Tests" || tests).map((t) => (
             <button
               key={t}
               role="tab"
-              aria-selected={tab === t}
+              aria-selected={view === t}
               onClick={() => setTab(t)}
-              className={tabClass(tab === t)}
+              className={tabClass(view === t)}
             >
               {t}
               {t === "Headers" && ` (${result.headers.length})`}
               {t === "Cookies" &&
                 result.cookies.length > 0 &&
                 ` (${result.cookies.length})`}
+              {t === "Tests" && tests && (
+                <span
+                  className={cn(
+                    "tabular ml-1 font-semibold",
+                    passed === tests.length
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-rose-600 dark:text-rose-400",
+                  )}
+                >
+                  {passed}/{tests.length}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -191,7 +213,7 @@ export default function ResponsePane() {
       />
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {tab === "Body" && (
+        {view === "Body" && (
           // Reset search/collapse state for each new response.
           <BodyView
             key={`${result.url}|${result.timeMs}|${result.sizeBytes}`}
@@ -218,6 +240,7 @@ export default function ResponsePane() {
           </div>
         )}
         {tab === "Cookies" && <CookiesView result={result} />}
+        {view === "Tests" && tests && <TestsView tests={tests} />}
       </div>
     </div>
   );
@@ -593,5 +616,39 @@ function CookiesView({ result }: { result: ProxyResponse }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function TestsView({ tests }: { tests: TestResult[] }) {
+  return (
+    <ul className="h-full overflow-auto text-xs" aria-label="Test results">
+      {tests.map((t) => (
+        <li
+          key={t.id}
+          className="flex items-start gap-2 border-b border-line-faint px-3 py-1.5"
+        >
+          {t.passed ? (
+            <CircleCheck
+              className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500"
+              aria-label="Passed"
+            />
+          ) : (
+            <CircleX
+              className="mt-px h-3.5 w-3.5 shrink-0 text-rose-500"
+              aria-label="Failed"
+            />
+          )}
+          <span className="font-mono font-medium break-all">{t.name}</span>
+          <span
+            className={cn(
+              "ml-auto shrink-0 pl-3 text-right break-all",
+              t.passed ? "text-muted" : "text-rose-600 dark:text-rose-400",
+            )}
+          >
+            {t.message}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

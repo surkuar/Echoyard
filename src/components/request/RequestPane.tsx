@@ -27,12 +27,20 @@ import {
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
+import AssertionsEditor from "./AssertionsEditor";
 import BodyEditor from "./BodyEditor";
 import CodeDrawer from "./CodeDrawer";
 import SaveDialog from "./SaveDialog";
 import UnsavedChangesDialog from "./UnsavedChangesDialog";
 
-const TABS = ["Params", "Auth", "Headers", "Body", "Settings"] as const;
+const TABS = [
+  "Params",
+  "Auth",
+  "Headers",
+  "Body",
+  "Assertions",
+  "Settings",
+] as const;
 type Tab = (typeof TABS)[number];
 
 export default function RequestPane() {
@@ -93,6 +101,11 @@ export default function RequestPane() {
       return draft.headers.filter((h) => h.enabled && h.key).length || null;
     if (t === "Auth") return draft.auth.type === "none" ? null : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
+    if (t === "Assertions")
+      return (
+        draft.assertions?.filter((a) => a.enabled && a.target.trim()).length ||
+        null
+      );
     if (t === "Settings")
       return draft.followRedirects === false || draft.timeoutMs ? "•" : null;
     return null;
@@ -282,6 +295,13 @@ export default function RequestPane() {
           />
         )}
         {tab === "Body" && <BodyEditor />}
+        {tab === "Assertions" && (
+          <AssertionsEditor
+            rows={draft.assertions ?? []}
+            onChange={(assertions) => updateDraft({ assertions })}
+            variables={vars}
+          />
+        )}
         {tab === "Settings" && (
           <div className="flex max-w-xl flex-col gap-1 text-sm">
             <label className="flex items-center gap-2">

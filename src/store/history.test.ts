@@ -68,4 +68,16 @@ describe("addToHistory", () => {
     expect(small.bodyDropped).toBeUndefined();
     expect(small.request.body.raw).toBe("{}");
   });
+
+  it("keeps a summary of the assertions (#48)", () => {
+    const [entry] = addToHistory([], newRequest(), {
+      ...ok,
+      tests: [
+        { id: "a", name: "res.status eq 201", passed: true, message: "" },
+        { id: "b", name: "res.body isDefined", passed: false, message: "" },
+      ],
+    });
+    expect(entry.tests).toEqual({ passed: 1, total: 2 });
+    expect(addToHistory([], newRequest(), ok)[0].tests).toBeUndefined();
+  });
 });
