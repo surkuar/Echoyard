@@ -38,6 +38,7 @@
   --ey-syn-punct: #8a8a96;
   --ey-syn-tag: #c0306b;
   --ey-mark: #fde68a;
+  --ey-selection: color-mix(in oklab, var(--color-brand-500) 25%, transparent);
 
   --ey-shadow: 0 1px 2px rgb(16 16 24 / 0.06), 0 8px 24px rgb(16 16 24 / 0.08);
 }
@@ -68,6 +69,8 @@
   --ey-syn-punct: #6f6f7c;
   --ey-syn-tag: #f9a8d4;
   --ey-mark: #a16207;
+  /* Strong enough to read against the near-black surfaces. */
+  --ey-selection: color-mix(in oklab, var(--color-brand-400) 55%, transparent);
 
   --ey-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px rgb(0 0 0 / 0.5);
 }
@@ -131,7 +134,7 @@
     @apply bg-canvas font-sans text-fg;
   }
   ::selection {
-    @apply bg-brand-500/25;
+    background: var(--ey-selection);
   }
   :focus-visible {
     @apply outline-2 outline-offset-1 outline-brand-500;
@@ -173,7 +176,7 @@
 .ey-code .cm-editor .cm-selectionBackground,
 .ey-code .cm-editor.cm-focused .cm-selectionBackground,
 .ey-code .cm-editor .cm-content ::selection {
-  background: color-mix(in oklab, var(--color-brand-500) 22%, transparent);
+  background: var(--ey-selection);
 }
 .ey-code .cm-editor .cm-placeholder {
   color: var(--ey-subtle);
