@@ -177,3 +177,28 @@ test("typing {{ offers variable names, and dynamic ones get a fresh value (#29, 
   const body = await echoed(page);
   expect(body.headers["x-id"]).toMatch(/^[0-9a-f-]{36}$/);
 });
+
+test("checks assertions against the response (#48)", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/search?q=cats`);
+  await page.getByRole("tab", { name: /Assertions/ }).click();
+  await page.getByLabel("Assertion target 1").fill("res.status");
+  await page.getByLabel("Assertion expected value 1").fill("200");
+  await page.getByLabel("Assertion target 2").fill("res.body.query.q");
+  await page.getByLabel("Assertion expected value 2").fill("dogs");
+  await page.getByLabel("Assertion target 3").fill("res.body.query");
+  await page.getByLabel("Assertion operator 3").selectOption("isType");
+  await page.getByLabel("Assertion expected value 3").fill("object");
+  await expect(page.getByRole("tab", { name: "Assertions 3" })).toBeVisible();
+  await send(page);
+
+  const tab = page.getByRole("tab", { name: /^Tests/ });
+  await expect(tab).toHaveText("Tests2/3");
+  await tab.click();
+  const results = page.getByRole("list", { name: "Test results" });
+  await expect(results.getByRole("listitem")).toHaveCount(3);
+  await expect(results.getByRole("listitem").nth(1)).toContainText(
+    'res.body.query.q eq dogsgot "cats"',
+  );
+  await page.getByRole("tab", { name: "History" }).click();
+  await expect(page.getByText("2/3 passed")).toBeVisible();
+});
