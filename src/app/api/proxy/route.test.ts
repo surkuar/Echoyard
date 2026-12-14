@@ -3,7 +3,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ProxyError, ProxyRequest, ProxyResponse } from "@/lib/types";
-import { POST, readLimited } from "./route";
+import { readLimited } from "@/lib/execute";
+import { POST } from "./route";
 
 let server: http.Server;
 let base: string;

@@ -99,9 +99,56 @@ environments/
 - A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Keys Echoyard doesn't use (`docs`, `tags`, scripts) are kept, but comments are lost from a file it has to rewrite.
 - History, cookies, global variables and mock servers stay where they were.
 
+## Command line
+
+Run a collection's requests and assertions without the browser, for example in CI:
+
+```bash
+node bin/echoyard.mjs run ../my-api/echoyard --env Local --var token="$API_TOKEN"
+```
+
+(`npm run echoyard -- run ...` does the same.) The collection is a workspace folder, an Echoyard backup, or a Postman, OpenAPI, Insomnia or HAR file. `--env` takes a Postman or workspace environment file, or the name of an environment in the collection.
+
+| Option                         | What it does                                              |
+| ------------------------------ | --------------------------------------------------------- |
+| `--var name=value`             | Set a variable, e.g. a secret (repeatable)                |
+| `--folder name`                | Run one collection or folder (`Collection/Folder`)        |
+| `--data rows.csv`              | One iteration per CSV or JSON row                         |
+| `--iterations n`, `--delay ms` | Repeat the run; wait between requests                     |
+| `--reporter junit\|json\|html` | A report, on standard output or in the `-o` file          |
+| `--bail`                       | Stop at the first failure                                 |
+| `--timeout ms`, `--insecure`   | Default timeout; don't check TLS certificates             |
+| `--no-mock`                    | Send to the real API although the environment uses a mock |
+
+The exit status is 0 when everything passed, 1 when a request couldn't be sent or an assertion failed, and 2 when the run couldn't start. A request with no assertions passes whatever status it gets. Requests are sent as in the app (inherited auth, variables, cookies, network settings from `.echoyard/settings.json`), except that files can't be attached and mock servers aren't run. Secrets aren't in workspace files or backups, so pass them with `--var` and refer to them as `{{token}}`.
+
+In GitHub Actions, with a workspace folder `echoyard/` in your repository:
+
+```yaml
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: surkuar/Echoyard
+          path: .echoyard-cli
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev
+        working-directory: .echoyard-cli
+      - run: >
+          node .echoyard-cli/bin/echoyard.mjs run echoyard --env CI
+          --var token="$API_TOKEN" --reporter junit -o report.xml
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
 ## How it works
 
-- **`/api/proxy`** (`src/app/api/proxy/route.ts`) is a server-side execution engine. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.
+- **`/api/proxy`** is the way into the server-side execution engine (`src/lib/execute.ts`), which the command line uses too. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.
 - **`/api/mock/<server>/...`** serves mock servers to Echoyard and to any other HTTP client (with CORS headers). Mock servers are managed through `/api/mocks` and saved in `.echoyard/mocks.json` (set `ECHOYARD_DATA_DIR` to store them elsewhere).
 - **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`. With a workspace folder, `src/store/workspaceSync.ts` keeps it and the files in step through `/api/workspace`.
 - **UI** is a 3-pane workspace: sidebar, request builder, and response viewer with a draggable split and a dark/light toggle.

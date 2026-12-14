@@ -10,7 +10,7 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     coverage: {
       provider: "v8",
-      include: ["src/lib/**", "src/app/api/**"],
+      include: ["src/lib/**", "src/app/api/**", "src/cli/**"],
       exclude: ["**/*.test.ts", "**/__fixtures__/**", "src/lib/types.ts"],
       reporter: ["text", "lcov"],
       thresholds: { lines: 80, functions: 80, branches: 75, statements: 80 },

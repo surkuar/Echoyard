@@ -55,6 +55,8 @@ export interface Workspace extends WorkspaceData {
   version: string;
   /** Files that couldn't be read, and why. */
   warnings: string[];
+  /** How many of them should have held something but couldn't be read. */
+  broken: number;
 }
 
 /** Where the workspace is, or undefined to keep data in the browser. */
@@ -127,6 +129,7 @@ async function scan(root: string): Promise<Scan> {
   const listing = new Map<string, Entry[]>();
   const owned = new Map<string, string>();
   const hash = createHash("sha256");
+  let broken = 0;
 
   const entries = async (rel: string): Promise<Entry[]> => {
     let found;
@@ -162,6 +165,7 @@ async function scan(root: string): Promise<Scan> {
     } catch (err) {
       const why = (err as Error).message.split("\n")[0];
       hash.update(`${rel}\0unreadable\0${why}\0`);
+      broken++;
       warnings.push(`${rel} couldn't be read: ${why}`);
       return undefined;
     }
@@ -310,6 +314,7 @@ async function scan(root: string): Promise<Scan> {
       try {
         request = requestFromContent(rid, r.file, r.name);
       } catch (err) {
+        broken++;
         warnings.push(
           `${r.file.rel} couldn't be read: ${(err as Error).message}`,
         );
@@ -358,6 +363,7 @@ async function scan(root: string): Promise<Scan> {
       collections,
       environments,
       warnings,
+      broken,
       version: hash.digest("hex").slice(0, 32),
     },
     files,

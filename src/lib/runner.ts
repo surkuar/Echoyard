@@ -366,6 +366,64 @@ export function toJUnit(report: RunReport): string {
   return lines.join("\n");
 }
 
+/** The report as one self-contained HTML page. */
+export function toHtml(report: RunReport): string {
+  const t = report.totals;
+  const rows = report.results.map((r) => {
+    const failed = r.tests.filter((x) => !x.passed);
+    const notes = [
+      ...(r.error ? [r.error] : []),
+      ...failed.map((x) => `${x.name}: ${x.message}`),
+    ];
+    const cells = [
+      r.passed ? "Passed" : "Failed",
+      `${r.method} ${[...r.path, r.name].join(" / ")}`,
+      ...(report.iterations > 1 ? [String(r.iteration)] : []),
+      r.status === undefined ? "" : String(r.status),
+      `${Math.round(r.timeMs)} ms`,
+      r.tests.length
+        ? `${r.tests.length - failed.length}/${r.tests.length}`
+        : "",
+    ];
+    return `<tr class="${r.passed ? "pass" : "fail"}">${cells.map((c) => `<td>${xml(c)}</td>`).join("")}<td>${notes.map(xml).join("<br>")}</td></tr>`;
+  });
+  const heads = [
+    "Result",
+    "Request",
+    ...(report.iterations > 1 ? ["Iteration"] : []),
+    "Status",
+    "Time",
+    "Assertions",
+    "Failures",
+  ];
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>${xml(report.name)}: run report</title>
+<style>
+body { font: 14px system-ui, sans-serif; margin: 2rem; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; }
+.pass td:first-child { color: #15803d; }
+.fail td:first-child { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>${xml(report.name)}</h1>
+<p>${xml(report.environment ?? "No environment")}, ${xml(report.startedAt)}</p>
+<p>${t.requests} requests, ${t.failed} failed. ${t.assertions} assertions, ${t.assertions - t.assertionsPassed} failed.${report.stopped ? " Stopped early." : ""}</p>
+<table>
+<thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead>
+<tbody>
+${rows.join("\n")}
+</tbody>
+</table>
+</body>
+</html>
+`;
+}
+
 /** File name for a report, e.g. "shop-run-2026-12-11.xml". */
 export function reportFilename(
   name: string,

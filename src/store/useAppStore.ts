@@ -1,17 +1,12 @@
 "use client";
 
-import { runAssertions, summarize } from "@/lib/assertions";
+import { summarize } from "@/lib/assertions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { withEffectiveAuth } from "@/lib/auth";
-import { variablesError } from "@/lib/graphql";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
-import {
-  responseCookieSources,
-  storeCookies,
-  withJarCookies,
-  type StoredCookie,
-} from "@/lib/cookieJar";
+import { storeCookies, type StoredCookie } from "@/lib/cookieJar";
+import { sendDraft } from "@/lib/sendDraft";
 import type {
   AuthConfig,
   CollectionFolder,
@@ -50,12 +45,7 @@ import {
 } from "@/lib/responseStore";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
-import {
-  interpolate,
-  layeredVariableMap,
-  variableLayers,
-  withDynamicVariables,
-} from "@/lib/variables";
+import { layeredVariableMap, variableLayers } from "@/lib/variables";
 import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import type { SnippetLanguage } from "@/lib/codegen";
@@ -641,55 +631,43 @@ export const useAppStore = create<AppState>()(
         signal?: AbortSignal,
       ): Promise<ProxyResult> => {
         const scoped = layeredVariableMap(variableLayers(scope(sent, env)));
-        const vars = { ...scoped, ...extra };
-        const { body, method } = sent;
-        if (body.mode === "graphql" && method !== "GET" && method !== "HEAD") {
-          const error = variablesError(
-            interpolate(body.graphql?.variables ?? "", vars),
-          );
-          // Not sent: the server would only answer with a parse error.
-          if (error) return { ok: false, error, timeMs: 0 };
-        }
-        await flushMockSyncs();
-        const request = await attachFileData(
-          buildProxyRequest(sent, withDynamicVariables(vars)),
+        return sendDraft(
+          sent,
+          { ...scoped, ...extra },
+          {
+            cookies: () => get().cookieJar,
+            keepCookies: (sources) =>
+              set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) })),
+            transport: async (request) => {
+              await flushMockSyncs();
+              const withFiles = await attachFileData(request);
+              const plan = planMockRequest({
+                url: request.url,
+                method: request.method,
+                settings: env?.mock,
+                servers: get().mockServers,
+                origin: window.location.origin,
+              });
+              const res = await fetch("/api/proxy", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...withFiles,
+                  url: plan.url,
+                  timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
+                }),
+                signal,
+              });
+              const result = (await res.json()) as ProxyResult;
+              if (!result.ok || !plan.mock) return { result };
+              // A mock answers for the request's own URL.
+              return {
+                result: { ...result, mock: plan.mock },
+                cookieUrl: request.url,
+              };
+            },
+          },
         );
-        const withCookies =
-          sent.sendCookies === false
-            ? request
-            : withJarCookies(request, get().cookieJar);
-        const plan = planMockRequest({
-          url: request.url,
-          method: request.method,
-          settings: env?.mock,
-          servers: get().mockServers,
-          origin: window.location.origin,
-        });
-        const res = await fetch("/api/proxy", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            ...withCookies,
-            url: plan.url,
-            timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
-          }),
-          signal,
-        });
-        let result = (await res.json()) as ProxyResult;
-        if (result.ok && plan.mock) result = { ...result, mock: plan.mock };
-        if (result.ok && result.cookies.length) {
-          // A mock answers for the request's own URL.
-          const sources = responseCookieSources(
-            result,
-            plan.mock ? request.url : result.url,
-          );
-          set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) }));
-        }
-        if (result.ok && sent.assertions?.length) {
-          const tests = runAssertions(sent.assertions, result, vars);
-          if (tests.length) result = { ...result, tests };
-        }
-        return result;
       };
 
       /** Apply `fn` to every open tab's draft, the active one included. */
