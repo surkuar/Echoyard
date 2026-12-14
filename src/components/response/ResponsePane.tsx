@@ -27,14 +27,14 @@ import {
   parseJson,
   type Json,
 } from "@/lib/jsonTree";
-import type { ProxyResponse, TestResult } from "@/lib/types";
+import type { ProxyResponse, TestResult, RawLanguage } from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
 import {
   selectActiveEnvironment,
   selectSending,
   useAppStore,
 } from "@/store/useAppStore";
-import CodeEditor, { type CodeLanguage } from "@/components/ui/CodeEditor";
+import CodeEditor from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
 import MockRouteDialog, {
   type MockRouteTarget,
@@ -64,7 +64,7 @@ const tabClass = (active: boolean) =>
       : "text-muted hover:text-fg",
   );
 
-function languageOf(contentType: string): CodeLanguage {
+function languageOf(contentType: string): RawLanguage {
   const ct = contentType.toLowerCase();
   if (ct.includes("json")) return "json";
   if (ct.includes("xml") || ct.includes("html")) return "xml";

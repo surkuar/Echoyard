@@ -7,9 +7,10 @@ import { xml } from "@codemirror/lang-xml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { tags as t } from "@lezer/highlight";
 import type { VariableMap } from "@/lib/variables";
+import { graphqlLanguage } from "./graphqlLanguage";
 import { variableExtensions } from "./variableHighlight";
 
-export type CodeLanguage = "json" | "xml" | "text";
+export type CodeLanguage = "json" | "xml" | "graphql" | "text";
 
 interface Props {
   value: string;
@@ -29,6 +30,9 @@ interface Props {
 const highlight = syntaxHighlighting(
   HighlightStyle.define([
     { tag: t.propertyName, color: "var(--ey-syn-key)" },
+    { tag: t.keyword, color: "var(--ey-syn-bool)" },
+    { tag: t.typeName, color: "var(--ey-syn-tag)" },
+    { tag: [t.variableName, t.meta], color: "var(--ey-syn-number)" },
     { tag: t.string, color: "var(--ey-syn-string)" },
     { tag: t.number, color: "var(--ey-syn-number)" },
     { tag: t.bool, color: "var(--ey-syn-bool)" },
@@ -44,7 +48,7 @@ const highlight = syntaxHighlighting(
   ]),
 );
 
-/** CodeMirror 6 editor with JSON/XML highlighting, folding and Ctrl/Cmd+F search. */
+/** CodeMirror 6 editor with JSON/XML/GraphQL highlighting, folding and Ctrl/Cmd+F search. */
 export default function CodeEditor({
   value,
   onChange,
@@ -64,6 +68,7 @@ export default function CodeEditor({
     ];
     if (language === "json") ext.push(json());
     if (language === "xml") ext.push(xml());
+    if (language === "graphql") ext.push(graphqlLanguage);
     if (variables) ext.push(variableExtensions(variables));
     return ext;
   }, [language, label, variables]);

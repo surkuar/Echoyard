@@ -53,6 +53,7 @@ interface PmBody {
   urlencoded?: PmKV[];
   formdata?: PmKV[];
   file?: { src?: string | null };
+  graphql?: { query?: string; variables?: unknown };
   options?: { raw?: { language?: string } };
   disabled?: boolean;
 }
@@ -171,6 +172,15 @@ function exportBody(body: BodyConfig): PmBody | undefined {
       };
     case "binary":
       return { mode: "file", file: { src: body.binary?.name ?? "" } };
+    case "graphql":
+      // Postman has no operation name; it's left to the server.
+      return {
+        mode: "graphql",
+        graphql: {
+          query: body.graphql?.query ?? "",
+          variables: body.graphql?.variables ?? "",
+        },
+      };
     default:
       return undefined;
   }
@@ -381,6 +391,21 @@ function importBody(
     }
     case "urlencoded":
       return { ...base, mode: "urlencoded", urlencoded: rows(body.urlencoded) };
+    case "graphql": {
+      const variables = body.graphql?.variables;
+      return {
+        ...base,
+        mode: "graphql",
+        graphql: {
+          query: str(body.graphql?.query),
+          variables:
+            variables && typeof variables === "object"
+              ? JSON.stringify(variables, null, 2)
+              : str(variables),
+          operationName: "",
+        },
+      };
+    }
     case "formdata": {
       const all = Array.isArray(body.formdata) ? body.formdata : [];
       const formData = rows(all).map((row, i) =>

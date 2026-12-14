@@ -71,14 +71,24 @@ export interface AwsAuth {
 
 export type RawLanguage = "json" | "xml" | "text";
 
+export interface GraphqlBody {
+  query: string;
+  /** JSON text, which may contain {{variables}}. "" sends none. */
+  variables: string;
+  /** Which operation to run when the query has several. */
+  operationName: string;
+}
+
 export interface BodyConfig {
-  mode: "none" | "form-data" | "urlencoded" | "raw" | "binary";
+  mode: "none" | "form-data" | "urlencoded" | "raw" | "binary" | "graphql";
   raw: string;
   rawLanguage: RawLanguage;
   formData: KeyValue[];
   urlencoded: KeyValue[];
   /** The file sent as the whole body in "binary" mode. */
   binary?: FileRef;
+  /** The query sent in "graphql" mode (#56). */
+  graphql?: GraphqlBody;
 }
 
 /** A file in a request sent to the proxy. */

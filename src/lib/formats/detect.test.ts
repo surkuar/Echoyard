@@ -89,7 +89,7 @@ describe("prepareImport", () => {
     expect(describeImport(v4)).toBe(
       "Insomnia export: found 6 requests in 3 folders, 2 environments.",
     );
-    expect(v4.warnings).toHaveLength(9);
+    expect(v4.warnings).toHaveLength(8);
     expect(
       describeImport(prepareImport(fixture("insomnia-v5.yaml"), "notes.yaml")),
     ).toBe("Insomnia export: found 3 requests in 2 folders, 1 environment.");

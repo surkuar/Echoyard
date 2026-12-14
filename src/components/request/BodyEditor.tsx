@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Sparkles } from "lucide-react";
 import type { BodyConfig, RawLanguage } from "@/lib/types";
 import { beautify } from "@/lib/format";
+import { emptyGraphql } from "@/lib/graphql";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import FilePicker from "@/components/ui/FilePicker";
 import { useVariables } from "@/components/ui/useVariables";
+import GraphqlEditor from "./GraphqlEditor";
 
 const MODES: { value: BodyConfig["mode"]; label: string }[] = [
   { value: "none", label: "none" },
@@ -17,6 +19,7 @@ const MODES: { value: BodyConfig["mode"]; label: string }[] = [
   { value: "urlencoded", label: "x-www-form-urlencoded" },
   { value: "raw", label: "raw" },
   { value: "binary", label: "binary" },
+  { value: "graphql", label: "GraphQL" },
 ];
 
 export default function BodyEditor() {
@@ -47,7 +50,16 @@ export default function BodyEditor() {
               type="radio"
               name="body-mode"
               checked={body.mode === m.value}
-              onChange={() => set({ mode: m.value })}
+              onChange={() =>
+                updateDraft({
+                  body: { ...body, mode: m.value },
+                  // GraphQL is sent as a POST body.
+                  ...(m.value === "graphql" &&
+                  (method === "GET" || method === "HEAD")
+                    ? { method: "POST" }
+                    : {}),
+                })
+              }
               className="accent-brand-500"
             />
             {m.label}
@@ -130,6 +142,13 @@ export default function BodyEditor() {
             kept after a reload.
           </p>
         </div>
+      )}
+      {body.mode === "graphql" && (
+        <GraphqlEditor
+          variables={vars}
+          value={body.graphql ?? emptyGraphql()}
+          onChange={(graphql) => set({ graphql })}
+        />
       )}
       {body.mode === "raw" && (
         <div

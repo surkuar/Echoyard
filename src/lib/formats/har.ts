@@ -1,4 +1,5 @@
 import { buildProxyRequest } from "../buildProxyRequest";
+import { parseGraphqlJson } from "../graphql";
 import type {
   BodyConfig,
   CollectionFolder,
@@ -220,6 +221,9 @@ export function fromHar(json: unknown, name = ""): HarImport {
                     };
               });
         body.urlencoded = fields.map((f) => row(f.key, f.value));
+      } else if (/graphql|json/i.test(mime) && parseGraphqlJson(text)) {
+        body.mode = "graphql";
+        body.graphql = parseGraphqlJson(text)!;
       } else if (text) {
         body.mode = "raw";
         body.raw = text;

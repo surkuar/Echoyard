@@ -8,6 +8,7 @@ import type {
   RawLanguage,
 } from "../types";
 import { HTTP_METHODS } from "../types";
+import { parseGraphqlJson } from "../graphql";
 import { paramsFromUrl, urlWithParams } from "../url";
 import { newRequest, uid } from "../utils";
 
@@ -162,6 +163,8 @@ function importBody(body: unknown, ctx: Context, name: string): BodyConfig {
     return out;
   }
   if (mime === "application/graphql") {
+    const graphql = parseGraphqlJson(template(str(body.text), ctx));
+    if (graphql) return { ...out, mode: "graphql", graphql };
     ctx.warn(`"${name}": the GraphQL body was imported as raw JSON.`);
   }
   if (mime === "application/octet-stream" || body.fileName) {
@@ -306,13 +309,9 @@ function fromV4(data: Obj, ctx: Context): InsomniaImport {
           },
         ];
       }
-      if (r._type === "request") return [importRequest(r as RequestLike, ctx)];
-      if (
-        ["grpc_request", "websocket_request", "graphql_request"].includes(
-          str(r._type),
-        )
-      )
-        other++;
+      if (r._type === "request" || r._type === "graphql_request")
+        return [importRequest(r as RequestLike, ctx)];
+      if (["grpc_request", "websocket_request"].includes(str(r._type))) other++;
       return [];
     });
 
@@ -351,7 +350,7 @@ function fromV4(data: Obj, ctx: Context): InsomniaImport {
   }
   if (other)
     ctx.warn(
-      `${other} gRPC, WebSocket or GraphQL request(s) were skipped, because they aren't supported.`,
+      `${other} gRPC or WebSocket request(s) were skipped, because they aren't supported.`,
     );
   if (folderEnvs)
     ctx.warn(

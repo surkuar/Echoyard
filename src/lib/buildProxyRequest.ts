@@ -1,3 +1,4 @@
+import { emptyGraphql, graphqlRequestBody } from "./graphql";
 import type {
   FileRef,
   KeyValue,
@@ -109,6 +110,13 @@ export function buildProxyRequest(
       }[b.rawLanguage];
       headers.push(["Content-Type", ct]);
     }
+  } else if (canHaveBody && b.mode === "graphql") {
+    body = {
+      type: "text",
+      text: graphqlRequestBody(b.graphql ?? emptyGraphql(), I),
+    };
+    if (!hasHeader(headers, "content-type"))
+      headers.push(["Content-Type", "application/json"]);
   } else if (canHaveBody && b.mode === "urlencoded") {
     body = {
       type: "urlencoded",

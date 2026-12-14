@@ -193,7 +193,7 @@ describe("fromPostman", () => {
               query: [{ key: "q", value: "x" }],
             },
             auth: { type: "oauth2" },
-            body: { mode: "graphql" },
+            body: { mode: "carrier-pigeon" },
           },
         },
         {
@@ -241,7 +241,7 @@ describe("fromPostman", () => {
     expect(weird.request.method).toBe("GET");
     expect(warnings).toEqual([
       'Auth type "oauth2" isn\'t supported, so it was set to No Auth',
-      '"Parts": body mode "graphql" isn\'t supported, so the body was dropped',
+      '"Parts": body mode "carrier-pigeon" isn\'t supported, so the body was dropped',
       '"Files": choose the file again for 1 file field(s) in form-data',
       '"Weird": method TRACE isn\'t supported, so it was changed to GET',
     ]);

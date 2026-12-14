@@ -1,3 +1,4 @@
+import { emptyGraphql, graphqlRequestBody, variablesError } from "../graphql";
 import { withEffectiveAuth } from "../auth";
 import type {
   AuthConfig,
@@ -811,6 +812,22 @@ function exportBody(b: BodyConfig): Obj | undefined {
     };
   if (b.mode === "form-data")
     return { content: { "multipart/form-data": fields(b.formData) } };
+  if (b.mode === "graphql") {
+    const example: unknown = JSON.parse(
+      graphqlRequestBody({
+        ...(b.graphql ?? emptyGraphql()),
+        // Text that isn't JSON (e.g. with {{variables}}) is left out.
+        ...(variablesError(b.graphql?.variables ?? "")
+          ? { variables: "" }
+          : {}),
+      }),
+    );
+    return {
+      content: {
+        "application/json": { schema: schemaFor(example), example },
+      },
+    };
+  }
   if (b.mode === "binary")
     return {
       content: {

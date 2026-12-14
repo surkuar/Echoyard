@@ -4,6 +4,7 @@ import { runAssertions, summarize } from "@/lib/assertions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { withEffectiveAuth } from "@/lib/auth";
+import { variablesError } from "@/lib/graphql";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import {
   responseCookieSources,
@@ -50,6 +51,7 @@ import {
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
 import {
+  interpolate,
   layeredVariableMap,
   variableLayers,
   withDynamicVariables,
@@ -640,6 +642,14 @@ export const useAppStore = create<AppState>()(
       ): Promise<ProxyResult> => {
         const scoped = layeredVariableMap(variableLayers(scope(sent, env)));
         const vars = { ...scoped, ...extra };
+        const { body, method } = sent;
+        if (body.mode === "graphql" && method !== "GET" && method !== "HEAD") {
+          const error = variablesError(
+            interpolate(body.graphql?.variables ?? "", vars),
+          );
+          // Not sent: the server would only answer with a parse error.
+          if (error) return { ok: false, error, timeMs: 0 };
+        }
         await flushMockSyncs();
         const request = await attachFileData(
           buildProxyRequest(sent, withDynamicVariables(vars)),
