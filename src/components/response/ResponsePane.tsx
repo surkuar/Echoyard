@@ -34,6 +34,7 @@ import {
   selectSending,
   useAppStore,
 } from "@/store/useAppStore";
+import SocketLog from "./SocketLog";
 import CodeEditor from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
 import MockRouteDialog, {
@@ -71,7 +72,13 @@ function languageOf(contentType: string): RawLanguage {
   return "text";
 }
 
+/** The response to the open request, or its WebSocket log. */
 export default function ResponsePane() {
+  const socket = useAppStore((s) => s.draft.kind === "websocket");
+  return socket ? <SocketLog /> : <HttpResponse />;
+}
+
+function HttpResponse() {
   const result = useAppStore((s) => s.result);
   const sending = useAppStore(selectSending);
   const [tab, setTab] = useState<Tab>("Body");

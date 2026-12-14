@@ -33,7 +33,10 @@ export function createConnections(
 ) {
   const made = new Map<string, Dispatcher | undefined>();
 
-  const create = async (url: URL): Promise<Dispatcher | undefined> => {
+  const create = async (
+    url: URL,
+    tunnel: boolean,
+  ): Promise<Dispatcher | undefined> => {
     let proxy;
     try {
       proxy = proxyFor(url, settings, process.env);
@@ -67,8 +70,9 @@ export function createConnections(
       return new ProxyAgent({
         uri: proxy.url,
         token: proxy.token,
-        // Plain HTTP goes to the proxy as is; HTTPS is tunnelled through it.
-        proxyTunnel: url.protocol === "https:",
+        // Plain HTTP goes to the proxy as is; HTTPS and WebSockets are
+        // tunnelled through it.
+        proxyTunnel: tunnel || url.protocol === "https:",
         ...(custom ? { requestTls: connect } : {}),
         ...(ca ? { proxyTls: { ca } } : {}),
       });
@@ -77,8 +81,12 @@ export function createConnections(
 
   return {
     /** Undefined: connect the ordinary way. */
-    async dispatcherFor(url: URL): Promise<Dispatcher | undefined> {
-      if (!made.has(url.origin)) made.set(url.origin, await create(url));
+    async dispatcherFor(
+      url: URL,
+      { tunnel = false } = {},
+    ): Promise<Dispatcher | undefined> {
+      if (!made.has(url.origin))
+        made.set(url.origin, await create(url, tunnel));
       return made.get(url.origin);
     },
     /** " (through the proxy …)" for error messages, or "". */

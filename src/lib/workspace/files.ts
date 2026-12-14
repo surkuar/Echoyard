@@ -27,6 +27,7 @@ import {
   isRequestDoc,
   readContent,
   requestFromContent,
+  requestSection,
   requestToContent,
   unsupportedAuth,
   writeContent,
@@ -316,7 +317,7 @@ async function scan(root: string): Promise<Scan> {
         continue;
       }
       keep(rid, r.file);
-      warnAuth(r.file.rel, section(r.file.doc.http ?? r.file.doc.graphql).auth);
+      warnAuth(r.file.rel, requestSection(r.file.doc).auth);
       children.push({
         id: rid,
         name: request.name,

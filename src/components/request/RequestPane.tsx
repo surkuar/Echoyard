@@ -6,6 +6,7 @@ import {
   Code2,
   FilePlus2,
   Loader2,
+  Plug,
   Save,
   Send,
   Square,
@@ -17,11 +18,13 @@ import {
   headerValueSuggestions,
 } from "@/lib/headerSuggestions";
 import { HTTP_METHODS, type HttpMethod } from "@/lib/types";
-import { cn, METHOD_COLORS } from "@/lib/utils";
+import { cn, METHOD_COLORS, methodBadge } from "@/lib/utils";
 import { useVariables } from "@/components/ui/useVariables";
 import { MAX_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import { selectSending, useAppStore } from "@/store/useAppStore";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
+import { useSocketStore } from "@/store/useSocketStore";
+import MessageEditor from "./MessageEditor";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
 import AssertionsEditor from "./AssertionsEditor";
@@ -36,11 +39,18 @@ const TABS = [
   "Auth",
   "Headers",
   "Body",
+  "Message",
   "Variables",
   "Assertions",
   "Settings",
 ] as const;
 type Tab = (typeof TABS)[number];
+
+/** The method selector's entry for a WebSocket. */
+const SOCKET = "WEBSOCKET";
+/** Tabs that only one kind of request has. */
+const HTTP_ONLY: Tab[] = ["Body", "Assertions"];
+const SOCKET_ONLY: Tab[] = ["Message"];
 
 export default function RequestPane() {
   const draft = useAppStore((s) => s.draft);
@@ -52,7 +62,19 @@ export default function RequestPane() {
   const defaultTimeoutMs = useAppStore((s) => s.defaultTimeoutMs);
   const setDefaultTimeoutMs = useAppStore((s) => s.setDefaultTimeoutMs);
   const sending = useAppStore(selectSending);
-  const [tab, setTab] = useState<Tab>("Params");
+  const [chosenTab, setTab] = useState<Tab>("Params");
+  const socket = draft.kind === "websocket";
+  const hidden = socket ? HTTP_ONLY : SOCKET_ONLY;
+  // A tab the other kind of request had gives way to this kind's own.
+  const tab = !hidden.includes(chosenTab)
+    ? chosenTab
+    : socket
+      ? "Message"
+      : "Body";
+  const socketStatus = useSocketStore((s) => s.sessions[draft.id]?.status);
+  const connect = useSocketStore((s) => s.connect);
+  const disconnect = useSocketStore((s) => s.disconnect);
+  const connected = socketStatus === "open" || socketStatus === "connecting";
   const collections = useAppStore((s) => s.collections);
   const saveDraft = useAppStore((s) => s.saveDraft);
   const newDraft = useAppStore((s) => s.newDraft);
@@ -102,6 +124,7 @@ export default function RequestPane() {
         ? null
         : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
+    if (t === "Message") return draft.message ? "•" : null;
     if (t === "Variables")
       return draft.variables?.filter((v) => v.enabled && v.key).length || null;
     if (t === "Assertions")
@@ -155,19 +178,25 @@ export default function RequestPane() {
         className="flex gap-2 px-3 pt-1.5 pb-3"
         onSubmit={(e) => {
           e.preventDefault();
-          void send();
+          if (!socket) void send();
+          else if (connected) disconnect(draft.id);
+          else void connect(draft);
         }}
       >
         <div className="flex min-w-0 flex-1 rounded-md border border-line-strong focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
           <select
-            value={draft.method}
+            value={socket ? SOCKET : draft.method}
             onChange={(e) =>
-              updateDraft({ method: e.target.value as HttpMethod })
+              updateDraft(
+                e.target.value === SOCKET
+                  ? { kind: "websocket", method: "GET" }
+                  : { kind: undefined, method: e.target.value as HttpMethod },
+              )
             }
             aria-label="HTTP method"
             className={cn(
               "w-28 shrink-0 rounded-l-md border-r border-line-strong bg-panel px-2.5 font-mono text-sm font-semibold outline-none @max-lg:w-24",
-              METHOD_COLORS[draft.method],
+              methodBadge(draft).color,
             )}
           >
             {HTTP_METHODS.map((m) => (
@@ -175,6 +204,9 @@ export default function RequestPane() {
                 {m}
               </option>
             ))}
+            <option value={SOCKET} className="text-indigo-600">
+              WebSocket
+            </option>
           </select>
           <VariableInput
             value={draft.url}
@@ -184,7 +216,25 @@ export default function RequestPane() {
             aria-label="Request URL"
           />
         </div>
-        {sending ? (
+        {socket ? (
+          <button
+            type="submit"
+            disabled={!draft.url.trim()}
+            className={cn(
+              "flex w-28 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium disabled:opacity-60",
+              connected
+                ? "border border-line-strong hover:bg-hover"
+                : "bg-brand-600 text-white hover:bg-brand-700",
+            )}
+          >
+            {socketStatus === "connecting" ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Plug className="h-4 w-4" />
+            )}
+            {connected ? "Disconnect" : "Connect"}
+          </button>
+        ) : sending ? (
           <button
             type="button"
             onClick={cancelSend}
@@ -222,32 +272,37 @@ export default function RequestPane() {
             {savedFlash ? "Saved" : "Save"}
           </span>
         </button>
-        <button
-          type="button"
-          onClick={() => setCodeOpen((o) => !o)}
-          aria-pressed={codeOpen}
-          title="Generate code"
-          className={cn(
-            "flex items-center gap-1.5 rounded-md border px-3 text-sm hover:bg-hover",
-            codeOpen
-              ? "border-brand-500/60 bg-brand-500/10 text-brand-700 dark:text-brand-300"
-              : "border-line-strong",
-          )}
-        >
-          <Code2 className="h-4 w-4" />
-          <span className="@max-xl:sr-only">Code</span>
-        </button>
+        {!socket && (
+          <button
+            type="button"
+            onClick={() => setCodeOpen((o) => !o)}
+            aria-pressed={codeOpen}
+            title="Generate code"
+            className={cn(
+              "flex items-center gap-1.5 rounded-md border px-3 text-sm hover:bg-hover",
+              codeOpen
+                ? "border-brand-500/60 bg-brand-500/10 text-brand-700 dark:text-brand-300"
+                : "border-line-strong",
+            )}
+          >
+            <Code2 className="h-4 w-4" />
+            <span className="@max-xl:sr-only">Code</span>
+          </button>
+        )}
       </form>
       {saving && <SaveDialog open onClose={() => setSaving(false)} />}
       <UnsavedChangesDialog />
-      <CodeDrawer open={codeOpen} onClose={() => setCodeOpen(false)} />
+      <CodeDrawer
+        open={codeOpen && !socket}
+        onClose={() => setCodeOpen(false)}
+      />
 
       <div
         role="tablist"
         aria-label="Request options"
         className="flex flex-wrap gap-x-4 border-b border-line px-3 text-sm"
       >
-        {TABS.map((t) => {
+        {TABS.filter((t) => !hidden.includes(t)).map((t) => {
           const b = badge(t);
           return (
             <button
@@ -306,6 +361,7 @@ export default function RequestPane() {
           />
         )}
         {tab === "Body" && <BodyEditor />}
+        {tab === "Message" && <MessageEditor variables={vars} />}
         {tab === "Variables" && (
           <div className="flex flex-col gap-2">
             <KeyValueEditor
