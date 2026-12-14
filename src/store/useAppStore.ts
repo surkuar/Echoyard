@@ -10,9 +10,9 @@ import {
   type StoredCookie,
   withJarCookies,
 } from "@/lib/cookieJar";
-import type { SchemaHandle } from "@/lib/graphqlSchema";
 import { sendDraft } from "@/lib/sendDraft";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
+import type { SchemaHandle } from "@/lib/graphqlSchema";
 import type {
   AuthConfig,
   CollectionFolder,
