@@ -293,6 +293,28 @@ describe("echoyard run (#50)", () => {
     expect(code).toBe(0);
   });
 
+  it("skips WebSocket requests, saying so", async () => {
+    const socket = request("chat", {
+      kind: "websocket",
+      url: "ws://127.0.0.1:1/chat",
+    });
+    const file = await backup([
+      { ...collection, children: [...collection.children, socket] },
+    ]);
+    const { code, err } = await cli(
+      "run",
+      file,
+      "--env",
+      "Test",
+      "--var",
+      "token=t0k",
+    );
+    expect(err).toContain("1 WebSocket request skipped");
+    expect(code).toBe(0);
+    const only = await backup([{ ...collection, children: [socket] }]);
+    expect((await cli("run", only)).err).toContain("no requests");
+  });
+
   it("reports requests that can't be sent", async () => {
     const file = await backup([
       {

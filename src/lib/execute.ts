@@ -192,7 +192,12 @@ async function forward(
     return fail(`Invalid URL: ${input.url || "(empty)"}`, started);
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") {
-    return fail("Only http:// and https:// URLs are supported.", started);
+    return fail(
+      /^wss?:$/.test(target.protocol)
+        ? "For ws:// and wss:// URLs, set the method to WebSocket."
+        : "Only http:// and https:// URLs are supported.",
+      started,
+    );
   }
 
   const headers = new Headers();

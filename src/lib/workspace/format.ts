@@ -400,7 +400,26 @@ const assertionsFrom = (value: unknown, owner: string): Assertion[] =>
 
 /** Whether a file describes a request Echoyard can show. */
 export const isRequestDoc = (doc: Doc): boolean =>
-  isObj(doc.http) || isObj(doc.graphql);
+  isObj(doc.http) || isObj(doc.graphql) || isObj(doc.websocket);
+
+/** The part of a file that describes the request itself. */
+export const requestSection = (doc: Doc): Doc =>
+  obj(doc.http ?? doc.graphql ?? doc.websocket);
+
+/** A WebSocket's message (#57), keeping its type while the text is the same. */
+function putMessage(section: Doc, message: string | undefined): Doc {
+  const before = obj(section.message);
+  if (!message)
+    // A shape Echoyard doesn't read (a list of them, say) stays.
+    return isObj(section.message)
+      ? put(section, "message", undefined)
+      : section;
+  if (before.data === message) return section;
+  return put(section, "message", {
+    type: /^\s*[[{]/.test(message) ? "json" : "text",
+    data: message,
+  });
+}
 
 export function requestToContent(
   id: string,
@@ -408,8 +427,9 @@ export function requestToContent(
   seq: number | undefined,
   existing: Doc = {},
 ): FileContent {
-  const graphql = request.body.mode === "graphql";
-  const key = graphql ? "graphql" : "http";
+  const socket = request.kind === "websocket";
+  const graphql = !socket && request.body.mode === "graphql";
+  const key = socket ? "websocket" : graphql ? "graphql" : "http";
   const meta: Meta = {
     id,
     ...(request.sendCookies === false ? { sendCookies: false } : {}),
@@ -420,23 +440,32 @@ export function requestToContent(
   info = put(info, "type", key);
   info = put(info, "seq", seq);
 
-  const before = obj(existing.http ?? existing.graphql);
-  let http: Doc = { ...before, method: request.method, url: request.url };
+  const before = requestSection(existing);
+  const query = filled(request.params).map((p) => ({
+    name: p.key,
+    value: p.value,
+    type: "query",
+    ...rowExtras(p),
+  }));
+  // A WebSocket's handshake is always a GET with no body, and the schema has
+  // no place for its params: the URL says them, the comment keeps the rest.
+  let http: Doc = socket
+    ? { ...obj(existing.websocket), url: request.url }
+    : { ...before, method: request.method, url: request.url };
   const headers = filled(request.headers).map(headerToDoc);
   http = put(http, "headers", headers.length ? headers : undefined);
-  const pathParams = list(before.params).filter((p) => p.type === "path");
-  const params = [
-    ...filled(request.params).map((p) => ({
-      name: p.key,
-      value: p.value,
-      type: "query",
-      ...rowExtras(p),
-    })),
-    ...pathParams,
-  ];
-  http = put(http, "params", params.length ? params : undefined);
+  if (socket) {
+    if (query.some((p) => "disabled" in p || "description" in p))
+      meta.params = query;
+  } else {
+    const pathParams = list(before.params).filter((p) => p.type === "path");
+    const params = [...query, ...pathParams];
+    http = put(http, "params", params.length ? params : undefined);
+  }
   http = putAuth(http, request.auth);
-  if (graphql) {
+  if (socket) {
+    http = putMessage(http, request.message);
+  } else if (graphql) {
     const q = request.body.graphql;
     http.body = {
       query: q?.query ?? "",
@@ -478,6 +507,7 @@ export function requestToContent(
   let doc: Doc = { ...existing, info };
   delete doc.http;
   delete doc.graphql;
+  delete doc.websocket;
   doc = { info, [key]: http, ...doc };
   doc = section(doc, "runtime", runtime);
   doc = section(doc, "settings", settings);
@@ -489,8 +519,11 @@ export function requestFromContent(
   { meta, doc }: FileContent,
   fallbackName: string,
 ): RequestDraft {
-  const http = obj(doc.http ?? doc.graphql);
-  const method = str(http.method || "GET").toUpperCase() as HttpMethod;
+  const http = requestSection(doc);
+  const socket = isObj(doc.websocket) && !doc.http && !doc.graphql;
+  const method = str(
+    (!socket && http.method) || "GET",
+  ).toUpperCase() as HttpMethod;
   if (!HTTP_METHODS.includes(method))
     throw new Error(`Echoyard can't send the method ${method}.`);
   const info = obj(doc.info);
@@ -498,7 +531,7 @@ export function requestFromContent(
   const settings = obj(doc.settings);
 
   let url = str(http.url);
-  const rows = list(http.params)
+  const rows = list(socket ? meta.params : http.params)
     .filter((p) => p.type !== "path")
     .map((p, i) => rowFrom(p, `${id}:p:${i}`));
   // The URL has the last word on what is sent, as in the request builder.
@@ -531,7 +564,9 @@ export function requestFromContent(
         operationName: str(meta.operationName),
       },
     };
-  } else body = bodyFrom(http.body, meta, id);
+  } else body = bodyFrom(socket ? undefined : http.body, meta, id);
+
+  const message = socket ? str(obj(http.message).data) : "";
 
   const variables = variablesFrom(runtime.variables, id);
   const assertions = assertionsFrom(runtime.assertions, id);
@@ -539,6 +574,8 @@ export function requestFromContent(
     id: `${id}:r`,
     name: str(info.name) || fallbackName,
     method,
+    ...(socket ? { kind: "websocket" as const } : {}),
+    ...(message ? { message } : {}),
     url,
     params,
     headers: list(http.headers).map((h, i) => rowFrom(h, `${id}:h:${i}`)),

@@ -5,10 +5,11 @@ import {
   type RunItem,
   type RunReport,
   runCollection,
+  runItems,
   type RunResult,
 } from "@/lib/runner";
 import { sendDraft } from "@/lib/sendDraft";
-import { flattenRequests, listFolders, findNode } from "@/lib/tree";
+import { findNode, flattenRequests, listFolders } from "@/lib/tree";
 import type {
   CollectionFolder,
   Environment,
@@ -31,6 +32,8 @@ export interface RunSettings {
   timeoutMs?: number;
   insecure: boolean;
   onResult?: (result: RunResult) => void;
+  /** Told how many WebSocket requests are left out of the run. */
+  onSkipped?: (sockets: number) => void;
 }
 
 const pathKey = (label: string) =>
@@ -65,12 +68,11 @@ function findFolder(
 }
 
 const itemsOf = (folder: CollectionFolder, prefix: string[]): RunItem[] =>
-  flattenRequests(folder.children).map(({ node, path }) => ({
-    id: node.id,
+  runItems(folder).map((item) => ({
+    ...item,
     // Inherited auth and variables are found through the saved request's id.
-    request: { ...node.request, savedId: node.id },
-    path: [...prefix, ...path],
-    enabled: true,
+    request: { ...item.request, savedId: item.id },
+    path: [...prefix, ...item.path],
   }));
 
 const hasFiles = ({ body }: ProxyRequest) =>
@@ -91,6 +93,9 @@ export async function run(
   const items = picked
     ? itemsOf(picked.folder, picked.path)
     : collections.flatMap((c) => itemsOf(c, only ? [] : [c.name]));
+  const all = picked ? [picked.folder] : collections;
+  const sockets = flattenRequests(all).length - items.length;
+  if (sockets) settings.onSkipped?.(sockets);
   // Nothing sent must not look like everything passed.
   if (!items.length) throw new UsageError("There are no requests to run.");
 

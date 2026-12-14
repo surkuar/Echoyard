@@ -2,7 +2,7 @@
 
 import { useMemo, useRef } from "react";
 import { Loader2, Plus, X } from "lucide-react";
-import { cn, METHOD_COLORS } from "@/lib/utils";
+import { cn, methodBadge } from "@/lib/utils";
 import { isTabDirty, selectTabs, useAppStore } from "@/store/useAppStore";
 
 /** The strip of open requests above the request builder (#24). */
@@ -85,10 +85,10 @@ export default function RequestTabs() {
               <span
                 className={cn(
                   "shrink-0 font-mono text-[10px] font-semibold",
-                  METHOD_COLORS[tab.draft.method],
+                  methodBadge(tab.draft).color,
                 )}
               >
-                {tab.draft.method === "DELETE" ? "DEL" : tab.draft.method}
+                {methodBadge(tab.draft).label}
               </span>
               <span
                 className={cn(

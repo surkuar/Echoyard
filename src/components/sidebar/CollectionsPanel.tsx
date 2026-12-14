@@ -31,7 +31,7 @@ import { downloadJson, downloadText, safeFilename } from "@/lib/download";
 import { toOpenApi } from "@/lib/formats/openapi";
 import { toPostman } from "@/lib/formats/postman";
 import type { CollectionFolder, CollectionNode, KeyValue } from "@/lib/types";
-import { cn, METHOD_COLORS } from "@/lib/utils";
+import { cn, methodBadge } from "@/lib/utils";
 import { layeredVariableMap, variableLayers } from "@/lib/variables";
 import {
   type AppState,
@@ -232,7 +232,7 @@ function TreeNode({
           },
         ]
       : []),
-    ...(isFolder
+    ...(isFolder || node.request.kind === "websocket"
       ? []
       : [
           {
@@ -412,10 +412,10 @@ function TreeNode({
           <span
             className={cn(
               "w-12 shrink-0 text-right font-mono text-[10px] font-bold",
-              METHOD_COLORS[node.request.method],
+              methodBadge(node.request).color,
             )}
           >
-            {node.request.method === "DELETE" ? "DEL" : node.request.method}
+            {methodBadge(node.request).label}
           </span>
         )}
 

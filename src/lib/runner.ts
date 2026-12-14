@@ -25,7 +25,11 @@ export interface RunItem {
 
 /** The requests in `folder`, in tree order, all enabled. */
 export function runItems(folder: CollectionFolder): RunItem[] {
-  return flattenRequests(folder.children).map(({ node, path }) => ({
+  // A WebSocket has no single response to check.
+  const requests = flattenRequests(folder.children).filter(
+    ({ node }) => node.request.kind !== "websocket",
+  );
+  return requests.map(({ node, path }) => ({
     id: node.id,
     request: node.request,
     path,

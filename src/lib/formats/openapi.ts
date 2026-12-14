@@ -875,6 +875,10 @@ export function toOpenApi(
   const walk = (nodes: CollectionNode[], tag?: string) => {
     for (const n of nodes) {
       if (n.type === "folder") walk(n.children, n.name);
+      else if (n.request.kind === "websocket")
+        warnings.push(
+          `"${n.request.name}" was left out: OpenAPI can't describe WebSockets.`,
+        );
       // Requests set to Inherit export the auth they would send with.
       else
         requests.push({

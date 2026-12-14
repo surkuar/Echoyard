@@ -137,3 +137,15 @@ describe("checkApiRequest for the workspace (#51)", () => {
     );
   });
 });
+
+describe("checkApiRequest for WebSockets (#57)", () => {
+  it("keeps the relay for Echoyard's own pages", () => {
+    for (const pathname of ["/api/ws", "/api/ws/abc"]) {
+      expect(check({ pathname })).toBeNull();
+      expect(check({ pathname, origin: "https://evil.test" })?.status).toBe(
+        403,
+      );
+      expect(check({ pathname, contentType: "text/plain" })?.status).toBe(415);
+    }
+  });
+});

@@ -378,6 +378,64 @@ describe("writing a workspace", () => {
   });
 });
 
+describe("WebSocket requests (#57)", () => {
+  const socket = (): WorkspaceData => ({
+    collections: [
+      folder("c", "C", [
+        item("w", "Chat", {
+          kind: "websocket",
+          url: "wss://example.com/chat?room=1",
+          params: [
+            row("p1", "room", "1"),
+            { ...row("p2", "trace", "1"), enabled: false },
+          ],
+          headers: [row("h", "Authorization", "Bearer s3cret")],
+          message: '{"hello": "there"}',
+        }),
+      ]),
+    ],
+    environments: [],
+  });
+
+  it("are saved as websocket requests and read back", async () => {
+    const data = socket();
+    await save(data);
+    const file = await text("collections/C/Chat.yml");
+    expect(file).not.toContain("s3cret");
+    const doc = parse(file);
+    expect(doc.info.type).toBe("websocket");
+    expect(doc.websocket).toMatchObject({
+      url: "wss://example.com/chat?room=1",
+      message: { type: "json", data: '{"hello": "there"}' },
+    });
+    expect(doc.websocket).not.toHaveProperty("params");
+    expect(doc.http).toBeUndefined();
+    const loaded = await readWorkspace(root);
+    expect(loaded.warnings).toEqual([]);
+    expect(
+      plain(restoreCollections(loaded.collections, data.collections)),
+    ).toEqual(plain(data.collections));
+  });
+
+  it("become HTTP requests, and back, in the same file", async () => {
+    const data = socket();
+    await save(data);
+    const [node] = data.collections[0].children;
+    if (node.type !== "request") throw new Error("expected a request");
+    delete node.request.kind;
+    delete node.request.message;
+    await save(data);
+    let doc = parse(await text("collections/C/Chat.yml"));
+    expect(doc.websocket).toBeUndefined();
+    expect(doc.http.method).toBe("GET");
+    node.request.kind = "websocket";
+    await save(data);
+    doc = parse(await text("collections/C/Chat.yml"));
+    expect(doc.http).toBeUndefined();
+    expect(doc.websocket.message).toBeUndefined();
+  });
+});
+
 describe("files written by hand or by other tools", () => {
   const HAND = `# The list, as the docs describe it
 info:

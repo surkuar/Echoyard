@@ -169,6 +169,10 @@ export async function main(argv: string[], io: Output): Promise<number> {
       environment,
       data,
       onResult: (r) => log(line(r)),
+      onSkipped: (n) =>
+        io.err(
+          `Warning: ${plural(n, "WebSocket request")} skipped; the command line only sends HTTP requests.`,
+        ),
     });
     log(summary(report));
     if (format) {

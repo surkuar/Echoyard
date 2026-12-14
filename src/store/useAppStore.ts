@@ -5,7 +5,11 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { withEffectiveAuth } from "@/lib/auth";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
-import { storeCookies, type StoredCookie } from "@/lib/cookieJar";
+import {
+  storeCookies,
+  type StoredCookie,
+  withJarCookies,
+} from "@/lib/cookieJar";
 import { sendDraft } from "@/lib/sendDraft";
 import type {
   AuthConfig,
@@ -44,8 +48,14 @@ import {
   saveResponse,
 } from "@/lib/responseStore";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
-import { newRequest, uid } from "@/lib/utils";
-import { layeredVariableMap, variableLayers } from "@/lib/variables";
+import { isSocketUrl, newRequest, uid } from "@/lib/utils";
+import type { SocketRequest } from "@/lib/socketTypes";
+import {
+  layeredVariableMap,
+  variableLayers,
+  type VariableMap,
+  withDynamicVariables,
+} from "@/lib/variables";
 import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import type { SnippetLanguage } from "@/lib/codegen";
@@ -306,6 +316,13 @@ export interface AppState {
   cookieManagerOpen: boolean;
   openCookieManager: (open: boolean) => void;
   send: () => Promise<void>;
+  /** What a WebSocket draft sees, dynamic ones included. */
+  socketVariables: (draft: RequestDraft) => VariableMap;
+  /**
+   * What to connect a WebSocket draft with: inherited auth, variables and the
+   * cookie jar applied. Throws when it can't be (#57).
+   */
+  socketRequest: (draft: RequestDraft) => SocketRequest;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
   /**
@@ -756,6 +773,8 @@ export const useAppStore = create<AppState>()(
               ...s.draft,
               url,
               params: paramsFromUrl(url, s.draft.params),
+              // A ws:// URL can only be a WebSocket.
+              ...(isSocketUrl(url) ? { kind: "websocket" as const } : {}),
             },
           })),
         setParams: (params) =>
@@ -1105,6 +1124,35 @@ export const useAppStore = create<AppState>()(
         setCookieJar: (jar) => set({ cookieJar: jar }),
         cookieManagerOpen: false,
         openCookieManager: (open) => set({ cookieManagerOpen: open }),
+        socketVariables: (draft) =>
+          withDynamicVariables(
+            layeredVariableMap(
+              variableLayers(scope(draft, selectActiveEnvironment(get()))),
+            ),
+          ),
+        socketRequest: (draft) => {
+          const sent = withEffectiveAuth(draft, get().collections);
+          if (sent.auth.type === "digest" || sent.auth.type === "awsv4")
+            throw new Error(
+              "Digest and AWS auth aren't supported for WebSocket connections.",
+            );
+          // The handshake is a GET, so it's built (and cookies matched) as one.
+          const built = buildProxyRequest(
+            { ...sent, method: "GET" },
+            get().socketVariables(sent),
+          );
+          const url = built.url.replace(/^ws(s?):/i, "http$1:");
+          const request =
+            sent.sendCookies === false
+              ? { ...built, url }
+              : withJarCookies({ ...built, url }, get().cookieJar);
+          return {
+            url: request.url,
+            headers: request.headers,
+            timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
+            ...(request.insecure ? { insecure: true } : {}),
+          };
+        },
         send: async () => {
           // Record what was sent, even if the user switches requests or keeps
           // editing while it's in flight (#13).
