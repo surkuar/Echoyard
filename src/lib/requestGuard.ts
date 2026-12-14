@@ -7,11 +7,11 @@
  *
  * - Host: only loopback names (plus ECHOYARD_ALLOWED_HOSTS) are served. This
  *   stops DNS rebinding, where an attacker's domain is pointed at 127.0.0.1.
- * - Origin: the proxy, /api/mocks and /api/settings only answer pages from
- *   Echoyard's own origin. Mock servers themselves stay callable from any origin.
+ * - Origin: the proxy, /api/mocks, /api/settings and /api/workspace only
+ *   answer pages from Echoyard's own origin. Mock servers themselves stay callable from any origin.
  *
- * The proxy and saving settings also require a JSON Content-Type, which a plain cross-site form
- * or "simple" fetch can't send without a CORS preflight.
+ * The proxy and saving settings or the workspace also require a JSON
+ * Content-Type, which a plain cross-site form or "simple" fetch can't send without a CORS preflight.
  */
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -62,6 +62,8 @@ function isControlRoute(pathname: string): boolean {
     pathname === "/api/proxy" ||
     pathname === "/api/mocks" ||
     pathname === "/api/settings" ||
+    pathname === "/api/workspace" ||
+    pathname.startsWith("/api/workspace/") ||
     pathname.startsWith("/api/mocks/")
   );
 }
@@ -97,7 +99,9 @@ export function checkApiRequest(input: GuardInput): GuardRejection | null {
   const method = input.method.toUpperCase();
   if (
     ((input.pathname === "/api/proxy" && method === "POST") ||
-      (input.pathname === "/api/settings" && method === "PUT")) &&
+      ((input.pathname === "/api/settings" ||
+        input.pathname === "/api/workspace") &&
+        method === "PUT")) &&
     !(input.contentType ?? "").toLowerCase().startsWith("application/json")
   ) {
     return {

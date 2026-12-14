@@ -71,11 +71,39 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Proxy and certificates:** the network button in the header sets how the server reaches APIs: an HTTP or HTTPS proxy (with a login and a no-proxy list, or taken from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`), client certificates per host (PEM certificate and key, or PFX, with a passphrase) and an extra CA file. Paths are read on the server. A request's Settings tab can **skip the certificate check**; it is off by default, applies to that request's own origin only, and the response says so. cURL snippets then include `--insecure`.
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies. Images, PDFs, audio and video are previewed, and HTML can be previewed in a sandboxed frame with scripts off. **Save** downloads any response body, named from `Content-Disposition` or the URL. Bodies over 1 MB open in Raw, and big JSON trees start collapsed. The proxy reads at most 20 MB of a body (`ECHOYARD_MAX_RESPONSE_MB` changes it) and says when it cut one.
 
+## Workspace folder
+
+By default, collections and environments live in the browser. Point Echoyard at a folder and they are YAML files there instead, so you can review them in pull requests and share them with git:
+
+```bash
+ECHOYARD_WORKSPACE_DIR=../my-api/echoyard npm start
+# PowerShell: $env:ECHOYARD_WORKSPACE_DIR = "..\my-api\echoyard"; npm start
+```
+
+```
+collections/
+  Team API/
+    opencollection.yml      # the collection's name, auth and variables
+    Users/
+      folder.yml
+      List users.yml        # one request
+environments/
+  Local.yml
+```
+
+- The files follow [OpenCollection](https://www.opencollection.com/). Echoyard's ids, and the few options OpenCollection has no place for, are in a comment on each file's first line.
+- Saving in the app writes the files. Changes made to the files (an editor, a `git pull`) appear in the app within a few seconds. An open request with unsaved edits keeps them.
+- If both changed, the files win. What the browser had is kept, and a banner lets you download it and restore it. The same happens the first time a browser with its own data opens a folder that already has some; an empty folder is filled from the browser instead.
+- **Secrets are not written.** Values of secret variables, auth passwords, tokens and keys, and headers such as `Authorization`, `Cookie` or `X-API-Key` are written empty, unless they only refer to a `{{variable}}`. Each person's browser keeps their own values. **URLs, query params and request bodies are written exactly as typed**, so put a `{{secret variable}}` in them rather than the secret itself.
+- Only the body mode in use is saved. File attachments are saved by name, not contents.
+- A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Keys Echoyard doesn't use (`docs`, `tags`, scripts) are kept, but comments are lost from a file it has to rewrite.
+- History, cookies, global variables and mock servers stay where they were.
+
 ## How it works
 
 - **`/api/proxy`** (`src/app/api/proxy/route.ts`) is a server-side execution engine. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.
 - **`/api/mock/<server>/...`** serves mock servers to Echoyard and to any other HTTP client (with CORS headers). Mock servers are managed through `/api/mocks` and saved in `.echoyard/mocks.json` (set `ECHOYARD_DATA_DIR` to store them elsewhere).
-- **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`.
+- **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`. With a workspace folder, `src/store/workspaceSync.ts` keeps it and the files in step through `/api/workspace`.
 - **UI** is a 3-pane workspace: sidebar, request builder, and response viewer with a draggable split and a dark/light toggle.
 
 ### Security
@@ -83,7 +111,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 The proxy will call any URL you give it, so Echoyard is built to stay on your own machine:
 
 - `npm run dev` and `npm start` listen on `127.0.0.1` only, so other devices on your network can't reach them.
-- `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy`, `/api/mocks` and `/api/settings` also refuse calls from other websites, and require a JSON body to send or save. Mock servers stay callable from any origin.
+- `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy`, `/api/mocks`, `/api/settings` and `/api/workspace` also refuse calls from other websites, and require a JSON body to send or save. Mock servers stay callable from any origin.
 - Mock responses are sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so an HTML mock can't run script with access to Echoyard's saved data.
 - Network settings are saved in `.echoyard/settings.json` (or under `ECHOYARD_DATA_DIR`), including the proxy password and certificate passphrases **in plain text**. The browser is never sent them back, but anyone who can read that file, or who can reach Echoyard's pages, can use them.
 - When a redirect goes to another origin, the proxy drops `Authorization`, `Cookie` and an API key header, like curl.

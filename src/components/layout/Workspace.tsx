@@ -8,6 +8,8 @@ import {
   useAppStore,
 } from "@/store/useAppStore";
 import { pruneResponses } from "@/lib/responseStore";
+import { startWorkspaceSync } from "@/store/workspaceSync";
+import WorkspaceNotices from "./WorkspaceNotices";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import Splitter from "./Splitter";
@@ -50,6 +52,11 @@ export default function Workspace() {
       document.removeEventListener("visibilitychange", onHide);
     };
   }, []);
+
+  // With a workspace folder, the files hold collections and environments.
+  useEffect(() => {
+    if (hydrated) return startWorkspaceSync();
+  }, [hydrated]);
 
   // Apply the theme; in "system" mode, follow the OS setting live.
   useEffect(() => {
@@ -118,6 +125,7 @@ export default function Workspace() {
           {storageError}
         </div>
       )}
+      <WorkspaceNotices />
       <div className="relative flex min-h-0 flex-1">
         {drawer && (
           <div

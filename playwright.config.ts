@@ -2,6 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 export const ECHO_PORT = 4600;
+/** A second Echoyard that keeps its data in a workspace folder (#51). */
+export const WORKSPACE_PORT = 3101;
+export const WORKSPACE_DIR = "test-results/workspace";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -26,6 +29,16 @@ export default defineConfig({
       port: PORT,
       // Keep what tests save (mocks, settings) away from your own.
       env: { ECHOYARD_DATA_DIR: "test-results/data" },
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: `npm run start -- -p ${WORKSPACE_PORT}`,
+      port: WORKSPACE_PORT,
+      env: {
+        ECHOYARD_DATA_DIR: "test-results/data",
+        ECHOYARD_WORKSPACE_DIR: WORKSPACE_DIR,
+      },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

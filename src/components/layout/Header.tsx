@@ -5,6 +5,7 @@ import {
   ArchiveRestore,
   Cookie,
   DatabaseBackup,
+  FolderGit2,
   Globe,
   Columns2,
   Monitor,
@@ -21,6 +22,7 @@ import { backupFilename, createBackup } from "@/lib/formats/backup";
 import { cn } from "@/lib/utils";
 import type { Theme } from "@/store/useAppStore";
 import { useAppStore } from "@/store/useAppStore";
+import { useWorkspaceStore } from "@/store/workspaceSync";
 import EnvironmentModal from "@/components/environments/EnvironmentModal";
 import ImportDialog from "@/components/import/ImportDialog";
 import NetworkSettingsDialog from "@/components/settings/NetworkSettingsDialog";
@@ -60,6 +62,7 @@ export default function Header() {
   const [restoring, setRestoring] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const sidebar = useSidebar();
+  const workspaceDir = useWorkspaceStore((s) => s.dir);
   const wide = useMediaQuery(WIDE_QUERY);
   const sideBySide = useAppStore((s) => s.sideBySide);
   const setSideBySide = useAppStore((s) => s.setSideBySide);
@@ -100,6 +103,15 @@ export default function Header() {
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {workspaceDir && (
+          <span
+            className="flex items-center gap-1 rounded-full bg-hover px-2 py-0.5 text-xs font-medium text-fg-soft"
+            title={`Collections and environments are files in ${workspaceDir}`}
+          >
+            <FolderGit2 className="h-3.5 w-3.5" />
+            {workspaceDir.split(/[\\/]/).filter(Boolean).pop()}
+          </span>
+        )}
         {mockServer && (
           <button
             onClick={() => setManaging(true)}
