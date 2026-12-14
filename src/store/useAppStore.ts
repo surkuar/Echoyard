@@ -10,6 +10,7 @@ import {
   type StoredCookie,
   withJarCookies,
 } from "@/lib/cookieJar";
+import type { SchemaHandle } from "@/lib/graphqlSchema";
 import { sendDraft } from "@/lib/sendDraft";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type {
@@ -168,6 +169,16 @@ export function normalizeTabs<
   };
 }
 
+export interface SchemaState {
+  loading?: boolean;
+  schema?: SchemaHandle;
+  error?: string;
+}
+
+/** A schema belongs to a URL as written, in one environment. */
+export const schemaKey = (draft: RequestDraft, environmentId: string | null) =>
+  `${environmentId ?? ""}\n${draft.url}`;
+
 export interface AppState {
   /** Whether the sidebar column is shown on wide enough windows (#22). */
   sidebarShown: boolean;
@@ -314,6 +325,10 @@ export interface AppState {
   result: ProxyResult | null;
   /** Ids of drafts with a request in flight. */
   sendingIds: string[];
+  /** Fetched GraphQL schemas (#56), by `schemaKey`; not persisted. */
+  graphqlSchemas: Record<string, SchemaState>;
+  /** Ask `draft`'s server for its schema, sending its auth and headers. */
+  fetchGraphqlSchema: (draft: RequestDraft) => Promise<void>;
   /** The folder or collection whose auth dialog is open (not persisted). */
   folderAuthId: string | null;
   /** Which tab of the folder settings dialog opens. */
@@ -685,6 +700,7 @@ export const useAppStore = create<AppState>()(
         env: Environment | undefined,
         extra: Record<string, string>,
         signal?: AbortSignal,
+        runScripts = true,
       ): Promise<ProxyResult> => {
         // Read again each time: scripts change variables while sending.
         const current = () => get().environments.find((e) => e.id === env?.id);
@@ -697,7 +713,7 @@ export const useAppStore = create<AppState>()(
           }),
           {
             scripts: {
-              chain: scriptChain(get().collections, sent),
+              chain: runScripts ? scriptChain(get().collections, sent) : [],
               environment: () => {
                 const e = current();
                 return e ? { name: e.name, variables: variableMap(e) } : null;
@@ -1179,6 +1195,7 @@ export const useAppStore = create<AppState>()(
 
         result: null,
         sendingIds: [],
+        graphqlSchemas: {},
         folderAuthId: null,
         folderSettingsTab: "auth",
         editFolderAuth: (id) =>
@@ -1316,6 +1333,52 @@ export const useAppStore = create<AppState>()(
           }
           if (options.addToHistory) record(sent, result);
           return result;
+        },
+        fetchGraphqlSchema: async (draft) => {
+          const env = selectActiveEnvironment(get());
+          const key = schemaKey(draft, env?.id ?? null);
+          const put = (state: SchemaState) =>
+            set((s) => ({
+              graphqlSchemas: { ...s.graphqlSchemas, [key]: state },
+            }));
+          const known = get().graphqlSchemas[key];
+          if (known?.loading) return;
+          put({ loading: true, schema: known?.schema });
+          try {
+            const { introspectionQuery, readSchema } =
+              await import("@/lib/graphqlSchema");
+            const sent = withEffectiveAuth(
+              structuredClone(draft),
+              get().collections,
+            );
+            const result = await execute(
+              {
+                ...sent,
+                method: "POST",
+                body: {
+                  ...sent.body,
+                  mode: "graphql",
+                  graphql: {
+                    query: introspectionQuery(),
+                    variables: "",
+                    operationName: "",
+                  },
+                },
+                assertions: [],
+              },
+              env,
+              {},
+              undefined,
+              // Scripts are for the request itself, not for reading about it.
+              false,
+            );
+            if (!result.ok) throw new Error(result.error);
+            if (result.truncated)
+              throw new Error("The schema is too big to read.");
+            put({ schema: readSchema(result.status, result.body) });
+          } catch (err) {
+            put({ schema: known?.schema, error: (err as Error).message });
+          }
         },
         runnerTargetId: null,
         openRunner: (id) => set({ runnerTargetId: id }),

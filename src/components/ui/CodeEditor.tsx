@@ -6,6 +6,7 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import type { Extension } from "@codemirror/state";
 import { tags as t } from "@lezer/highlight";
 import type { VariableMap } from "@/lib/variables";
 import { graphqlLanguage } from "./graphqlLanguage";
@@ -22,6 +23,8 @@ interface Props {
   "aria-label": string;
   /** When given, {{variables}} are highlighted and autocompleted. */
   variables?: VariableMap;
+  /** More CodeMirror extensions; keep the value stable between renders. */
+  extra?: Extension;
 }
 
 /**
@@ -57,6 +60,7 @@ export default function CodeEditor({
   readOnly,
   placeholder,
   variables,
+  extra,
   ...rest
 }: Props) {
   const label = rest["aria-label"];
@@ -72,8 +76,9 @@ export default function CodeEditor({
     if (language === "xml") ext.push(xml());
     if (language === "graphql") ext.push(graphqlLanguage);
     if (variables) ext.push(variableExtensions(variables));
+    if (extra) ext.push(extra);
     return ext;
-  }, [language, label, variables]);
+  }, [language, label, variables, extra]);
 
   return (
     <CodeMirror
