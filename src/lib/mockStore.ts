@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { dataDir } from "./dataDir";
 import { validateMockServer } from "./mock";
 import type { MockServer } from "./types";
 
@@ -20,11 +21,7 @@ interface Cache {
 const KEY = Symbol.for("echoyard.mockStore");
 const g = globalThis as unknown as { [KEY]?: Cache };
 
-function dataFile(): string {
-  const dir =
-    process.env.ECHOYARD_DATA_DIR || path.join(process.cwd(), ".echoyard");
-  return path.join(dir, "mocks.json");
-}
+const dataFile = (): string => path.join(dataDir(), "mocks.json");
 
 function cache(): Cache {
   const file = dataFile();

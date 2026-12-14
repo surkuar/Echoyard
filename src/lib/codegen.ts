@@ -38,6 +38,7 @@ export function toCurl(r: ProxyRequest): string {
   if (r.method === "HEAD") parts.push("--head");
   else if (r.method !== "GET") parts.push(`-X ${r.method}`);
   parts.push(shellQuote(r.url));
+  if (r.insecure) parts.push("--insecure");
   if (r.auth?.type === "digest")
     parts.push(
       "--digest",

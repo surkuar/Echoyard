@@ -8,6 +8,7 @@ import {
   Globe,
   Columns2,
   Monitor,
+  Network,
   Moon,
   PanelLeft,
   Server,
@@ -22,6 +23,7 @@ import type { Theme } from "@/store/useAppStore";
 import { useAppStore } from "@/store/useAppStore";
 import EnvironmentModal from "@/components/environments/EnvironmentModal";
 import ImportDialog from "@/components/import/ImportDialog";
+import NetworkSettingsDialog from "@/components/settings/NetworkSettingsDialog";
 import Menu from "@/components/ui/Menu";
 import { useMediaQuery } from "@/components/ui/useMediaQuery";
 import { WIDE_QUERY } from "@/lib/layout";
@@ -56,6 +58,7 @@ export default function Header() {
   const cookieCount = useAppStore((s) => s.cookieJar.length);
   const openCookies = useAppStore((s) => s.openCookieManager);
   const [restoring, setRestoring] = useState(false);
+  const [networkOpen, setNetworkOpen] = useState(false);
   const sidebar = useSidebar();
   const wide = useMediaQuery(WIDE_QUERY);
   const sideBySide = useAppStore((s) => s.sideBySide);
@@ -150,6 +153,15 @@ export default function Header() {
           )}
         </button>
 
+        <button
+          onClick={() => setNetworkOpen(true)}
+          className="rounded-md p-2 text-fg-soft hover:bg-hover"
+          aria-label="Network settings"
+          title="Network settings: proxy and certificates"
+        >
+          <Network className="h-4 w-4" />
+        </button>
+
         {wide && (
           <button
             onClick={() => setSideBySide(!sideBySide)}
@@ -224,6 +236,9 @@ export default function Header() {
       </div>
 
       <EnvironmentModal open={managing} onClose={() => setManaging(false)} />
+      {networkOpen && (
+        <NetworkSettingsDialog onClose={() => setNetworkOpen(false)} />
+      )}
       {restoring && (
         <ImportDialog
           title="Restore from backup"

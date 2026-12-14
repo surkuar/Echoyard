@@ -119,6 +119,8 @@ export interface RequestDraft {
   timeoutMs?: number;
   /** Send matching cookies from the cookie jar (default true, #25). */
   sendCookies?: boolean;
+  /** Accept any TLS certificate from the server (default false, #59). */
+  skipTlsVerify?: boolean;
   /** Checks run on the response after each send (#48). */
   assertions?: Assertion[];
   /** Variables for this request alone; they win over every other scope. */
@@ -178,6 +180,8 @@ export interface ProxyRequest {
   timeoutMs?: number;
   /** Follow 3xx redirects (default true). */
   followRedirects?: boolean;
+  /** Don't check the certificate of the request's own origin. */
+  insecure?: boolean;
   /**
    * Extra headers that carry credentials (e.g. an API key header). Like
    * Authorization and Cookie, they aren't sent on to another origin when a
@@ -228,6 +232,8 @@ export interface ProxyResponse {
   url: string;
   /** Redirects followed before this response, oldest first. */
   redirects?: RedirectHop[];
+  /** The server's certificate was not checked. */
+  insecure?: boolean;
   /** Set by the app when the request was answered by a mock server. */
   mock?: { server: string; route?: string };
   /** Set by the app: the request's assertions checked against this response. */

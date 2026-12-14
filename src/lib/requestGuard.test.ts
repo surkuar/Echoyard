@@ -108,3 +108,17 @@ describe("checkApiRequest", () => {
     ).toBeNull();
   });
 });
+
+describe("checkApiRequest for the network settings (#59)", () => {
+  const settings = { pathname: "/api/settings", method: "PUT" };
+
+  it("only takes them from Echoyard's own pages, as JSON", () => {
+    expect(check(settings)).toBeNull();
+    expect(check({ ...settings, method: "GET", contentType: null })).toBeNull();
+    expect(check({ ...settings, origin: "https://evil.test" })?.status).toBe(
+      403,
+    );
+    expect(check({ ...settings, fetchSite: "cross-site" })?.status).toBe(403);
+    expect(check({ ...settings, contentType: "text/plain" })?.status).toBe(415);
+  });
+});

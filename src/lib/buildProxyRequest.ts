@@ -157,6 +157,7 @@ export function buildProxyRequest(
     headers,
     body,
     ...(draft.followRedirects === false ? { followRedirects: false } : {}),
+    ...(draft.skipTlsVerify ? { insecure: true } : {}),
     ...(draft.timeoutMs ? { timeoutMs: draft.timeoutMs } : {}),
     ...(credentialHeaders.length ? { credentialHeaders } : {}),
     ...(proxyAuth ? { auth: proxyAuth } : {}),

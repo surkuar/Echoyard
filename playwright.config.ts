@@ -24,6 +24,8 @@ export default defineConfig({
     {
       command: `npm run start -- -p ${PORT}`,
       port: PORT,
+      // Keep what tests save (mocks, settings) away from your own.
+      env: { ECHOYARD_DATA_DIR: "test-results/data" },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

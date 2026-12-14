@@ -267,3 +267,13 @@ describe("Digest and AWS snippets (#53)", () => {
     });
   });
 });
+
+describe("toCurl with the certificate check off (#59)", () => {
+  it("adds --insecure", () => {
+    const request = { method: "GET", url: "https://x.test", headers: [] };
+    expect(toCurl({ ...request, method: "GET" })).not.toContain("--insecure");
+    expect(toCurl({ ...request, method: "GET", insecure: true })).toContain(
+      "--insecure",
+    );
+  });
+});

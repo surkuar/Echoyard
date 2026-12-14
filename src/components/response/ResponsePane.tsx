@@ -168,6 +168,14 @@ export default function ResponsePane() {
               Mocked
             </span>
           )}
+          {result.insecure && (
+            <span
+              className="rounded-full bg-amber-500/15 px-2.5 py-0.5 font-medium text-amber-700 ring-1 ring-amber-500/30 ring-inset dark:text-amber-300"
+              title="Skip the certificate check is on in this request's Settings tab"
+            >
+              Certificate not checked
+            </span>
+          )}
           {result.redirects && (
             <span
               className="flex items-center gap-1 text-muted"

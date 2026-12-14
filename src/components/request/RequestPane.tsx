@@ -112,7 +112,8 @@ export default function RequestPane() {
     if (t === "Settings")
       return draft.followRedirects === false ||
         draft.timeoutMs ||
-        draft.sendCookies === false
+        draft.sendCookies === false ||
+        draft.skipTlsVerify
         ? "•"
         : null;
     return null;
@@ -368,6 +369,25 @@ export default function RequestPane() {
               Cookies that earlier responses set for this domain and path are
               added as a Cookie header, unless this request sets its own.
               Cookies this response sets are always kept.
+            </p>
+            <label className="mt-4 flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={!!draft.skipTlsVerify}
+                onChange={(e) =>
+                  updateDraft({
+                    skipTlsVerify: e.target.checked || undefined,
+                  })
+                }
+                className="accent-brand-500"
+              />
+              Skip the certificate check (insecure)
+            </label>
+            <p className="pl-6 text-xs text-amber-600 dark:text-amber-400">
+              Accepts any certificate from this request&apos;s server, so
+              someone in between could read or change what is sent, credentials
+              included. Only for servers you trust, such as one on your own
+              machine. A custom CA in Network settings is the safer way.
             </p>
             <label className="mt-4 flex items-center gap-2">
               <span className="w-56">Timeout for this request (ms)</span>

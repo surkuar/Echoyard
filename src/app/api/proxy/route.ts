@@ -1,3 +1,7 @@
+import { fetch as undiciFetch } from "undici";
+import { createConnections, SettingsError } from "@/lib/connections";
+import { changesConnections } from "@/lib/networkSettings";
+import { loadSettings } from "@/lib/settingsStore";
 import {
   DEFAULT_MAX_RESPONSE_BYTES,
   DEFAULT_TIMEOUT_MS,
@@ -89,14 +93,21 @@ function isTextual(contentType: string): boolean {
   );
 }
 
+type Caused = Error & { code?: unknown; cause?: Caused };
+
 /** Why fetching or reading failed, in words. */
 function failureReason(err: unknown, timeoutMs: number): string {
-  const e = err as Error & { cause?: { code?: string; message?: string } };
+  const e = err as Caused;
   if (e.name === "TimeoutError")
     return `Request timed out after ${timeoutMs} ms`;
   if (e.name === "AbortError") return "Request cancelled";
-  return e.cause?.code
-    ? `${e.cause.code}: ${e.cause.message ?? e.message}`
+  // The innermost cause says the most; a proxy's refusal is several down.
+  let cause = e;
+  while (cause.cause) cause = cause.cause;
+  if (/Proxy.*\b407\b/.test(cause.message))
+    return "The proxy asked for a login (407). Check its username and password in the network settings.";
+  return cause !== e && typeof cause.code === "string"
+    ? `${cause.code}: ${cause.message}`
     : e.message;
 }
 
@@ -149,6 +160,16 @@ export async function readLimited(
 }
 
 export async function POST(request: Request) {
+  const cleanup: (() => void)[] = [];
+  try {
+    return await forward(request, cleanup);
+  } finally {
+    // The response has been read by now.
+    for (const done of cleanup) done();
+  }
+}
+
+async function forward(request: Request, cleanup: (() => void)[]) {
   const started = performance.now();
 
   let input: ProxyRequest;
@@ -225,10 +246,22 @@ export async function POST(request: Request) {
       "AWS Signature auth needs a service name, such as s3 or execute-api.",
       started,
     );
+  let settings;
+  try {
+    settings = await loadSettings();
+  } catch (err) {
+    return fail((err as Error).message, started, 500);
+  }
+  const insecureOrigin = input.insecure === true ? target.origin : undefined;
+  const connections = createConnections(settings, insecureOrigin);
+  cleanup.push(connections.close);
+  const custom = changesConnections(settings) || !!insecureOrigin;
+
   // A signature covers the body's bytes, so encode it now (a form-data body
-  // gets its boundary here) and send exactly that.
+  // gets its boundary here) and send exactly that. undici's own fetch, used
+  // with a proxy or certificates, needs the bytes too.
   let bytes = new Uint8Array();
-  if (auth?.type === "awsv4" && body !== undefined) {
+  if ((auth?.type === "awsv4" || custom) && body !== undefined) {
     const encoded = new Request(target, { method: "POST", headers, body });
     bytes = new Uint8Array(await encoded.arrayBuffer());
     const type = encoded.headers.get("content-type");
@@ -267,15 +300,19 @@ export async function POST(request: Request) {
   // Cleared once a redirect leaves the original origin.
   let authHere = auth;
   const challengeCookies: ResponseCookie[] = [];
-  const send = (sent: Headers) =>
-    fetch(url, {
-      method,
-      headers: sent,
-      body,
-      redirect: "manual",
-      cache: "no-store",
-      signal,
-    });
+  const send = async (sent: Headers): Promise<Response> => {
+    const dispatcher = await connections.dispatcherFor(url);
+    const init = { method, body, redirect: "manual", signal } as const;
+    if (!dispatcher)
+      return fetch(url, { ...init, headers: sent, cache: "no-store" });
+    // Node's fetch can't take another copy of undici's dispatcher.
+    return (await undiciFetch(url, {
+      ...init,
+      body: body as Uint8Array | string | undefined,
+      headers: [...sent],
+      dispatcher,
+    })) as unknown as Response;
+  };
 
   /** Send the current request with its auth applied. */
   const sendWithAuth = async (): Promise<Response> => {
@@ -317,8 +354,9 @@ export async function POST(request: Request) {
     try {
       upstream = await sendWithAuth();
     } catch (err) {
+      if (err instanceof SettingsError) return fail(err.message, sendStarted);
       return fail(
-        `Could not reach ${url.host}. ${failureReason(err, timeoutMs)}`,
+        `Could not reach ${url.host}${connections.via(url)}. ${failureReason(err, timeoutMs)}`,
         sendStarted,
         502,
       );
@@ -430,6 +468,7 @@ export async function POST(request: Request) {
     timeMs,
     url: url.href,
     ...(redirects.length ? { redirects } : {}),
+    ...(url.origin === insecureOrigin ? { insecure: true } : {}),
   };
 
   return Response.json(result);
