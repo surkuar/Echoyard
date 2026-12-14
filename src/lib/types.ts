@@ -48,7 +48,27 @@ export type AuthConfig =
   | { type: "basic"; username: string; password: string }
   | { type: "apikey"; key: string; value: string; addTo: "header" | "query" }
   | DigestAuth
-  | AwsAuth;
+  | AwsAuth
+  | OAuth2Auth;
+
+/** OAuth 2.0 (#52): the settings; tokens are kept apart (see oauth2.ts). */
+export interface OAuth2Auth {
+  type: "oauth2";
+  grant: "client_credentials" | "password" | "authorization_code";
+  tokenUrl: string;
+  /** Where the person signs in, for authorization_code. */
+  authUrl: string;
+  clientId: string;
+  /** "" for a public client. */
+  clientSecret: string;
+  scope: string;
+  audience: string;
+  /** For the password grant. */
+  username: string;
+  password: string;
+  /** How the client's credentials go to the token URL. */
+  clientAuth: "basic" | "body";
+}
 
 /** Digest auth: the proxy answers the server's 401 challenge. */
 export interface DigestAuth {

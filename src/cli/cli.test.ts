@@ -27,6 +27,10 @@ let dataDirBefore: string | undefined;
 /** Echoes what it got; /login sets a cookie, /fail answers 500. */
 beforeAll(async () => {
   server = http.createServer((req, res) => {
+    if (req.url === "/token") {
+      res.end(JSON.stringify({ access_token: "cli-token" }));
+      return;
+    }
     if (req.url === "/login") res.setHeader("set-cookie", "sid=42; Path=/");
     res.statusCode = req.url?.startsWith("/fail") ? 500 : 200;
     res.setHeader("content-type", "application/json");
@@ -401,6 +405,39 @@ describe("echoyard run (#50)", () => {
     };
     const result = await cli("run", await backup([scripted]));
     expect(result.out).toContain(`log: to ${base}/login`);
+    expect(result.code).toBe(0);
+  });
+
+  it("gets an OAuth token for the run (#52)", async () => {
+    const auth = {
+      type: "oauth2" as const,
+      grant: "client_credentials" as const,
+      tokenUrl: `${base}/token`,
+      authUrl: "",
+      clientId: "ci",
+      clientSecret: "{{secret}}",
+      scope: "",
+      audience: "",
+      username: "",
+      password: "",
+      clientAuth: "basic" as const,
+    };
+    const file = await backup([
+      {
+        id: "c",
+        type: "folder",
+        name: "O",
+        auth,
+        children: [
+          request("r", {
+            url: `${base}/r`,
+            auth: { type: "inherit" },
+            assertions: [check("res.body.auth", "Bearer cli-token")],
+          }),
+        ],
+      },
+    ]);
+    const result = await cli("run", file, "--var", "secret=s");
     expect(result.code).toBe(0);
   });
 

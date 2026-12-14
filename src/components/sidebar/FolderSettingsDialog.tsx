@@ -136,11 +136,20 @@ function Dialog({
             <AuthFields
               auth={auth}
               variables={inScope}
+              scopeId={folder.id}
               onChange={setAuth}
               stashKey={folder.id}
               types={
                 isCollection
-                  ? ["none", "bearer", "basic", "digest", "apikey", "awsv4"]
+                  ? [
+                      "none",
+                      "bearer",
+                      "basic",
+                      "digest",
+                      "apikey",
+                      "awsv4",
+                      "oauth2",
+                    ]
                   : [
                       "inherit",
                       "none",
@@ -149,6 +158,7 @@ function Dialog({
                       "digest",
                       "apikey",
                       "awsv4",
+                      "oauth2",
                     ]
               }
             >

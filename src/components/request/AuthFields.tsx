@@ -5,6 +5,7 @@ import { switchAuthType, type AuthStash } from "@/lib/auth";
 import type { AuthConfig } from "@/lib/types";
 import VariableInput from "@/components/ui/VariableInput";
 import { useVariables } from "@/components/ui/useVariables";
+import OAuthFields from "./OAuthFields";
 import type { VariableMap } from "@/lib/variables";
 
 /** A wrapper around VariableInput that looks like the other inputs. */
@@ -31,6 +32,7 @@ export const AUTH_LABELS: Record<AuthConfig["type"], string> = {
   apikey: "API key",
   digest: "Digest auth",
   awsv4: "AWS Signature v4",
+  oauth2: "OAuth 2.0",
 };
 
 const AWS_FIELDS = [
@@ -68,6 +70,7 @@ export default function AuthFields({
   stashKey,
   types,
   variables,
+  scopeId,
   children,
 }: {
   auth: AuthConfig;
@@ -77,6 +80,8 @@ export default function AuthFields({
   types: AuthConfig["type"][];
   /** What {{variables}} resolve to; default: what the open request sees. */
   variables?: VariableMap;
+  /** The folder these settings are on; unset for the open request. */
+  scopeId?: string;
   children?: ReactNode;
 }) {
   const open = useVariables();
@@ -193,6 +198,18 @@ export default function AuthFields({
           Sent without credentials first; Echoyard answers the server&apos;s
           Digest challenge and sends the request again.
         </p>
+      )}
+
+      {auth.type === "oauth2" && (
+        <OAuthFields
+          auth={auth}
+          onChange={set}
+          variables={vars}
+          scopeId={scopeId}
+          inputClass={input}
+          boxClass={variableBox}
+          renderField={(label, field) => <Field label={label}>{field}</Field>}
+        />
       )}
 
       {auth.type === "awsv4" &&

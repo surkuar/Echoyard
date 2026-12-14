@@ -4,6 +4,7 @@ import { withEffectiveAuth } from "@/lib/auth";
 import { useEffect, useMemo, useState } from "react";
 import { Check, Copy, X } from "lucide-react";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
+import { resolveOAuth, tokenKey, withTokenHeader } from "@/lib/oauth2";
 import {
   generateSnippet,
   isSnippetLanguage,
@@ -30,6 +31,7 @@ export default function CodeDrawer({
   const collections = useAppStore((s) => s.collections);
   const globals = useAppStore((s) => s.globals);
   const runtime = useAppStore((s) => s.runtimeVariables);
+  const tokens = useAppStore((s) => s.oauthTokens);
   const stored = useAppStore((s) => s.snippetLanguage);
   const setLang = useAppStore((s) => s.setSnippetLanguage);
   // A language saved by another version of the app falls back to cURL.
@@ -65,11 +67,20 @@ export default function CodeDrawer({
     const vars = resolve
       ? layeredVariableMap(layers, withSecrets ? "include" : "omit")
       : {};
-    return generateSnippet(
-      lang,
-      buildProxyRequest(withEffectiveAuth(draft, collections), vars),
-    );
-  }, [draft, collections, layers, lang, resolve, withSecrets]);
+    const sent = withEffectiveAuth(draft, collections);
+    let request = buildProxyRequest(sent, vars);
+    if (sent.auth.type === "oauth2") {
+      // The token is as secret as anything: shown only when asked for.
+      const real = layeredVariableMap(layers, "include");
+      request = withTokenHeader(
+        request,
+        withSecrets
+          ? tokens[tokenKey(resolveOAuth(sent.auth, real))]
+          : undefined,
+      );
+    }
+    return generateSnippet(lang, request);
+  }, [draft, collections, layers, lang, resolve, withSecrets, tokens]);
 
   useEffect(() => {
     if (!open) return;

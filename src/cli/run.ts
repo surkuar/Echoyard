@@ -8,6 +8,7 @@ import {
   runItems,
   type RunResult,
 } from "@/lib/runner";
+import type { OAuthToken } from "@/lib/oauth2";
 import { scriptChain } from "@/lib/scripts/chain";
 import { sendDraft } from "@/lib/sendDraft";
 import { findNode, flattenRequests, listFolders } from "@/lib/tree";
@@ -120,6 +121,8 @@ export async function run(
   if (!items.length) throw new UsageError("There are no requests to run.");
 
   let jar: StoredCookie[] = [];
+  // Tokens are fetched once and shared by the requests of the run.
+  const tokens = new Map<string, OAuthToken>();
   // What scripts set lasts for the run, so requests can build on each other.
   let runtime: Record<string, string> = {};
   let environment = settings.environment;
@@ -155,6 +158,10 @@ export async function run(
         setRuntimeVariables: (values) => {
           runtime = { ...runtime, ...values };
         },
+      },
+      tokens: {
+        get: (key) => tokens.get(key),
+        set: (key, token) => tokens.set(key, token),
       },
       cookies: () => jar,
       keepCookies: (sources) => {

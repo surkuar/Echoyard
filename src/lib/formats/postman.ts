@@ -6,6 +6,7 @@ import type {
   HttpMethod,
   FileRef,
   KeyValue,
+  OAuth2Auth,
   RawLanguage,
   RequestDraft,
   Scripts,
@@ -152,6 +153,34 @@ function exportAuth(auth: AuthConfig): PmAuth {
           s("service", auth.service),
         ],
       };
+    case "oauth2": {
+      // Settings only: tokens are never exported.
+      const grant =
+        auth.grant === "password"
+          ? "password_credentials"
+          : auth.grant === "authorization_code"
+            ? "authorization_code_with_pkce"
+            : auth.grant;
+      const fields: [string, string][] = [
+        ["grant_type", grant],
+        ["accessTokenUrl", auth.tokenUrl],
+        ["authUrl", auth.authUrl],
+        ["clientId", auth.clientId],
+        ["clientSecret", auth.clientSecret],
+        ["scope", auth.scope],
+        ["audience", auth.audience],
+        ["username", auth.username],
+        ["password", auth.password],
+        [
+          "client_authentication",
+          auth.clientAuth === "body" ? "body" : "header",
+        ],
+      ];
+      return {
+        type: "oauth2",
+        oauth2: fields.filter(([, v]) => v).map(([k, v]) => s(k, v)),
+      };
+    }
     case "apikey":
       return {
         type: "apikey",
@@ -317,6 +346,42 @@ function authParams(auth: PmAuth, scheme: string): Record<string, string> {
  * An item's auth. Postman items with no auth or `inherit` use their parent's,
  * which Echoyard keeps as Inherit, so the auth stays on the folder.
  */
+const GRANTS: Record<string, OAuth2Auth["grant"]> = {
+  client_credentials: "client_credentials",
+  password_credentials: "password",
+  authorization_code: "authorization_code",
+  authorization_code_with_pkce: "authorization_code",
+};
+
+function importOAuth(auth: PmAuth, warn: (m: string) => void): AuthConfig {
+  const p = authParams(auth, "oauth2");
+  // Postman leaves the grant out for its default, authorization code.
+  const grant = GRANTS[p.grant_type || "authorization_code"];
+  if (!grant || !p.accessTokenUrl) {
+    // All that's left of it is a token someone fetched.
+    if (p.accessToken) return { type: "bearer", token: p.accessToken };
+    warn(
+      grant
+        ? "OAuth 2.0 auth has no token URL, so it was set to No Auth"
+        : `The OAuth 2.0 ${p.grant_type} grant isn't supported, so it was set to No Auth`,
+    );
+    return { type: "none" };
+  }
+  return {
+    type: "oauth2",
+    grant,
+    tokenUrl: p.accessTokenUrl,
+    authUrl: p.authUrl ?? "",
+    clientId: p.clientId ?? "",
+    clientSecret: p.clientSecret ?? "",
+    scope: p.scope ?? "",
+    audience: p.audience ?? "",
+    username: p.username ?? "",
+    password: p.password ?? "",
+    clientAuth: p.client_authentication === "body" ? "body" : "basic",
+  };
+}
+
 function importAuth(
   auth: PmAuth | undefined,
   warn: (m: string) => void,
@@ -353,6 +418,7 @@ function importAuth(
       service: p.service ?? "",
     };
   }
+  if (auth.type === "oauth2") return importOAuth(auth, warn);
   if (auth.type === "apikey") {
     const p = authParams(auth, "apikey");
     return {

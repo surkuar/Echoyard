@@ -36,6 +36,7 @@ export default function AuthEditor() {
         "digest",
         "apikey",
         "awsv4",
+        "oauth2",
       ]}
     >
       {auth.type === "none" && (

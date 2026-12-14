@@ -55,11 +55,20 @@ const AUTH_SECRETS = {
   digest: ["password"],
   apikey: ["value"],
   awsv4: ["secretKey", "sessionToken"],
+  oauth2: ["clientSecret", "password"],
 } as const;
 
 function restoreAuth(auth: AuthConfig, previous?: AuthConfig): AuthConfig {
   if (!previous || previous.type !== auth.type) return auth;
   if (auth.type === "none" || auth.type === "inherit") return auth;
+  // These are sent to the token URL on their own, so they don't follow a file
+  // that now names another one.
+  if (
+    auth.type === "oauth2" &&
+    previous.type === "oauth2" &&
+    auth.tokenUrl !== previous.tokenUrl
+  )
+    return auth;
   const next = { ...auth } as Record<string, string>;
   const old = previous as unknown as Record<string, string>;
   for (const field of AUTH_SECRETS[auth.type])

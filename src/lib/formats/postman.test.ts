@@ -240,7 +240,7 @@ describe("fromPostman", () => {
     });
     expect(weird.request.method).toBe("GET");
     expect(warnings).toEqual([
-      'Auth type "oauth2" isn\'t supported, so it was set to No Auth',
+      "OAuth 2.0 auth has no token URL, so it was set to No Auth",
       '"Parts": body mode "carrier-pigeon" isn\'t supported, so the body was dropped',
       '"Files": choose the file again for 1 file field(s) in form-data',
       '"Weird": method TRACE isn\'t supported, so it was changed to GET',
@@ -533,5 +533,52 @@ describe("Digest and AWS auth (#53)", () => {
         fromPostman(JSON.parse(JSON.stringify(pm))).collection.auth,
       ).toEqual(auth);
     }
+  });
+});
+
+describe("Postman OAuth 2.0 (#52)", () => {
+  const collection = (auth: object) => ({
+    info: { name: "c", schema: POSTMAN_SCHEMA },
+    auth,
+    item: [],
+  });
+  const oauth = (values: Record<string, string>) => ({
+    type: "oauth2",
+    oauth2: Object.entries(values).map(([key, value]) => ({ key, value })),
+  });
+
+  it("imports the settings and exports them without tokens", () => {
+    const { collection: c, warnings } = fromPostman(
+      collection(
+        oauth({
+          grant_type: "password_credentials",
+          accessTokenUrl: "https://id/token",
+          clientId: "a",
+          clientSecret: "s",
+          username: "u",
+          password: "p",
+          client_authentication: "body",
+          accessToken: "stale",
+        }),
+      ),
+    );
+    expect(warnings).toEqual([]);
+    expect(c.auth).toMatchObject({
+      type: "oauth2",
+      grant: "password",
+      tokenUrl: "https://id/token",
+      clientAuth: "body",
+    });
+    const out = JSON.stringify(toPostman(c));
+    expect(out).not.toContain("stale");
+    expect(fromPostman(JSON.parse(out)).collection.auth).toEqual(c.auth);
+  });
+
+  it("keeps a bare token as Bearer, and warns about the rest", () => {
+    const bare = fromPostman(collection(oauth({ accessToken: "T" })));
+    expect(bare.collection.auth).toEqual({ type: "bearer", token: "T" });
+    const implicit = fromPostman(collection(oauth({ grant_type: "implicit" })));
+    expect(implicit.collection.auth).toEqual({ type: "none" });
+    expect(implicit.warnings[0]).toContain("implicit");
   });
 });

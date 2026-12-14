@@ -6,6 +6,14 @@ import {
   withJarCookies,
 } from "./cookieJar";
 import { variablesError } from "./graphql";
+import {
+  currentToken,
+  OAuthError,
+  type OAuthToken,
+  resolveOAuth,
+  type TokenStore,
+  withTokenHeader,
+} from "./oauth2";
 import type { ScriptLevel } from "./scripts/chain";
 import {
   runScript,
@@ -55,6 +63,8 @@ export interface Sender {
     request: ProxyRequest,
   ) => Promise<{ result: ProxyResult; cookieUrl?: string }>;
   scripts?: ScriptHost;
+  /** Where OAuth 2.0 tokens are kept; unset, one is fetched for each send. */
+  tokens?: TokenStore;
 }
 
 /** The request as a script sees it, before variables are filled in. */
@@ -188,7 +198,31 @@ export async function sendDraft(
     // Not sent: the server would only answer with a parse error.
     if (error) return { ok: false, error, timeMs: 0, ...logged() };
   }
-  const request = buildProxyRequest(ready, withDynamicVariables(vars));
+  let request = buildProxyRequest(ready, withDynamicVariables(vars));
+  const hasAuthorization = request.headers.some(
+    ([k]) => k.toLowerCase() === "authorization",
+  );
+  if (ready.auth.type === "oauth2" && !hasAuthorization) {
+    try {
+      const fetched = new Map<string, OAuthToken>();
+      const token = await currentToken(
+        resolveOAuth(ready.auth, vars),
+        sender.tokens ?? {
+          get: (key) => fetched.get(key),
+          set: (key, value) => fetched.set(key, value),
+        },
+        {
+          transport: async (r) => (await sender.transport(r)).result,
+          insecure: ready.skipTlsVerify,
+          timeoutMs: ready.timeoutMs,
+        },
+      );
+      request = withTokenHeader(request, token);
+    } catch (err) {
+      if (!(err instanceof OAuthError)) throw err;
+      return { ok: false, error: err.message, timeMs: 0, ...logged() };
+    }
+  }
   const { result, cookieUrl } = await sender.transport(
     ready.sendCookies === false
       ? request

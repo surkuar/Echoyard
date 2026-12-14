@@ -478,6 +478,101 @@ describe("scripts in files (#47)", () => {
   });
 });
 
+describe("OAuth 2.0 in files (#52)", () => {
+  const auth = {
+    type: "oauth2" as const,
+    grant: "password" as const,
+    tokenUrl: "https://id.test/token",
+    authUrl: "",
+    clientId: "app",
+    clientSecret: "shh",
+    scope: "read",
+    audience: "api",
+    username: "u",
+    password: "{{pw}}",
+    clientAuth: "body" as const,
+  };
+
+  it("writes the settings without secrets and reads them back", async () => {
+    await save({
+      collections: [
+        folder("c", "C", [item("r", "R", { auth })], {
+          auth: { ...auth, grant: "authorization_code", authUrl: "https://a" },
+        }),
+      ],
+      environments: [],
+    });
+    const written = await text("collections/C/R.yml");
+    expect(written).not.toContain("shh");
+    expect(parse(written).http.auth).toEqual({
+      type: "oauth2",
+      flow: "resource_owner_password_credentials",
+      accessTokenUrl: "https://id.test/token",
+      credentials: { clientId: "app", clientSecret: "", placement: "body" },
+      resourceOwner: { username: "u", password: "{{pw}}" },
+      scope: "read",
+      additionalParameters: {
+        accessTokenRequest: [
+          { name: "audience", value: "api", placement: "body" },
+        ],
+      },
+    });
+    const loaded = await readWorkspace(root);
+    expect(requestsOf(loaded)[0].request.auth).toEqual({
+      ...auth,
+      clientSecret: "",
+    });
+    expect(loaded.collections[0].auth).toMatchObject({
+      grant: "authorization_code",
+      authUrl: "https://a",
+      audience: "api",
+    });
+  });
+
+  it("doesn't send a kept secret to a new token URL", () => {
+    const at = (tokenUrl: string, clientSecret: string) => [
+      folder("c", "C", [], {
+        auth: { ...auth, tokenUrl, clientSecret },
+      }),
+    ];
+    const restored = (url: string) =>
+      restoreCollections(at(url, ""), at("https://id.test/token", "shh"))[0]
+        .auth;
+    expect(restored("https://id.test/token")).toMatchObject({
+      clientSecret: "shh",
+    });
+    expect(restored("https://elsewhere.test/token")).toMatchObject({
+      clientSecret: "",
+    });
+  });
+
+  it("keeps settings it doesn't use, and flows it can't", async () => {
+    const http = (flow: string) =>
+      `{method: GET, url: "https://x.test", auth: {type: oauth2, flow: ${flow}, refreshTokenUrl: "https://r"}}`;
+    await put(
+      "collections/C/a.yml",
+      `info: {name: a, type: http}\nhttp: ${http("client_credentials")}\n`,
+    );
+    await put(
+      "collections/C/b.yml",
+      `info: {name: b, type: http}\nhttp: ${http("implicit")}\n`,
+    );
+    const loaded = await readWorkspace(root);
+    expect(loaded.warnings).toEqual([
+      expect.stringContaining("b.yml uses oauth2 implicit auth"),
+    ]);
+    for (const r of requestsOf(loaded)) r.request.url += "/y";
+    await save(loaded);
+    for (const [name, flow] of [
+      ["a", "client_credentials"],
+      ["b", "implicit"],
+    ])
+      expect(
+        parse(await text(`collections/C/${name}.yml`)).http.auth,
+      ).toMatchObject({ flow, refreshTokenUrl: "https://r" });
+  });
+});
+
 describe("files written by hand or by other tools", () => {
   const HAND = `# The list, as the docs describe it
 info:

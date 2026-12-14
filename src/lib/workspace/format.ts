@@ -12,6 +12,7 @@ import {
   type HttpMethod,
   type KeyValue,
   type RequestDraft,
+  type OAuth2Auth,
   type Scripts,
 } from "../types";
 import { paramsFromUrl, splitUrl, urlWithParams } from "../url";
@@ -134,10 +135,110 @@ const filled = (rows: KeyValue[]) => rows.filter((r) => r.key || r.value);
 
 // Auth.
 
-const SUPPORTED_AUTH = ["bearer", "basic", "digest", "apikey", "awsv4"];
+const SUPPORTED_AUTH = [
+  "bearer",
+  "basic",
+  "digest",
+  "apikey",
+  "awsv4",
+  "oauth2",
+];
 
-function authToDoc(auth: AuthConfig): Doc | "inherit" | undefined {
+const FLOWS = {
+  client_credentials: "client_credentials",
+  password: "resource_owner_password_credentials",
+  authorization_code: "authorization_code",
+} as const;
+
+const grantFor = (flow: unknown): OAuth2Auth["grant"] | undefined =>
+  (Object.keys(FLOWS) as OAuth2Auth["grant"][]).find((g) => FLOWS[g] === flow);
+
+/** Where OpenCollection has no `audience`, it's an additional parameter. */
+const isAudience = (p: Doc) => p.name === "audience";
+
+/** `existing` is what the file had, for the settings Echoyard doesn't use. */
+function oauthToDoc(auth: OAuth2Auth, existing: unknown): Doc {
+  const flow = FLOWS[auth.grant];
+  const old = obj(existing);
+  const kept: Doc = old.type === "oauth2" && old.flow === flow ? old : {};
+  const more = obj(kept.additionalParameters);
+  const requests = { ...more };
+  const phase =
+    auth.grant === "authorization_code"
+      ? "authorizationRequest"
+      : "accessTokenRequest";
+  const params = list(more[phase]).filter((p) => !isAudience(p));
+  if (auth.audience)
+    params.push({
+      name: "audience",
+      value: auth.audience,
+      placement: phase === "authorizationRequest" ? "query" : "body",
+    });
+  if (params.length) requests[phase] = params;
+  else delete requests[phase];
+  let doc: Doc = {
+    ...kept,
+    type: "oauth2",
+    flow,
+    accessTokenUrl: auth.tokenUrl,
+    credentials: {
+      clientId: auth.clientId,
+      clientSecret: keptInFiles(auth.clientSecret),
+      placement: auth.clientAuth === "body" ? "body" : "basic_auth_header",
+    },
+  };
+  doc = put(
+    doc,
+    "authorizationUrl",
+    auth.grant === "authorization_code" ? auth.authUrl : undefined,
+  );
+  doc = put(
+    doc,
+    "resourceOwner",
+    auth.grant === "password"
+      ? { username: auth.username, password: keptInFiles(auth.password) }
+      : undefined,
+  );
+  doc = put(doc, "scope", auth.scope || undefined);
+  return put(
+    doc,
+    "additionalParameters",
+    Object.keys(requests).length ? requests : undefined,
+  );
+}
+
+function oauthFrom(a: Doc): AuthConfig | undefined {
+  const grant = grantFor(a.flow);
+  if (!grant) return undefined;
+  const credentials = obj(a.credentials);
+  const owner = obj(a.resourceOwner);
+  const more = obj(a.additionalParameters);
+  const audience = [
+    ...list(more.accessTokenRequest),
+    ...list(more.authorizationRequest),
+  ].find(isAudience);
+  return {
+    type: "oauth2",
+    grant,
+    tokenUrl: str(a.accessTokenUrl),
+    authUrl: str(a.authorizationUrl),
+    clientId: str(credentials.clientId),
+    clientSecret: str(credentials.clientSecret),
+    scope: str(a.scope),
+    audience: str(audience?.value),
+    username: str(owner.username),
+    password: str(owner.password),
+    clientAuth: credentials.placement === "body" ? "body" : "basic",
+  };
+}
+
+function authToDoc(
+  auth: AuthConfig,
+  existing: unknown,
+): Doc | "inherit" | undefined {
   switch (auth.type) {
+    case "oauth2":
+      return oauthToDoc(auth, existing);
     case "none":
       return undefined;
     case "inherit":
@@ -174,6 +275,8 @@ function authFrom(value: unknown): AuthConfig | undefined {
   if (value === "inherit") return { type: "inherit" };
   const a = obj(value);
   switch (a.type) {
+    case "oauth2":
+      return oauthFrom(a);
     case "bearer":
       return { type: "bearer", token: str(a.token) };
     case "basic":
@@ -206,15 +309,17 @@ function authFrom(value: unknown): AuthConfig | undefined {
 
 /** The auth type in `value` that Echoyard can't use, if it is one. */
 export function unsupportedAuth(value: unknown): string | undefined {
-  const type = obj(value).type;
-  return typeof type === "string" && !SUPPORTED_AUTH.includes(type)
-    ? type
+  const { type, flow } = obj(value);
+  if (typeof type !== "string") return undefined;
+  if (!SUPPORTED_AUTH.includes(type)) return type;
+  return type === "oauth2" && !grantFor(flow)
+    ? `${type} ${str(flow)}`
     : undefined;
 }
 
 /** Set `auth` on a section, leaving a kind Echoyard can't show where it is. */
 const putAuth = (o: Doc, auth: AuthConfig | undefined): Doc => {
-  const value = auth ? authToDoc(auth) : undefined;
+  const value = auth ? authToDoc(auth, o.auth) : undefined;
   if (value === undefined && unsupportedAuth(o.auth)) return o;
   return put(o, "auth", value);
 };

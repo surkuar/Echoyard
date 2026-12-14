@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import {
   layeredVariableMap,
+  type SecretMode,
   variableLayers,
   type VariableMap,
 } from "@/lib/variables";
@@ -13,7 +14,11 @@ import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
  * `folderId` is given, for highlighting {{variables}}. Secret values are
  * masked.
  */
-export function useVariables(folderId?: string): VariableMap {
+export function useVariables(
+  folderId?: string,
+  /** "include" only where real values are needed, never for display. */
+  secrets: SecretMode = "mask",
+): VariableMap {
   const globals = useAppStore((s) => s.globals);
   const collections = useAppStore((s) => s.collections);
   const environment = useAppStore(selectActiveEnvironment);
@@ -31,8 +36,17 @@ export function useVariables(folderId?: string): VariableMap {
           requestVariables: folderId ? undefined : own,
           runtimeVariables: runtime,
         }),
-        "mask",
+        secrets,
       ),
-    [globals, collections, environment, folderId, savedId, own, runtime],
+    [
+      globals,
+      collections,
+      environment,
+      folderId,
+      savedId,
+      own,
+      runtime,
+      secrets,
+    ],
   );
 }

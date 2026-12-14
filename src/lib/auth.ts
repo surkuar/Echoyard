@@ -25,6 +25,20 @@ export function defaultAuth(type: AuthType): AuthConfig {
         region: "",
         service: "",
       };
+    case "oauth2":
+      return {
+        type,
+        grant: "client_credentials",
+        tokenUrl: "",
+        authUrl: "",
+        clientId: "",
+        clientSecret: "",
+        scope: "",
+        audience: "",
+        username: "",
+        password: "",
+        clientAuth: "basic",
+      };
     case "inherit":
       return { type };
     default:

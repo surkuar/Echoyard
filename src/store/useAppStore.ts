@@ -10,6 +10,16 @@ import {
   type StoredCookie,
   withJarCookies,
 } from "@/lib/cookieJar";
+import {
+  grantParams,
+  isExpired,
+  type OAuthToken,
+  requestToken,
+  resolveOAuth,
+  tokenKey,
+  withTokenHeader,
+} from "@/lib/oauth2";
+import { signIn } from "@/lib/oauthPopup";
 import { sendDraft } from "@/lib/sendDraft";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type {
@@ -21,6 +31,7 @@ import type {
   KeyValue,
   MockRoute,
   MockServer,
+  OAuth2Auth,
   ProxyRequest,
   ProxyResult,
   RequestDraft,
@@ -323,6 +334,18 @@ export interface AppState {
   /** Cookies kept from responses and sent with later requests (#25). */
   cookieJar: StoredCookie[];
   setCookieJar: (jar: StoredCookie[]) => void;
+  /** OAuth 2.0 tokens (#52), by `tokenKey`. Never part of an export. */
+  oauthTokens: Record<string, OAuthToken>;
+  /**
+   * Get a token for `config`, its {{variables}} filled in, signing in first
+   * if the grant needs it: call that straight from a click.
+   */
+  getOAuthToken: (
+    config: OAuth2Auth,
+    signal: AbortSignal,
+    options?: { insecure?: boolean },
+  ) => Promise<void>;
+  clearOAuthToken: (key: string) => void;
   /** Whether the Cookies dialog is open (not persisted). */
   cookieManagerOpen: boolean;
   openCookieManager: (open: boolean) => void;
@@ -709,6 +732,13 @@ export const useAppStore = create<AppState>()(
                   runtimeVariables: { ...s.runtimeVariables, ...values },
                 })),
             },
+            tokens: {
+              get: (key) => get().oauthTokens[key],
+              set: (key, token) =>
+                set((s) => ({
+                  oauthTokens: { ...s.oauthTokens, [key]: token },
+                })),
+            },
             cookies: () => get().cookieJar,
             keepCookies: (sources) =>
               set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) })),
@@ -1068,15 +1098,20 @@ export const useAppStore = create<AppState>()(
           set((s) => ({ history: s.history.filter((h) => h.id !== id) })),
         clearHistory: () => set({ history: [] }),
 
-        resolvedRequest: () =>
-          buildProxyRequest(
-            withEffectiveAuth(get().draft, get().collections),
+        resolvedRequest: () => {
+          const sent = withEffectiveAuth(get().draft, get().collections);
+          const request = buildProxyRequest(
+            sent,
             layeredVariableMap(
               variableLayers(
                 scope(get().draft, selectActiveEnvironment(get())),
               ),
             ),
-          ),
+          );
+          return sent.auth.type === "oauth2"
+            ? withTokenHeader(request)
+            : request;
+        },
 
         mockServers: [],
         mocksLoaded: false,
@@ -1187,6 +1222,38 @@ export const useAppStore = create<AppState>()(
           set({ folderAuthId: id, folderSettingsTab: "variables" }),
         cookieJar: [],
         setCookieJar: (jar) => set({ cookieJar: jar }),
+        oauthTokens: {},
+        getOAuthToken: async (config, signal, options = {}) => {
+          // Before anything is awaited: a pop-up needs the click.
+          const params =
+            config.grant === "authorization_code"
+              ? await signIn(config, signal)
+              : grantParams(config);
+          const token = await requestToken(config, params, {
+            ...options,
+            transport: async (request) => {
+              const res = await fetch("/api/proxy", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  ...request,
+                  timeoutMs: get().defaultTimeoutMs,
+                }),
+                signal,
+              });
+              return (await res.json()) as ProxyResult;
+            },
+          });
+          set((s) => ({
+            oauthTokens: { ...s.oauthTokens, [tokenKey(config)]: token },
+          }));
+        },
+        clearOAuthToken: (key) =>
+          set((s) => {
+            const oauthTokens = { ...s.oauthTokens };
+            delete oauthTokens[key];
+            return { oauthTokens };
+          }),
         cookieManagerOpen: false,
         openCookieManager: (open) => set({ cookieManagerOpen: open }),
         socketVariables: (draft) =>
@@ -1202,10 +1269,17 @@ export const useAppStore = create<AppState>()(
               "Digest and AWS auth aren't supported for WebSocket connections.",
             );
           // The handshake is a GET, so it's built (and cookies matched) as one.
-          const built = buildProxyRequest(
-            { ...sent, method: "GET" },
-            get().socketVariables(sent),
-          );
+          const vars = get().socketVariables(sent);
+          let built = buildProxyRequest({ ...sent, method: "GET" }, vars);
+          if (sent.auth.type === "oauth2") {
+            const key = tokenKey(resolveOAuth(sent.auth, vars));
+            const token = get().oauthTokens[key];
+            if (!token || isExpired(token))
+              throw new Error(
+                "Get an OAuth token on the Auth tab first, then connect.",
+              );
+            built = withTokenHeader(built, token);
+          }
           const url = built.url.replace(/^ws(s?):/i, "http$1:");
           const request =
             sent.sendCookies === false
@@ -1348,6 +1422,7 @@ export const useAppStore = create<AppState>()(
         collections: s.collections,
         history: s.history,
         cookieJar: s.cookieJar,
+        oauthTokens: s.oauthTokens,
       }),
       migrate: (persisted, version) => {
         const state = persisted as Partial<AppState>;
