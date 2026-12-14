@@ -28,7 +28,27 @@ export const AUTH_LABELS: Record<AuthConfig["type"], string> = {
   bearer: "Bearer token",
   basic: "Basic auth",
   apikey: "API key",
+  digest: "Digest auth",
+  awsv4: "AWS Signature v4",
 };
+
+const AWS_FIELDS = [
+  { field: "accessKey", label: "Access key" },
+  { field: "secretKey", label: "Secret key", hidden: true },
+  {
+    field: "sessionToken",
+    label: "Session token",
+    hidden: true,
+    placeholder: "Only for temporary credentials",
+  },
+  { field: "region", label: "Region", placeholder: "us-east-1" },
+  { field: "service", label: "Service", placeholder: "e.g. execute-api or s3" },
+] as {
+  field: "accessKey" | "secretKey" | "sessionToken" | "region" | "service";
+  label: string;
+  hidden?: boolean;
+  placeholder?: string;
+}[];
 
 /**
  * Values typed for other auth types, per request or folder, so switching
@@ -99,7 +119,7 @@ export default function AuthFields({
         </Field>
       )}
 
-      {auth.type === "basic" && (
+      {(auth.type === "basic" || auth.type === "digest") && (
         <>
           <Field label="Username">
             <VariableInput
@@ -162,6 +182,40 @@ export default function AuthFields({
           </Field>
         </>
       )}
+
+      {auth.type === "digest" && (
+        <p className="text-xs text-muted">
+          Sent without credentials first; Echoyard answers the server&apos;s
+          Digest challenge and sends the request again.
+        </p>
+      )}
+
+      {auth.type === "awsv4" &&
+        AWS_FIELDS.map(({ field, label, hidden, placeholder }) => (
+          <Field key={field} label={label}>
+            {hidden ? (
+              <input
+                type="password"
+                value={auth[field]}
+                onChange={(e) => set({ ...auth, [field]: e.target.value })}
+                placeholder={placeholder}
+                aria-label={label}
+                autoComplete="new-password"
+                className={input}
+              />
+            ) : (
+              <VariableInput
+                value={auth[field]}
+                onChange={(value) => set({ ...auth, [field]: value })}
+                variables={vars}
+                placeholder={placeholder}
+                aria-label={label}
+                size="form"
+                className={variableBox}
+              />
+            )}
+          </Field>
+        ))}
 
       {auth.type !== "none" && auth.type !== "inherit" && (
         <p className="text-xs text-muted">

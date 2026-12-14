@@ -562,3 +562,36 @@ describe("toOpenApi", () => {
     });
   });
 });
+
+describe("Digest auth (#53)", () => {
+  it("is imported from, and exported to, an http digest scheme", () => {
+    const { collection } = fromOpenApi({
+      openapi: "3.0.3",
+      info: { title: "T", version: "1" },
+      security: [{ d: [] }],
+      components: {
+        securitySchemes: { d: { type: "http", scheme: "digest" } },
+      },
+      paths: { "/a": { get: { responses: {} } } },
+    });
+    const [request] = Object.values(requests(collection.children));
+    expect([request.auth.type, collection.auth?.type]).toContain("digest");
+
+    const { doc } = toOpenApi({
+      id: "c",
+      type: "folder",
+      name: "C",
+      children: [
+        {
+          id: "r",
+          type: "request",
+          request: newRequest({
+            url: "https://a.test/a",
+            auth: { type: "digest", username: "u", password: "p" },
+          }),
+        },
+      ],
+    });
+    expect(JSON.stringify(doc)).toContain('"scheme":"digest"');
+  });
+});

@@ -457,3 +457,31 @@ describe("file bodies (#27)", () => {
     });
   });
 });
+
+describe("Digest and AWS auth (#53)", () => {
+  it("round-trips through a Postman collection", () => {
+    const auths = [
+      { type: "digest" as const, username: "ada", password: "pw" },
+      {
+        type: "awsv4" as const,
+        accessKey: "AK",
+        secretKey: "SK",
+        sessionToken: "ST",
+        region: "eu-west-1",
+        service: "s3",
+      },
+    ];
+    for (const auth of auths) {
+      const pm = toPostman({
+        id: "c",
+        type: "folder",
+        name: "C",
+        auth,
+        children: [],
+      });
+      expect(
+        fromPostman(JSON.parse(JSON.stringify(pm))).collection.auth,
+      ).toEqual(auth);
+    }
+  });
+});

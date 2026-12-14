@@ -87,8 +87,16 @@ function Dialog({
           stashKey={folder.id}
           types={
             isCollection
-              ? ["none", "bearer", "basic", "apikey"]
-              : ["inherit", "none", "bearer", "basic", "apikey"]
+              ? ["none", "bearer", "basic", "digest", "apikey", "awsv4"]
+              : [
+                  "inherit",
+                  "none",
+                  "bearer",
+                  "basic",
+                  "digest",
+                  "apikey",
+                  "awsv4",
+                ]
           }
         >
           {auth.type === "inherit" && (

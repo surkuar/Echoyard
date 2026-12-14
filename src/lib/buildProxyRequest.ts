@@ -47,7 +47,27 @@ export function buildProxyRequest(
   // Auth
   const auth = draft.auth;
   const credentialHeaders: string[] = [];
-  if (
+  // Digest and AWS need the final request, so the proxy applies them.
+  let proxyAuth: ProxyRequest["auth"];
+  if (auth.type === "digest" || auth.type === "awsv4") {
+    if (!hasHeader(headers, "authorization")) {
+      if (auth.type === "digest" && (auth.username || auth.password))
+        proxyAuth = {
+          type: "digest",
+          username: I(auth.username),
+          password: I(auth.password),
+        };
+      if (auth.type === "awsv4" && auth.accessKey && auth.secretKey)
+        proxyAuth = {
+          type: "awsv4",
+          accessKey: I(auth.accessKey),
+          secretKey: I(auth.secretKey),
+          sessionToken: I(auth.sessionToken),
+          region: I(auth.region),
+          service: I(auth.service),
+        };
+    }
+  } else if (
     auth.type === "bearer" &&
     auth.token &&
     !hasHeader(headers, "authorization")
@@ -131,5 +151,6 @@ export function buildProxyRequest(
     ...(draft.followRedirects === false ? { followRedirects: false } : {}),
     ...(draft.timeoutMs ? { timeoutMs: draft.timeoutMs } : {}),
     ...(credentialHeaders.length ? { credentialHeaders } : {}),
+    ...(proxyAuth ? { auth: proxyAuth } : {}),
   };
 }

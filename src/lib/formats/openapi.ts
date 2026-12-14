@@ -288,6 +288,15 @@ function importAuth(
       },
       variables: ["username", "password"],
     };
+  if (type === "http" && httpScheme === "digest")
+    return {
+      auth: {
+        type: "digest",
+        username: "{{username}}",
+        password: "{{password}}",
+      },
+      variables: ["username", "password"],
+    };
   if (type === "http" && httpScheme === "bearer")
     return {
       auth: { type: "bearer", token: "{{bearerToken}}" },
@@ -832,6 +841,7 @@ function exportBody(b: BodyConfig): Obj | undefined {
 const AUTH_SCHEMES: Record<string, Obj> = {
   bearerAuth: { type: "http", scheme: "bearer" },
   basicAuth: { type: "http", scheme: "basic" },
+  digestAuth: { type: "http", scheme: "digest" },
 };
 
 /**
@@ -944,8 +954,8 @@ export function toOpenApi(
       if (body) op.requestBody = body;
     }
     const a = request.auth;
-    if (a.type === "bearer" || a.type === "basic") {
-      const name = a.type === "bearer" ? "bearerAuth" : "basicAuth";
+    if (a.type === "bearer" || a.type === "basic" || a.type === "digest") {
+      const name = `${a.type}Auth` as const;
       securitySchemes[name] = AUTH_SCHEMES[name];
       op.security = [{ [name]: [] }];
     } else if (a.type === "apikey") {

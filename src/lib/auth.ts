@@ -14,6 +14,17 @@ export function defaultAuth(type: AuthType): AuthConfig {
       return { type, username: "", password: "" };
     case "apikey":
       return { type, key: "X-API-Key", value: "", addTo: "header" };
+    case "digest":
+      return { type, username: "", password: "" };
+    case "awsv4":
+      return {
+        type,
+        accessKey: "",
+        secretKey: "",
+        sessionToken: "",
+        region: "",
+        service: "",
+      };
     case "inherit":
       return { type };
     default:

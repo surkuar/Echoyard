@@ -111,6 +111,22 @@ function exportAuth(auth: AuthConfig): PmAuth {
         type: "basic",
         basic: [s("username", auth.username), s("password", auth.password)],
       };
+    case "digest":
+      return {
+        type: "digest",
+        digest: [s("username", auth.username), s("password", auth.password)],
+      };
+    case "awsv4":
+      return {
+        type: "awsv4",
+        awsv4: [
+          s("accessKey", auth.accessKey),
+          s("secretKey", auth.secretKey),
+          s("sessionToken", auth.sessionToken),
+          s("region", auth.region),
+          s("service", auth.service),
+        ],
+      };
     case "apikey":
       return {
         type: "apikey",
@@ -245,6 +261,25 @@ function importAuth(
       type: "basic",
       username: p.username ?? "",
       password: p.password ?? "",
+    };
+  }
+  if (auth.type === "digest") {
+    const p = authParams(auth, "digest");
+    return {
+      type: "digest",
+      username: p.username ?? "",
+      password: p.password ?? "",
+    };
+  }
+  if (auth.type === "awsv4") {
+    const p = authParams(auth, "awsv4");
+    return {
+      type: "awsv4",
+      accessKey: p.accessKey ?? "",
+      secretKey: p.secretKey ?? "",
+      sessionToken: p.sessionToken ?? "",
+      region: p.region ?? "",
+      service: p.service ?? "",
     };
   }
   if (auth.type === "apikey") {

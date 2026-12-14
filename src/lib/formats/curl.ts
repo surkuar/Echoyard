@@ -175,6 +175,7 @@ const WITH_VALUE: Record<string, string> = {
   "--referer": "referer",
   "--url": "url",
   "--oauth2-bearer": "bearer",
+  "--aws-sigv4": "aws-sigv4",
   // Ignored, but their value mustn't be mistaken for the URL.
   "-o": "ignore",
   "--output": "ignore",
@@ -217,13 +218,13 @@ const WITH_VALUE: Record<string, string> = {
   "--stderr": "ignore-quiet",
   "-D": "ignore-quiet",
   "--dump-header": "ignore-quiet",
-  "--aws-sigv4": "ignore",
   "--ciphers": "ignore-quiet",
   "--tls-max": "ignore-quiet",
 };
 
 /** Flags without a value that change the request. */
 const FLAGS: Record<string, string> = {
+  "--digest": "digest",
   "-G": "get",
   "--get": "get",
   "-I": "head",
@@ -384,6 +385,8 @@ export function parseCurl(input: string): CurlImport {
   let auth: AuthConfig = { type: "none" };
   let get = false;
   let head = false;
+  let digest = false;
+  let sigv4: string | undefined;
   const cookies: string[] = [];
 
   // Everything after "--" is a URL, so leave it as it is.
@@ -407,6 +410,7 @@ export function parseCurl(input: string): CurlImport {
     if (FLAGS[arg]) {
       if (FLAGS[arg] === "get") get = true;
       if (FLAGS[arg] === "head") head = true;
+      if (FLAGS[arg] === "digest") digest = true;
       continue;
     }
     if (QUIET_FLAGS.has(arg)) continue;
@@ -510,6 +514,9 @@ export function parseCurl(input: string): CurlImport {
       case "bearer":
         auth = { type: "bearer", token: value };
         break;
+      case "aws-sigv4":
+        sigv4 = value;
+        break;
       case "cookie":
         if (value.includes("=")) cookies.push(value);
         else
@@ -531,6 +538,27 @@ export function parseCurl(input: string): CurlImport {
         break;
       // "ignore-quiet": nothing to do
     }
+  }
+
+  // -u gives the user (or keys) that --digest and --aws-sigv4 then use.
+  const login = auth as AuthConfig;
+  if (login.type === "basic" && sigv4 !== undefined) {
+    // "provider1:provider2:region:service"
+    const [, , region = "", service = ""] = sigv4.split(":");
+    const at = headers.findIndex(
+      (h) => h.key.toLowerCase() === "x-amz-security-token",
+    );
+    const sessionToken = at === -1 ? "" : headers.splice(at, 1)[0].value;
+    auth = {
+      type: "awsv4",
+      accessKey: login.username,
+      secretKey: login.password,
+      sessionToken,
+      region,
+      service,
+    };
+  } else if (login.type === "basic" && digest) {
+    auth = { ...login, type: "digest" };
   }
 
   if (!url) throw new Error("The cURL command has no URL.");

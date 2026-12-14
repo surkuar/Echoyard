@@ -227,3 +227,47 @@ describe("Insomnia v5 YAML", () => {
     expect(noEnv.environments).toEqual([]);
   });
 });
+
+describe("Digest and AWS auth (#53)", () => {
+  const imported = (authentication: Record<string, string>) => {
+    const result = fromInsomnia({
+      _type: "export",
+      __export_format: 4,
+      resources: [
+        { _id: "wrk_1", _type: "workspace", name: "W" },
+        {
+          _id: "req_1",
+          _type: "request",
+          parentId: "wrk_1",
+          name: "R",
+          method: "GET",
+          url: "https://a.test",
+          authentication,
+        },
+      ],
+    });
+    return requests(result.collections[0].children).R.auth;
+  };
+
+  it("maps digest and iam", () => {
+    expect(
+      imported({ type: "digest", username: "ada", password: "pw" }),
+    ).toEqual({ type: "digest", username: "ada", password: "pw" });
+    expect(
+      imported({
+        type: "iam",
+        accessKeyId: "AK",
+        secretAccessKey: "SK",
+        region: "eu-west-1",
+        service: "s3",
+      }),
+    ).toEqual({
+      type: "awsv4",
+      accessKey: "AK",
+      secretKey: "SK",
+      sessionToken: "",
+      region: "eu-west-1",
+      service: "s3",
+    });
+  });
+});

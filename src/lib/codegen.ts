@@ -32,6 +32,22 @@ export function toCurl(r: ProxyRequest): string {
   if (r.method === "HEAD") parts.push("--head");
   else if (r.method !== "GET") parts.push(`-X ${r.method}`);
   parts.push(shellQuote(r.url));
+  if (r.auth?.type === "digest")
+    parts.push(
+      "--digest",
+      `-u ${shellQuote(`${r.auth.username}:${r.auth.password}`)}`,
+    );
+  if (r.auth?.type === "awsv4") {
+    const region = r.auth.region || "us-east-1";
+    parts.push(
+      `--aws-sigv4 ${shellQuote(`aws:amz:${region}:${r.auth.service}`)}`,
+      `-u ${shellQuote(`${r.auth.accessKey}:${r.auth.secretKey}`)}`,
+    );
+    if (r.auth.sessionToken)
+      parts.push(
+        `-H ${shellQuote(`X-Amz-Security-Token: ${r.auth.sessionToken}`)}`,
+      );
+  }
   for (const [k, v] of r.headers) {
     // curl sets the multipart boundary itself.
     if (r.body?.type === "form-data" && k.toLowerCase() === "content-type")
@@ -102,6 +118,10 @@ export function toFetch(r: ProxyRequest): string {
       options.push(`  body: fileInput.files[0], // ${r.body.file.filename}`);
     }
   }
+  if (r.auth) {
+    const name = r.auth.type === "digest" ? "Digest" : "AWS Signature v4";
+    lines.push(`// fetch can't do ${name} auth, so it isn't included here.`);
+  }
   if (r.followRedirects === false) options.push('  redirect: "manual",');
   lines.push(
     `const response = await fetch(${lit(r.url)}, {`,
@@ -117,8 +137,24 @@ export function toFetch(r: ProxyRequest): string {
 }
 
 export function toPython(r: ProxyRequest): string {
-  const lines = ["import requests", "", `url = ${lit(r.url)}`];
+  const lines = ["import requests"];
   const args = ["url"];
+  if (r.auth?.type === "digest") {
+    lines.push("from requests.auth import HTTPDigestAuth");
+    args.push(
+      `auth=HTTPDigestAuth(${lit(r.auth.username)}, ${lit(r.auth.password)})`,
+    );
+  }
+  if (r.auth?.type === "awsv4") {
+    const { accessKey, secretKey, region, service, sessionToken } = r.auth;
+    const keys = [accessKey, secretKey, region || "us-east-1", service]
+      .map(lit)
+      .join(", ");
+    const token = sessionToken ? `, session_token=${lit(sessionToken)}` : "";
+    lines.push("from requests_aws4auth import AWS4Auth");
+    args.push(`auth=AWS4Auth(${keys}${token})`);
+  }
+  lines.push("", `url = ${lit(r.url)}`);
 
   const headers = r.headers.filter(
     ([k]) =>

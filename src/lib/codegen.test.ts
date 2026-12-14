@@ -6,6 +6,7 @@ import {
   toFetch,
   toPython,
 } from "./codegen";
+import { parseCurl } from "./formats/curl";
 import type { ProxyRequest } from "./types";
 
 const json: ProxyRequest = {
@@ -225,5 +226,44 @@ describe("file bodies (#27)", () => {
       '("avatar", ("me.png", open("me.png", "rb"), "image/png")),',
     );
     expect(toPython(bin)).toContain('payload = open("me.png", "rb")');
+  });
+});
+
+describe("Digest and AWS snippets (#53)", () => {
+  const base = { method: "GET" as const, url: "https://a.test", headers: [] };
+  const digest = {
+    ...base,
+    auth: { type: "digest" as const, username: "ada", password: "pw" },
+  };
+  const aws = {
+    ...base,
+    auth: {
+      type: "awsv4" as const,
+      accessKey: "AK",
+      secretKey: "SK",
+      sessionToken: "ST",
+      region: "",
+      service: "s3",
+    },
+  };
+
+  it("uses each tool's own support", () => {
+    expect(toCurl(digest)).toContain("--digest \\\n  -u 'ada:pw'");
+    expect(toCurl(aws)).toContain("--aws-sigv4 'aws:amz:us-east-1:s3'");
+    expect(toCurl(aws)).toContain("-H 'X-Amz-Security-Token: ST'");
+    expect(toPython(digest)).toContain('auth=HTTPDigestAuth("ada", "pw")');
+    expect(toPython(aws)).toContain(
+      'auth=AWS4Auth("AK", "SK", "us-east-1", "s3", session_token="ST")',
+    );
+    expect(toFetch(digest)).toContain("fetch can't do Digest auth");
+    expect(toFetch(aws)).toContain("fetch can't do AWS Signature v4 auth");
+  });
+
+  it("round-trips through the cURL importer", () => {
+    expect(parseCurl(toCurl(digest)).request.auth).toEqual(digest.auth);
+    expect(parseCurl(toCurl(aws)).request.auth).toEqual({
+      ...aws.auth,
+      region: "us-east-1",
+    });
   });
 });

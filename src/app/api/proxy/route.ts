@@ -10,6 +10,12 @@ import {
   type JarCookie,
 } from "@/lib/cookies";
 import {
+  awsHeaders,
+  awsUrl,
+  digestHeader,
+  parseDigestChallenge,
+} from "@/lib/serverAuth";
+import {
   HTTP_METHODS,
   type HttpMethod,
   type ProxyError,
@@ -213,6 +219,23 @@ export async function POST(request: Request) {
     }
   }
 
+  const auth = input.auth;
+  if (auth?.type === "awsv4" && !auth.service?.trim())
+    return fail(
+      "AWS Signature auth needs a service name, such as s3 or execute-api.",
+      started,
+    );
+  // A signature covers the body's bytes, so encode it now (a form-data body
+  // gets its boundary here) and send exactly that.
+  let bytes = new Uint8Array();
+  if (auth?.type === "awsv4" && body !== undefined) {
+    const encoded = new Request(target, { method: "POST", headers, body });
+    bytes = new Uint8Array(await encoded.arrayBuffer());
+    const type = encoded.headers.get("content-type");
+    if (type) headers.set("content-type", type);
+    body = bytes;
+  }
+
   const timeoutMs = Math.min(
     Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1),
     MAX_TIMEOUT_MS,
@@ -241,18 +264,58 @@ export async function POST(request: Request) {
 
   const sendStarted = performance.now();
   let upstream: Response;
+  // Cleared once a redirect leaves the original origin.
+  let authHere = auth;
+  const challengeCookies: ResponseCookie[] = [];
+  const send = (sent: Headers) =>
+    fetch(url, {
+      method,
+      headers: sent,
+      body,
+      redirect: "manual",
+      cache: "no-store",
+      signal,
+    });
+
+  /** Send the current request with its auth applied. */
+  const sendWithAuth = async (): Promise<Response> => {
+    if (authHere?.type === "awsv4") {
+      url = awsUrl(url);
+      const sent = new Headers(headers);
+      // A redirect may have dropped the body.
+      const payload = body === undefined ? new Uint8Array() : bytes;
+      for (const [k, v] of awsHeaders(authHere, method, url, sent, payload))
+        sent.set(k, v);
+      return send(sent);
+    }
+    let res = await send(headers);
+    // Answer a Digest challenge; once more if only the nonce had expired.
+    for (let tries = 0; authHere?.type === "digest" && tries < 2; tries++) {
+      if (res.status !== 401) break;
+      const challenge = parseDigestChallenge(
+        res.headers.get("www-authenticate") ?? "",
+      );
+      if (!challenge || (tries > 0 && challenge.stale !== "true")) break;
+      const sent = new Headers(headers);
+      sent.set("authorization", digestHeader(authHere, challenge, method, url));
+      // Some servers tie the nonce to a cookie set with the challenge.
+      for (const cookie of responseCookies(res)) {
+        challengeCookies.push(cookie);
+        jar.push({ cookie, host: url.hostname });
+      }
+      const cookie = mergeCookies(userCookie, cookieHeaderFor(url, jar));
+      if (cookie) sent.set("cookie", cookie);
+      await res.body?.cancel();
+      res = await send(sent);
+    }
+    return res;
+  };
+
   // Follow redirects by hand (like fetch's "follow") so the cookies and status
   // of each 3xx response aren't lost.
   for (;;) {
     try {
-      upstream = await fetch(url, {
-        method,
-        headers,
-        body,
-        redirect: "manual",
-        cache: "no-store",
-        signal,
-      });
+      upstream = await sendWithAuth();
     } catch (err) {
       return fail(
         `Could not reach ${url.host}. ${failureReason(err, timeoutMs)}`,
@@ -312,6 +375,7 @@ export async function POST(request: Request) {
         }
       }
       userCookie = null;
+      authHere = undefined;
     }
 
     const fromJar = cookieHeaderFor(next, jar);
@@ -341,6 +405,7 @@ export async function POST(request: Request) {
 
   // Cookies from every hop, oldest first, so a login 302's session shows up.
   const cookies = [
+    ...challengeCookies,
     ...redirects.flatMap((r) => r.cookies),
     ...responseCookies(upstream),
   ];

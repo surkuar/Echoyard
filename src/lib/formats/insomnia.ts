@@ -101,6 +101,22 @@ function importAuth(auth: unknown, ctx: Context, name: string): AuthConfig {
         username: t(auth.username),
         password: t(auth.password),
       };
+    case "digest":
+      return {
+        type: "digest",
+        username: t(auth.username),
+        password: t(auth.password),
+      };
+    // Insomnia's name for AWS Signature v4.
+    case "iam":
+      return {
+        type: "awsv4",
+        accessKey: t(auth.accessKeyId),
+        secretKey: t(auth.secretAccessKey),
+        sessionToken: t(auth.sessionToken),
+        region: t(auth.region),
+        service: t(auth.service),
+      };
     case "apikey":
       return {
         type: "apikey",

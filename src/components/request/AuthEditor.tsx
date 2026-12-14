@@ -28,7 +28,15 @@ export default function AuthEditor() {
       auth={auth}
       onChange={(next) => updateDraft({ auth: next })}
       stashKey={draftId}
-      types={["inherit", "none", "bearer", "basic", "apikey"]}
+      types={[
+        "inherit",
+        "none",
+        "bearer",
+        "basic",
+        "digest",
+        "apikey",
+        "awsv4",
+      ]}
     >
       {auth.type === "none" && (
         <p className="text-sm text-muted">

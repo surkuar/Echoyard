@@ -46,7 +46,28 @@ export type AuthConfig =
   | { type: "inherit" }
   | { type: "bearer"; token: string }
   | { type: "basic"; username: string; password: string }
-  | { type: "apikey"; key: string; value: string; addTo: "header" | "query" };
+  | { type: "apikey"; key: string; value: string; addTo: "header" | "query" }
+  | DigestAuth
+  | AwsAuth;
+
+/** Digest auth: the proxy answers the server's 401 challenge. */
+export interface DigestAuth {
+  type: "digest";
+  username: string;
+  password: string;
+}
+
+/** AWS Signature v4: the proxy signs the request as it is sent. */
+export interface AwsAuth {
+  type: "awsv4";
+  accessKey: string;
+  secretKey: string;
+  /** For temporary credentials; "" otherwise. */
+  sessionToken: string;
+  /** "" means us-east-1. */
+  region: string;
+  service: string;
+}
 
 export type RawLanguage = "json" | "xml" | "text";
 
@@ -151,6 +172,8 @@ export interface ProxyRequest {
    * redirect leaves the original one.
    */
   credentialHeaders?: string[];
+  /** Auth the proxy applies itself, only on the request's own origin. */
+  auth?: DigestAuth | AwsAuth;
 }
 
 export interface ResponseCookie {

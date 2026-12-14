@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ProxyError, ProxyRequest, ProxyResponse } from "@/lib/types";
 import { POST, readLimited } from "./route";
 
@@ -374,5 +375,129 @@ describe("POST /api/proxy", () => {
       expect(status).toBe(502);
       expect(json.error).toMatch(/Too many redirects/);
     });
+  });
+});
+
+describe("Digest and AWS auth (#53)", () => {
+  const md5 = (s: string) => createHash("md5").update(s).digest("hex");
+  let authServer: http.Server;
+  let at: string;
+  const seen: { auth?: string; body: string }[] = [];
+
+  beforeAll(async () => {
+    authServer = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const auth = req.headers.authorization;
+        seen.push({ auth, body });
+        if (req.url === "/away") {
+          res.statusCode = 302;
+          res.setHeader(
+            "Location",
+            at.replace("127.0.0.1", "localhost") + "/x",
+          );
+          return res.end();
+        }
+        if (req.url!.startsWith("/digest")) {
+          const p = Object.fromEntries(
+            [...(auth ?? "").matchAll(/(\w+)="?([^",]*)"?/g)].map((m) => [
+              m[1],
+              m[2],
+            ]),
+          );
+          const ha1 = md5("ada:r:pw");
+          const ha2 = md5(`${req.method}:${req.url}`);
+          const good = md5(`${ha1}:n1:${p.nc}:${p.cnonce}:auth:${ha2}`);
+          if (p.response !== good || req.headers.cookie !== "nonce=n1") {
+            res.statusCode = 401;
+            res.setHeader("Set-Cookie", "nonce=n1");
+            res.setHeader(
+              "WWW-Authenticate",
+              'Digest realm="r", nonce="n1", qop="auth"',
+            );
+            return res.end("who are you?");
+          }
+        }
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ headers: req.headers, body }));
+      });
+    });
+    await new Promise<void>((r) => authServer.listen(0, r));
+    at = `http://127.0.0.1:${(authServer.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => void authServer.close(() => r())));
+  beforeEach(() => void (seen.length = 0));
+
+  const digest = (password: string) =>
+    ({ type: "digest", username: "ada", password }) as const;
+  const aws = {
+    type: "awsv4",
+    accessKey: "AK",
+    secretKey: "SK",
+    sessionToken: "ST",
+    region: "eu-west-1",
+    service: "execute-api",
+  } as const;
+
+  it("answers a Digest challenge and sends the body again", async () => {
+    const { json } = await call({
+      method: "POST",
+      url: `${at}/digest?a=1`,
+      body: { type: "text", text: "hello" },
+      auth: digest("pw"),
+    });
+    expect(json.status).toBe(200);
+    expect(seen.map((s) => [!!s.auth, s.body])).toEqual([
+      [false, "hello"],
+      [true, "hello"],
+    ]);
+    expect(json.cookies.map((c) => c.name)).toEqual(["nonce"]);
+  });
+
+  it("shows the 401 after one try when the password is wrong", async () => {
+    const { json } = await call({
+      method: "GET",
+      url: `${at}/digest`,
+      auth: digest("nope"),
+    });
+    expect(json.status).toBe(401);
+    expect(seen).toHaveLength(2);
+  });
+
+  it("signs for AWS, including a form-data body", async () => {
+    const { json } = await call({
+      method: "POST",
+      url: `${at}/aws`,
+      body: { type: "form-data", fields: [["k", "v"]] },
+      auth: aws,
+    });
+    const { headers, body } = JSON.parse(json.body);
+    expect(headers.authorization).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=AK\/\d{8}\/eu-west-1\/execute-api\/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token, /,
+    );
+    expect(headers["x-amz-security-token"]).toBe("ST");
+    // The boundary that was signed is the one in the body that arrived.
+    expect(body).toContain(headers["content-type"].split("boundary=")[1]);
+  });
+
+  it("doesn't send AWS or Digest credentials to another origin", async () => {
+    for (const auth of [aws, digest("pw")]) {
+      const { json } = await call({ method: "GET", url: `${at}/away`, auth });
+      const { headers } = JSON.parse(json.body);
+      expect(headers.authorization).toBeUndefined();
+      expect(headers["x-amz-security-token"]).toBeUndefined();
+      expect(headers["x-amz-date"]).toBeUndefined();
+    }
+  });
+
+  it("asks for an AWS service name", async () => {
+    const { json } = await call({
+      method: "GET",
+      url: `${at}/aws`,
+      auth: { ...aws, service: " " },
+    });
+    expect(json.error).toContain("service name");
+    expect(seen).toHaveLength(0);
   });
 });
