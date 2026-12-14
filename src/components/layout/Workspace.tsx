@@ -7,6 +7,7 @@ import {
   migrateLegacyStorage,
   useAppStore,
 } from "@/store/useAppStore";
+import { pruneResponses } from "@/lib/responseStore";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 import RequestPane from "@/components/request/RequestPane";
@@ -25,9 +26,11 @@ export default function Workspace() {
   // Load persisted state from localStorage once we're in the browser.
   useEffect(() => {
     migrateLegacyStorage();
-    Promise.resolve(useAppStore.persist.rehydrate()).then(() =>
-      setHydrated(true),
-    );
+    Promise.resolve(useAppStore.persist.rehydrate()).then(() => {
+      setHydrated(true);
+      // Clear out saved responses left behind, e.g. by another browser tab.
+      void pruneResponses(useAppStore.getState().history.map((h) => h.id));
+    });
     // Mock servers live on the server, not in localStorage.
     void useAppStore.getState().loadMocks();
 

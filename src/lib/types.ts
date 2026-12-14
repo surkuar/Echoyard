@@ -197,12 +197,18 @@ export interface ProxyResponse {
   mock?: { server: string; route?: string };
   /** Set by the app: the request's assertions checked against this response. */
   tests?: TestResult[];
+  /** Set on a response reopened from History: when it was received. */
+  savedAt?: string;
+  /** Set on a saved response whose body was too big to keep in full. */
+  cutForHistory?: boolean;
 }
 
 export interface ProxyError {
   ok: false;
   error: string;
   timeMs: number;
+  /** Set on a response reopened from History: when it was received. */
+  savedAt?: string;
 }
 
 export type ProxyResult = ProxyResponse | ProxyError;

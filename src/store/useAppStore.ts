@@ -41,6 +41,11 @@ import {
 } from "@/lib/formats/backup";
 import { newMockRoute, planMockRequest, uniqueSlug } from "@/lib/mock";
 import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
+import {
+  deleteResponses,
+  loadResponse,
+  saveResponse,
+} from "@/lib/responseStore";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
 import { variableMap, withDynamicVariables } from "@/lib/variables";
@@ -518,13 +523,19 @@ export const useAppStore = create<AppState>()(
         } else {
           const entry = get().history.find((h) => h.id === target.id);
           if (!entry) return;
-          draft = { ...structuredClone(entry.request), savedId: undefined };
+          // A new id, so this tab is separate from the one that sent it.
+          draft = {
+            ...structuredClone(entry.request),
+            id: uid(),
+            savedId: undefined,
+          };
         }
         const s = get();
         const baseline = draftSnapshot(draft);
         const reuse =
           !s.draft.savedId &&
-          !s.result &&
+          // A response reopened from history can be opened again from there.
+          (!s.result || !!s.result.savedAt) &&
           !isDraftDirty(s) &&
           !s.sendingIds.includes(s.draft.id);
         if (reuse) {
@@ -543,6 +554,34 @@ export const useAppStore = create<AppState>()(
         });
       };
       const requestOpen = openTarget;
+
+      /** Show what a history entry got back, in the tab just opened for it. */
+      const restoreResponse = async (entry: HistoryEntry, draftId: string) => {
+        const saved: ProxyResult | undefined = entry.error
+          ? { ok: false, error: entry.error, timeMs: entry.timeMs ?? 0 }
+          : await loadResponse(entry.id);
+        // Entries from before responses were saved have none.
+        if (!saved) return;
+        const result: ProxyResult = { ...saved, savedAt: entry.sentAt };
+        set((s) => {
+          // Don't replace a newer response.
+          if (s.sendingIds.includes(draftId)) return {};
+          if (s.draft.id === draftId) return s.result ? {} : { result };
+          return {
+            tabs: s.tabs.map((t) =>
+              t.id !== s.activeTabId && t.draft.id === draftId && !t.result
+                ? { ...t, result }
+                : t,
+            ),
+          };
+        });
+      };
+
+      /** Add a sent request to history, and save what it got back. */
+      const record = (sent: RequestDraft, result: ProxyResult) => {
+        set((s) => ({ history: addToHistory(s.history, sent, result) }));
+        if (result.ok) void saveResponse(get().history[0].id, result);
+      };
 
       /**
        * Send `sent` (its auth already resolved) through the proxy with `env`
@@ -875,7 +914,12 @@ export const useAppStore = create<AppState>()(
         },
 
         history: [],
-        openHistory: (id) => requestOpen({ kind: "history", id }),
+        openHistory: (id) => {
+          const entry = get().history.find((h) => h.id === id);
+          if (!entry) return;
+          requestOpen({ kind: "history", id });
+          void restoreResponse(entry, get().draft.id);
+        },
         deleteHistory: (id) =>
           set((s) => ({ history: s.history.filter((h) => h.id !== id) })),
         clearHistory: () => set({ history: [] }),
@@ -1009,11 +1053,10 @@ export const useAppStore = create<AppState>()(
               ? { draftBaseline: draftSnapshot(s.draft) }
               : {}),
           }));
-          const finish = (result: ProxyResult) =>
-            set((s) => ({
-              history: addToHistory(s.history, sent, result),
-              ...showResult(s, result),
-            }));
+          const finish = (result: ProxyResult) => {
+            record(sent, result);
+            set((s) => showResult(s, result));
+          };
           /** Show the result in the tab that sent it, if it's still open. */
           const showResult = (s: AppState, result: ProxyResult) => ({
             ...(s.draft.id === sent.id ? { result } : {}),
@@ -1090,8 +1133,7 @@ export const useAppStore = create<AppState>()(
               timeMs: 0,
             };
           }
-          if (options.addToHistory)
-            set((st) => ({ history: addToHistory(st.history, sent, result) }));
+          if (options.addToHistory) record(sent, result);
           return result;
         },
         runnerTargetId: null,
@@ -1138,3 +1180,12 @@ export const useAppStore = create<AppState>()(
     },
   ),
 );
+
+// Drop the saved response of any entry that leaves history: deleted, cleared
+// or pushed out by the limit.
+useAppStore.subscribe((state, previous) => {
+  if (state.history === previous.history) return;
+  const kept = new Set(state.history.map((h) => h.id));
+  const gone = previous.history.filter((h) => !kept.has(h.id));
+  if (gone.length) void deleteResponses(gone.map((h) => h.id));
+});

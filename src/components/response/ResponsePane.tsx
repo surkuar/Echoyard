@@ -14,6 +14,7 @@ import {
   CornerDownRight,
   Download,
   HardDrive,
+  History,
   Loader2,
   Search,
   Send,
@@ -93,15 +94,18 @@ export default function ResponsePane() {
 
   if (!result.ok) {
     return (
-      <div className="flex h-full">
-        <EmptyState
-          icon={AlertTriangle}
-          title="Request failed"
-          tone="danger"
-          className="max-w-xl"
-        >
-          {result.error}
-        </EmptyState>
+      <div className="flex h-full flex-col">
+        {result.savedAt && <SavedNotice savedAt={result.savedAt} />}
+        <div className="flex min-h-0 flex-1">
+          <EmptyState
+            icon={AlertTriangle}
+            title="Request failed"
+            tone="danger"
+            className="max-w-xl"
+          >
+            {result.error}
+          </EmptyState>
+        </div>
       </div>
     );
   }
@@ -210,6 +214,9 @@ export default function ResponsePane() {
           )}
         </div>
       </div>
+      {result.savedAt && (
+        <SavedNotice savedAt={result.savedAt} cut={result.cutForHistory} />
+      )}
       <MockRouteDialog
         target={mockTarget}
         onClose={() => setMockTarget(null)}
@@ -250,6 +257,23 @@ export default function ResponsePane() {
 }
 
 /** A new mock route prefilled from the open request and this response. */
+/** Says that this is an old response from History, not a new one. */
+function SavedNotice({ savedAt, cut }: { savedAt: string; cut?: boolean }) {
+  return (
+    <p
+      role="status"
+      className="flex items-center gap-1.5 border-b border-line-faint bg-hover px-3 py-1.5 text-xs text-muted"
+    >
+      <History className="h-3.5 w-3.5 shrink-0" />
+      <span>
+        Saved response from {new Date(savedAt).toLocaleString()}. Send to get a
+        new one.
+        {cut && " The body was too large to keep in full."}
+      </span>
+    </p>
+  );
+}
+
 function mockFromResponse(result: ProxyResponse): MockRouteTarget {
   const state = useAppStore.getState();
   const request = state.resolvedRequest();

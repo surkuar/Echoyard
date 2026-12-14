@@ -2,6 +2,8 @@
 import { withEffectiveAuth } from "@/lib/auth";
 
 import EmptyState from "@/components/ui/EmptyState";
+import FilterInput from "@/components/ui/FilterInput";
+import { visibleNodeIds } from "@/lib/search";
 import { useState } from "react";
 import {
   FolderTree,
@@ -45,6 +47,8 @@ export default function CollectionsPanel() {
   // Folders start open; this tracks the ones the user collapsed.
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [importing, setImporting] = useState(false);
+  const [query, setQuery] = useState("");
+  const visible = visibleNodeIds(collections, query);
 
   const toggle = (id: string, open?: boolean) =>
     setCollapsed((prev) => {
@@ -59,6 +63,7 @@ export default function CollectionsPanel() {
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
         <button
           onClick={() => {
+            setQuery(""); // or the new, empty collection stays hidden
             const id = addCollection("New collection");
             setRenaming(id);
             toggle(id, true);
@@ -84,24 +89,38 @@ export default function CollectionsPanel() {
           Save a request to start one, or import a Postman collection.
         </EmptyState>
       ) : (
-        <ul
-          role="tree"
-          aria-label="Collections"
-          className="min-h-0 flex-1 overflow-auto py-1 text-sm"
-        >
-          {collections.map((c) => (
-            <TreeNode
-              key={c.id}
-              node={c}
-              depth={0}
-              isRoot
-              collapsed={collapsed}
-              toggle={toggle}
-              renaming={renaming}
-              setRenaming={setRenaming}
-            />
-          ))}
-        </ul>
+        <>
+          <FilterInput
+            label="Filter collections"
+            value={query}
+            onChange={setQuery}
+          />
+          {visible?.size === 0 && (
+            <p className="px-3 py-2 text-xs text-muted">
+              No matching requests.
+            </p>
+          )}
+          <ul
+            role="tree"
+            aria-label="Collections"
+            className="min-h-0 flex-1 overflow-auto py-1 text-sm"
+          >
+            {collections.map((c) => (
+              <TreeNode
+                key={c.id}
+                node={c}
+                depth={0}
+                isRoot
+                collapsed={collapsed}
+                toggle={toggle}
+                renaming={renaming}
+                setRenaming={setRenaming}
+                visible={visible}
+                clearFilter={() => setQuery("")}
+              />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );
@@ -115,6 +134,8 @@ function TreeNode({
   toggle,
   renaming,
   setRenaming,
+  visible,
+  clearFilter,
 }: {
   node: CollectionNode;
   depth: number;
@@ -123,6 +144,9 @@ function TreeNode({
   toggle: (id: string, open?: boolean) => void;
   renaming: string | null;
   setRenaming: (id: string | null) => void;
+  /** Ids the filter lets through; null when not filtering. */
+  visible: Set<string> | null;
+  clearFilter: () => void;
 }) {
   const activeId = useAppStore((s) => s.draft.savedId);
   const openRequest = useAppStore((s) => s.openRequest);
@@ -138,9 +162,11 @@ function TreeNode({
 
   const isFolder = node.type === "folder";
   const name = isFolder ? node.name : node.request.name;
-  const open = isFolder && !collapsed.has(node.id);
+  // While filtering, folders open to show their matches.
+  const open = isFolder && (visible !== null || !collapsed.has(node.id));
 
   const onAddRequest = () => {
+    clearFilter(); // or the new request is hidden
     const id = addRequest(node.id);
     toggle(node.id, true);
     setRenaming(id);
@@ -158,6 +184,7 @@ function TreeNode({
             label: "Add folder",
             icon: <FolderPlus className="h-3.5 w-3.5" />,
             onSelect: () => {
+              clearFilter();
               const id = addFolder(node.id, "New folder");
               toggle(node.id, true);
               setRenaming(id);
@@ -291,6 +318,8 @@ function TreeNode({
         parent.children.findIndex((c) => c.id === node.id),
       );
   };
+
+  if (visible && !visible.has(node.id)) return null;
 
   return (
     <li
@@ -436,6 +465,8 @@ function TreeNode({
                 toggle={toggle}
                 renaming={renaming}
                 setRenaming={setRenaming}
+                visible={visible}
+                clearFilter={clearFilter}
               />
             ))
           )}

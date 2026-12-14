@@ -1,6 +1,7 @@
 "use client";
 
 import EmptyState from "@/components/ui/EmptyState";
+import FilterInput from "@/components/ui/FilterInput";
 import { useState } from "react";
 import { Download, History, Trash2 } from "lucide-react";
 import type { HistoryEntry } from "@/lib/types";
@@ -8,6 +9,7 @@ import { cn, METHOD_COLORS } from "@/lib/utils";
 import { downloadJson } from "@/lib/download";
 import { harFilename, toHar } from "@/lib/formats/har";
 import { variableMap } from "@/lib/variables";
+import { filterHistory } from "@/lib/search";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 
 function dayLabel(iso: string, now = new Date()): string {
@@ -38,6 +40,7 @@ export default function HistoryPanel() {
   const deleteHistory = useAppStore((s) => s.deleteHistory);
   const clearHistory = useAppStore((s) => s.clearHistory);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [query, setQuery] = useState("");
 
   if (history.length === 0) {
     return (
@@ -48,7 +51,8 @@ export default function HistoryPanel() {
   }
 
   const groups: { label: string; items: HistoryEntry[] }[] = [];
-  for (const h of history) {
+  const shown = filterHistory(history, query);
+  for (const h of shown) {
     const label = dayLabel(h.sentAt);
     const last = groups[groups.length - 1];
     if (last?.label === label) last.items.push(h);
@@ -58,7 +62,10 @@ export default function HistoryPanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-1 border-b border-line px-3 py-1.5 text-xs">
-        <span className="text-muted">{history.length} requests</span>
+        <span className="text-muted">
+          {query.trim() ? `${shown.length} of ` : ""}
+          {history.length} requests
+        </span>
         <button
           onClick={() =>
             downloadJson(
@@ -72,7 +79,7 @@ export default function HistoryPanel() {
               ),
             )
           }
-          title="Download these requests, with their status and timing, as a HAR file. Responses aren't kept in history, so their bodies aren't included."
+          title="Download these requests, with their status and timing, as a HAR file. Response headers and bodies aren't included."
           className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
         >
           <Download className="h-3.5 w-3.5" />
@@ -106,7 +113,11 @@ export default function HistoryPanel() {
         )}
       </div>
 
+      <FilterInput label="Filter history" value={query} onChange={setQuery} />
       <div className="min-h-0 flex-1 overflow-auto" aria-label="History">
+        {shown.length === 0 && (
+          <p className="px-3 py-2 text-xs text-muted">No matching requests.</p>
+        )}
         {groups.map((g) => (
           <section key={g.label}>
             <h3 className="sticky top-0 bg-panel/90 px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted uppercase backdrop-blur">
