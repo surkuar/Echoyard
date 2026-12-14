@@ -27,7 +27,12 @@ import {
   parseJson,
   type Json,
 } from "@/lib/jsonTree";
-import type { ProxyResponse, TestResult, RawLanguage } from "@/lib/types";
+import type {
+  ProxyResponse,
+  RawLanguage,
+  ScriptLog,
+  TestResult,
+} from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
 import {
   selectActiveEnvironment,
@@ -51,7 +56,7 @@ import {
   type PreviewKind,
 } from "@/lib/responseFile";
 
-const TABS = ["Body", "Headers", "Cookies", "Tests"] as const;
+const TABS = ["Body", "Headers", "Cookies", "Tests", "Console"] as const;
 /** Trees with more objects and arrays than this start collapsed. */
 const AUTO_COLLAPSE_NODES = 2000;
 type Tab = (typeof TABS)[number];
@@ -113,14 +118,21 @@ function HttpResponse() {
             {result.error}
           </EmptyState>
         </div>
+        {result.logs && (
+          <div className="max-h-1/2 min-h-0 border-t border-line">
+            <ConsoleView logs={result.logs} />
+          </div>
+        )}
       </div>
     );
   }
 
   const tests = result.tests?.length ? result.tests : undefined;
   const passed = tests?.filter((t) => t.passed).length ?? 0;
-  // A response without assertions has no Tests tab: show its body instead.
-  const view: Tab = tab === "Tests" && !tests ? "Body" : tab;
+  // A tab this response has nothing for gives way to its body.
+  const has = (t: Tab) =>
+    t === "Tests" ? !!tests : t === "Console" ? !!result.logs : true;
+  const view: Tab = has(tab) ? tab : "Body";
 
   return (
     <div className={cn("flex h-full flex-col", sending && "opacity-60")}>
@@ -130,7 +142,7 @@ function HttpResponse() {
           role="tablist"
           aria-label="Response"
         >
-          {TABS.filter((t) => t !== "Tests" || tests).map((t) => (
+          {TABS.filter(has).map((t) => (
             <button
               key={t}
               role="tab"
@@ -266,6 +278,9 @@ function HttpResponse() {
         )}
         {tab === "Cookies" && <CookiesView result={result} />}
         {view === "Tests" && tests && <TestsView tests={tests} />}
+        {view === "Console" && result.logs && (
+          <ConsoleView logs={result.logs} />
+        )}
       </div>
     </div>
   );
@@ -723,6 +738,28 @@ function CookiesView({ result }: { result: ProxyResponse }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+function ConsoleView({ logs }: { logs: ScriptLog[] }) {
+  return (
+    <ul
+      className="h-full overflow-auto font-mono text-xs"
+      aria-label="Script console"
+    >
+      {logs.map((l, i) => (
+        <li
+          key={i}
+          className={cn(
+            "border-b border-line-faint px-3 py-1 break-all whitespace-pre-wrap",
+            l.level === "error" && "text-rose-600 dark:text-rose-400",
+            l.level === "warn" && "text-amber-700 dark:text-amber-400",
+          )}
+        >
+          {l.text}
+        </li>
+      ))}
+    </ul>
   );
 }
 

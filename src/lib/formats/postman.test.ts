@@ -305,7 +305,7 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
       }),
     ]);
     expect(warnings).toEqual([
-      "1 pre-request/test script(s) were skipped, because scripts aren't supported",
+      "1 script(s) were imported. They run when you send, so read them first",
     ]);
   });
 

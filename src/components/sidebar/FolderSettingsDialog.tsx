@@ -3,21 +3,29 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { findNode, findPath } from "@/lib/tree";
-import type { AuthConfig, CollectionFolder, KeyValue } from "@/lib/types";
+import type {
+  AuthConfig,
+  CollectionFolder,
+  KeyValue,
+  Scripts,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import AuthFields from "@/components/request/AuthFields";
+import ScriptsEditor from "@/components/request/ScriptsEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import { useVariables } from "@/components/ui/useVariables";
 
 const TABS = [
   { id: "auth", label: "Auth" },
   { id: "variables", label: "Variables" },
+  { id: "scripts", label: "Scripts" },
 ] as const;
 
 /**
  * A folder's or collection's settings: the auth it gives its Inherit requests
- * (#54) and the variables its requests see (#55).
+ * (#54), the variables its requests see (#55) and the scripts run around them
+ * (#47).
  */
 export default function FolderSettingsDialog() {
   const id = useAppStore((s) => s.folderAuthId);
@@ -53,6 +61,8 @@ function Dialog({
     structuredClone(folder.variables ?? []),
   );
   const inScope = useVariables(folder.id);
+  const setFolderScripts = useAppStore((s) => s.setFolderScripts);
+  const [scripts, setScripts] = useState<Scripts>(() => folder.scripts ?? {});
   const ref = useRef<HTMLDialogElement>(null);
   const [auth, setAuth] = useState<AuthConfig>(
     () =>
@@ -71,7 +81,7 @@ function Dialog({
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      aria-label={`${tab === "auth" ? "Auth" : "Variables"} for ${folder.name}`}
+      aria-label={`${TABS.find((t) => t.id === tab)!.label} for ${folder.name}`}
       className="m-auto w-[min(34rem,92vw)] rounded-xl border border-line bg-raised p-0 text-fg shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]"
     >
       <form
@@ -81,6 +91,7 @@ function Dialog({
           e.preventDefault();
           setFolderAuth(folder.id, auth);
           setFolderVariables(folder.id, variables);
+          setFolderScripts(folder.id, scripts);
           onClose();
         }}
       >
@@ -154,7 +165,7 @@ function Dialog({
               )}
             </AuthFields>
           </>
-        ) : (
+        ) : tab === "variables" ? (
           <>
             <p className="text-sm text-muted">
               Use these as {"{{name}}"} in requests in this {kind}.{" "}
@@ -171,6 +182,16 @@ function Dialog({
                 rows={variables}
                 onChange={setVariables}
               />
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm text-muted">
+              Run around every request in this {kind}, before the request&apos;s
+              own scripts.
+            </p>
+            <div className="h-[45vh]">
+              <ScriptsEditor scripts={scripts} onChange={setScripts} />
             </div>
           </>
         )}

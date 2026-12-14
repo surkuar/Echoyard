@@ -31,6 +31,7 @@ import AssertionsEditor from "./AssertionsEditor";
 import BodyEditor from "./BodyEditor";
 import CodeDrawer from "./CodeDrawer";
 import SaveDialog from "./SaveDialog";
+import ScriptsEditor from "./ScriptsEditor";
 import UnsavedChangesDialog from "./UnsavedChangesDialog";
 import RequestTabs from "./RequestTabs";
 
@@ -42,6 +43,7 @@ const TABS = [
   "Message",
   "Variables",
   "Assertions",
+  "Scripts",
   "Settings",
 ] as const;
 type Tab = (typeof TABS)[number];
@@ -49,7 +51,7 @@ type Tab = (typeof TABS)[number];
 /** The method selector's entry for a WebSocket. */
 const SOCKET = "WEBSOCKET";
 /** Tabs that only one kind of request has. */
-const HTTP_ONLY: Tab[] = ["Body", "Assertions"];
+const HTTP_ONLY: Tab[] = ["Body", "Assertions", "Scripts"];
 const SOCKET_ONLY: Tab[] = ["Message"];
 
 export default function RequestPane() {
@@ -132,6 +134,7 @@ export default function RequestPane() {
         draft.assertions?.filter((a) => a.enabled && a.target.trim()).length ||
         null
       );
+    if (t === "Scripts") return draft.scripts ? "•" : null;
     if (t === "Settings")
       return draft.followRedirects === false ||
         draft.timeoutMs ||
@@ -387,6 +390,18 @@ export default function RequestPane() {
             rows={draft.assertions ?? []}
             onChange={(assertions) => updateDraft({ assertions })}
             variables={vars}
+          />
+        )}
+        {tab === "Scripts" && (
+          <ScriptsEditor
+            key={draft.id}
+            scripts={draft.scripts ?? {}}
+            onChange={(scripts) =>
+              // Kept as typed; only a request with no code at all has none.
+              updateDraft({
+                scripts: scripts.pre || scripts.post ? scripts : undefined,
+              })
+            }
           />
         )}
         {tab === "Settings" && (

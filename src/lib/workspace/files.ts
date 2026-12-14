@@ -30,6 +30,7 @@ import {
   requestSection,
   requestToContent,
   unsupportedAuth,
+  unsupportedScripts,
   writeContent,
 } from "./format";
 import { assignNames, safeName } from "./names";
@@ -293,6 +294,13 @@ async function scan(root: string): Promise<Scan> {
       );
   };
   const section = (v: unknown) => (isObj(v) ? v : {});
+  const warnScripts = (rel: string, scripts: unknown) => {
+    const types = unsupportedScripts(scripts);
+    if (types.length)
+      warnings.push(
+        `${rel} has ${[...new Set(types)].join(" and ")} scripts, which Echoyard doesn't run; they are left in the file.`,
+      );
+  };
 
   const buildFolder = (
     raw: RawFolder,
@@ -304,6 +312,7 @@ async function scan(root: string): Promise<Scan> {
     if (raw.file) {
       keep(id, raw.file);
       warnAuth(raw.file.rel, section(raw.file.doc.request).auth);
+      warnScripts(raw.file.rel, section(raw.file.doc.request).scripts);
     }
     const settings = folderFromContent(id, content, raw.name);
     const children: Sortable<CollectionNode>[] = raw.folders.map((f) =>
@@ -323,6 +332,7 @@ async function scan(root: string): Promise<Scan> {
       }
       keep(rid, r.file);
       warnAuth(r.file.rel, requestSection(r.file.doc).auth);
+      warnScripts(r.file.rel, section(r.file.doc.runtime).scripts);
       children.push({
         id: rid,
         name: request.name,

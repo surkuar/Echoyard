@@ -10,6 +10,7 @@ import type {
   ProxyResponse,
   ProxyResult,
   RequestDraft,
+  ScriptLog,
   TestResult,
 } from "./types";
 
@@ -52,6 +53,8 @@ export interface RunResult {
   sizeBytes?: number;
   error?: string;
   tests: TestResult[];
+  /** What the request's scripts logged. */
+  logs?: ScriptLog[];
   /** False when the request failed to send or an assertion failed. */
   passed: boolean;
   /** The full response, kept in memory to view; not in exported reports. */
@@ -145,6 +148,7 @@ function toResult(
     method: item.request.method,
     url: item.request.url,
     timeMs: result.timeMs,
+    ...(result.logs ? { logs: result.logs } : {}),
   };
   if (!result.ok)
     return { ...base, error: result.error, tests: [], passed: false };

@@ -1,0 +1,238 @@
+/**
+ * The script API (#47), written in JavaScript and run inside the sandbox
+ * before the user's script. Everything a script can reach is made here from
+ * one JSON value, and everything it changes goes back as another: nothing of
+ * the page or the computer is exposed.
+ */
+export const PRELUDE = String.raw`
+(() => {
+  const input = JSON.parse(globalThis.__input);
+  delete globalThis.__input;
+  const out = { logs: [], tests: [], env: {}, vars: {} };
+
+  const text = (v) => {
+    if (typeof v === "string") return v;
+    if (v instanceof Error) return v.name + ": " + v.message;
+    if (typeof v === "function") return "[function]";
+    try {
+      const json = JSON.stringify(v);
+      return json === undefined ? String(v) : json;
+    } catch (e) {
+      return String(v);
+    }
+  };
+
+  const console = {};
+  for (const level of ["log", "info", "warn", "error"])
+    console[level] = (...args) => {
+      if (out.logs.length < 200)
+        out.logs.push({ level, text: args.map(text).join(" ").slice(0, 10000) });
+    };
+  console.debug = console.log;
+
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const lower = (s) => String(s).toLowerCase();
+
+  const request = input.request;
+  const req = {
+    get method() { return request.method; },
+    get url() { return request.url; },
+    get body() { return request.body; },
+    get headers() {
+      return Object.fromEntries(request.headers);
+    },
+    getHeader(name) {
+      const found = request.headers.find(([k]) => lower(k) === lower(name));
+      return found ? found[1] : undefined;
+    },
+    setHeader(name, value) {
+      req.removeHeader(name);
+      request.headers.push([String(name), text(value)]);
+    },
+    removeHeader(name) {
+      request.headers = request.headers.filter(([k]) => lower(k) !== lower(name));
+    },
+    setUrl(url) { request.url = String(url); },
+    setMethod(method) { request.method = String(method).toUpperCase(); },
+    setBody(body) {
+      request.body = text(body);
+      request.bodySet = true;
+    },
+  };
+
+  const response = input.response;
+  const res = response && {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+    body: response.body,
+    responseTime: response.responseTime,
+    getHeader: (name) => response.headers[lower(name)],
+    json: () => JSON.parse(response.body),
+  };
+
+  const env = {
+    name: input.env && input.env.name,
+    get(name) {
+      return input.env && own(input.env.variables, name)
+        ? input.env.variables[name]
+        : undefined;
+    },
+    set(name, value) {
+      if (!input.env)
+        throw new Error("env.set needs an active environment; use vars.set.");
+      input.env.variables[name] = out.env[name] = text(value);
+      input.vars[name] = out.env[name];
+    },
+  };
+
+  const vars = {
+    get(name) {
+      return own(input.vars, name) ? input.vars[name] : undefined;
+    },
+    set(name, value) {
+      input.vars[name] = out.vars[name] = text(value);
+    },
+    interpolate(template) {
+      return String(template).replace(
+        /\{\{\s*([\w.$-]+)\s*\}\}/g,
+        (whole, name) => (own(input.vars, name) ? input.vars[name] : whole),
+      );
+    },
+  };
+
+  const test = (name, check) => {
+    try {
+      const result = check();
+      if (result && typeof result.then === "function")
+        throw new Error("test() can't wait for promises.");
+      out.tests.push({ name: String(name), passed: true, message: "Passed" });
+    } catch (e) {
+      out.tests.push({
+        name: String(name),
+        passed: false,
+        message: e && e.message ? String(e.message) : text(e),
+      });
+    }
+  };
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message || "Assertion failed");
+  };
+
+  // UTF-8, base64 and SHA-256, for signing requests.
+  const utf8 = (s) => {
+    const escaped = encodeURIComponent(String(s));
+    const bytes = [];
+    for (let i = 0; i < escaped.length; i++)
+      if (escaped[i] === "%") {
+        bytes.push(parseInt(escaped.slice(i + 1, i + 3), 16));
+        i += 2;
+      } else bytes.push(escaped.charCodeAt(i));
+    return bytes;
+  };
+  const ABC =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const base64 = (bytes) => {
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 3) {
+      const n = (bytes[i] << 16) | (bytes[i + 1] << 8) | bytes[i + 2];
+      const rest = bytes.length - i;
+      s += ABC[n >>> 18] + ABC[(n >>> 12) & 63];
+      s += rest > 1 ? ABC[(n >>> 6) & 63] : "=";
+      s += rest > 2 ? ABC[n & 63] : "=";
+    }
+    return s;
+  };
+  const btoa = (s) =>
+    base64(
+      Array.from(String(s), (c) => {
+        const n = c.charCodeAt(0);
+        if (n > 255) throw new Error("btoa: not a Latin-1 string");
+        return n;
+      }),
+    );
+  const atob = (s) => {
+    const clean = String(s).replace(/[=\s]/g, "");
+    let bits = 0;
+    let have = 0;
+    let result = "";
+    for (const c of clean) {
+      const n = ABC.indexOf(c);
+      if (n < 0) throw new Error("atob: not base64");
+      bits = ((bits << 6) | n) & 0xffffff;
+      have += 6;
+      if (have >= 8) {
+        have -= 8;
+        result += String.fromCharCode((bits >>> have) & 255);
+      }
+    }
+    return result;
+  };
+
+  const primes = [];
+  for (let n = 2; primes.length < 64; n++)
+    if (primes.every((p) => n % p)) primes.push(n);
+  const fraction = (x) => Math.floor((x - Math.floor(x)) * 4294967296) | 0;
+  const K = primes.map((p) => fraction(Math.cbrt(p)));
+  const rotate = (x, n) => (x >>> n) | (x << (32 - n));
+  const sha256 = (bytes) => {
+    const data = bytes.slice();
+    data.push(128);
+    while (data.length % 64 !== 56) data.push(0);
+    const bits = bytes.length * 8;
+    for (let i = 7; i >= 0; i--)
+      data.push(Math.floor(bits / Math.pow(256, i)) & 255);
+    const h = primes.slice(0, 8).map((p) => fraction(Math.sqrt(p)));
+    const w = new Int32Array(64);
+    for (let at = 0; at < data.length; at += 64) {
+      for (let i = 0; i < 64; i++) {
+        if (i < 16)
+          w[i] =
+            (data[at + 4 * i] << 24) | (data[at + 4 * i + 1] << 16) |
+            (data[at + 4 * i + 2] << 8) | data[at + 4 * i + 3];
+        else {
+          const x = w[i - 15];
+          const y = w[i - 2];
+          w[i] =
+            (rotate(x, 7) ^ rotate(x, 18) ^ (x >>> 3)) + w[i - 7] +
+            (rotate(y, 17) ^ rotate(y, 19) ^ (y >>> 10)) + w[i - 16];
+        }
+      }
+      let [a, b, c, d, e, f, g, k] = h;
+      for (let i = 0; i < 64; i++) {
+        const t1 =
+          (k + (rotate(e, 6) ^ rotate(e, 11) ^ rotate(e, 25)) +
+            ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+        const t2 =
+          ((rotate(a, 2) ^ rotate(a, 13) ^ rotate(a, 22)) +
+            ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        k = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      [a, b, c, d, e, f, g, k].forEach((v, i) => (h[i] = (h[i] + v) | 0));
+    }
+    return h.flatMap((v) => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255]);
+  };
+  const encode = (bytes, encoding) =>
+    encoding === "base64"
+      ? base64(bytes)
+      : bytes.map((b) => (b < 16 ? "0" : "") + b.toString(16)).join("");
+  const hash = {
+    sha256: (data, encoding) => encode(sha256(utf8(data)), encoding),
+    hmacSha256(key, data, encoding) {
+      let k = utf8(key);
+      if (k.length > 64) k = sha256(k);
+      while (k.length < 64) k.push(0);
+      const inner = sha256(k.map((b) => b ^ 0x36).concat(utf8(data)));
+      return encode(sha256(k.map((b) => b ^ 0x5c).concat(inner)), encoding);
+    },
+  };
+
+  Object.assign(globalThis, {
+    console, req, env, vars, test, assert, hash, btoa, atob,
+  });
+  if (res) globalThis.res = res;
+
+  globalThis.__output = () => JSON.stringify({ ...out, request });
+})();
+`;

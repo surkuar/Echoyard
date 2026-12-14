@@ -436,6 +436,48 @@ describe("WebSocket requests (#57)", () => {
   });
 });
 
+describe("scripts in files (#47)", () => {
+  it("are saved for requests and folders, and read back", async () => {
+    const data: WorkspaceData = {
+      collections: [
+        folder("c", "C", [item("r", "R", { scripts: { post: "a()\nb()" } })], {
+          scripts: { pre: "c()" },
+        }),
+      ],
+      environments: [],
+    };
+    await save(data);
+    expect(parse(await text("collections/C/R.yml")).runtime.scripts).toEqual([
+      { type: "after-response", code: "a()\nb()" },
+    ]);
+    expect(
+      parse(await text("collections/C/opencollection.yml")).request.scripts,
+    ).toEqual([{ type: "before-request", code: "c()" }]);
+    const loaded = await readWorkspace(root);
+    expect(
+      plain(restoreCollections(loaded.collections, []))[0].scripts,
+    ).toEqual({ pre: "c()" });
+    expect(requestsOf(loaded)[0].request.scripts).toEqual({
+      post: "a()\nb()",
+    });
+  });
+
+  it("keep the kinds Echoyard doesn't run", async () => {
+    await put(
+      "collections/C/t.yml",
+      "info: {name: t, type: http}\nhttp: {method: GET, url: https://x.test}\nruntime:\n  scripts:\n    - {type: tests, code: t()}\n",
+    );
+    const loaded = await readWorkspace(root);
+    expect(loaded.warnings[0]).toContain("tests scripts");
+    requestsOf(loaded)[0].request.scripts = { pre: "p()" };
+    await save(loaded);
+    expect(parse(await text("collections/C/t.yml")).runtime.scripts).toEqual([
+      { type: "before-request", code: "p()" },
+      { type: "tests", code: "t()" },
+    ]);
+  });
+});
+
 describe("files written by hand or by other tools", () => {
   const HAND = `# The list, as the docs describe it
 info:

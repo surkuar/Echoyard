@@ -85,6 +85,7 @@ const line = (r: RunResult): string => {
   const name = [...r.path, r.name].join(" / ");
   const status = r.status === undefined ? "" : `  ${r.status}`;
   const notes = [
+    ...(r.logs ?? []).map((l) => `log: ${l.text}`),
     ...(r.error ? [r.error] : []),
     ...r.tests.filter((t) => !t.passed).map((t) => `${t.name}: ${t.message}`),
   ];

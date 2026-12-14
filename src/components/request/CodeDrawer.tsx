@@ -29,6 +29,7 @@ export default function CodeDrawer({
   const env = useAppStore(selectActiveEnvironment);
   const collections = useAppStore((s) => s.collections);
   const globals = useAppStore((s) => s.globals);
+  const runtime = useAppStore((s) => s.runtimeVariables);
   const stored = useAppStore((s) => s.snippetLanguage);
   const setLang = useAppStore((s) => s.setSnippetLanguage);
   // A language saved by another version of the app falls back to cURL.
@@ -45,8 +46,18 @@ export default function CodeDrawer({
         environment: env,
         nodeId: draft.savedId,
         requestVariables: draft.variables,
+        // What scripts set is often a token, so it counts as a secret.
+        runtimeVariables: withSecrets ? runtime : undefined,
       }),
-    [globals, collections, env, draft.savedId, draft.variables],
+    [
+      globals,
+      collections,
+      env,
+      draft.savedId,
+      draft.variables,
+      runtime,
+      withSecrets,
+    ],
   );
 
   const code = useMemo(() => {

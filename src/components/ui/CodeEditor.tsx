@@ -2,6 +2,7 @@
 
 import { useMemo } from "react";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
+import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { xml } from "@codemirror/lang-xml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
@@ -10,7 +11,7 @@ import type { VariableMap } from "@/lib/variables";
 import { graphqlLanguage } from "./graphqlLanguage";
 import { variableExtensions } from "./variableHighlight";
 
-export type CodeLanguage = "json" | "xml" | "graphql" | "text";
+export type CodeLanguage = "json" | "xml" | "graphql" | "javascript" | "text";
 
 interface Props {
   value: string;
@@ -67,6 +68,7 @@ export default function CodeEditor({
       EditorView.contentAttributes.of({ "aria-label": label }),
     ];
     if (language === "json") ext.push(json());
+    if (language === "javascript") ext.push(javascript());
     if (language === "xml") ext.push(xml());
     if (language === "graphql") ext.push(graphqlLanguage);
     if (variables) ext.push(variableExtensions(variables));

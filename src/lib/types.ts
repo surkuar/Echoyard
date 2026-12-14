@@ -103,6 +103,20 @@ export interface ProxyFile {
   base64?: string;
 }
 
+/** JavaScript run around sending (#47), in a sandbox. */
+export interface Scripts {
+  /** Before the request is sent. */
+  pre?: string;
+  /** After the response arrives. */
+  post?: string;
+}
+
+/** A line a script wrote with console.log and friends. */
+export interface ScriptLog {
+  level: "log" | "info" | "warn" | "error";
+  text: string;
+}
+
 /** A fully editable request, as shown in the request builder. */
 export interface RequestDraft {
   id: string;
@@ -127,6 +141,8 @@ export interface RequestDraft {
   skipTlsVerify?: boolean;
   /** Checks run on the response after each send (#48). */
   assertions?: Assertion[];
+  /** Scripts run before sending and after the response (#47). */
+  scripts?: Scripts;
   /** Variables for this request alone; they win over every other scope. */
   variables?: KeyValue[];
   /** Id of the collection item this draft was opened from or saved to. */
@@ -242,6 +258,8 @@ export interface ProxyResponse {
   mock?: { server: string; route?: string };
   /** Set by the app: the request's assertions checked against this response. */
   tests?: TestResult[];
+  /** Set by the app: what the request's scripts logged. */
+  logs?: ScriptLog[];
   /** Set on a response reopened from History: when it was received. */
   savedAt?: string;
   /** Set on a saved response whose body was too big to keep in full. */
@@ -252,6 +270,8 @@ export interface ProxyError {
   ok: false;
   error: string;
   timeMs: number;
+  /** What the request's scripts logged before it failed. */
+  logs?: ScriptLog[];
   /** Set on a response reopened from History: when it was received. */
   savedAt?: string;
 }
@@ -317,6 +337,8 @@ export interface CollectionFolder {
   auth?: AuthConfig;
   /** Variables for requests inside (collection or folder scope, #55). */
   variables?: KeyValue[];
+  /** Scripts run around every request inside, before the request's own. */
+  scripts?: Scripts;
 }
 
 export type CollectionNode = CollectionFolder | CollectionRequest;

@@ -19,6 +19,7 @@ export function useVariables(folderId?: string): VariableMap {
   const environment = useAppStore(selectActiveEnvironment);
   const savedId = useAppStore((s) => s.draft.savedId);
   const own = useAppStore((s) => s.draft.variables);
+  const runtime = useAppStore((s) => s.runtimeVariables);
   return useMemo(
     () =>
       layeredVariableMap(
@@ -28,9 +29,10 @@ export function useVariables(folderId?: string): VariableMap {
           environment,
           nodeId: folderId ?? savedId,
           requestVariables: folderId ? undefined : own,
+          runtimeVariables: runtime,
         }),
         "mask",
       ),
-    [globals, collections, environment, folderId, savedId, own],
+    [globals, collections, environment, folderId, savedId, own, runtime],
   );
 }

@@ -12,6 +12,7 @@ import {
   type HttpMethod,
   type KeyValue,
   type RequestDraft,
+  type Scripts,
 } from "../types";
 import { paramsFromUrl, splitUrl, urlWithParams } from "../url";
 import { isCredentialHeader, keptInFiles } from "./secrets";
@@ -378,6 +379,43 @@ function bodyFrom(value: unknown, meta: Meta, owner: string): BodyConfig {
   }
 }
 
+// Scripts.
+
+const SCRIPT_TYPES = { pre: "before-request", post: "after-response" } as const;
+
+/** Set the two kinds Echoyard runs, leaving any others in the file. */
+function putScripts(o: Doc, scripts: Scripts | undefined): Doc {
+  const ours = (["pre", "post"] as const).flatMap((phase) =>
+    scripts?.[phase]?.trim()
+      ? [{ type: SCRIPT_TYPES[phase], code: scripts[phase] }]
+      : [],
+  );
+  const others = list(o.scripts).filter(
+    (s) => !Object.values(SCRIPT_TYPES).includes(s.type as never),
+  );
+  const all = [...ours, ...others];
+  return put(o, "scripts", all.length ? all : undefined);
+}
+
+function scriptsFrom(value: unknown): { scripts?: Scripts } {
+  const scripts: Scripts = {};
+  for (const phase of ["pre", "post"] as const) {
+    const code = list(value)
+      .filter((s) => s.type === SCRIPT_TYPES[phase])
+      .map((s) => str(s.code))
+      .filter((c) => c.trim())
+      .join("\n");
+    if (code) scripts[phase] = code;
+  }
+  return scripts.pre || scripts.post ? { scripts } : {};
+}
+
+/** Script stages in a file that Echoyard doesn't run. */
+export const unsupportedScripts = (value: unknown): string[] =>
+  list(value)
+    .map((s) => str(s.type))
+    .filter((t) => !Object.values(SCRIPT_TYPES).includes(t as never));
+
 // Requests.
 
 const assertionToDoc = (a: Assertion): Doc => ({
@@ -483,6 +521,7 @@ export function requestToContent(
   let runtime = obj(existing.runtime);
   const variables = filled(request.variables ?? []).map(variableToDoc);
   runtime = put(runtime, "variables", variables.length ? variables : undefined);
+  runtime = putScripts(runtime, request.scripts);
   const assertions = (request.assertions ?? []).map(assertionToDoc);
   runtime = put(
     runtime,
@@ -591,6 +630,7 @@ export function requestFromContent(
     ...(meta.skipTlsVerify === true ? { skipTlsVerify: true } : {}),
     ...(assertions.length ? { assertions } : {}),
     ...(variables.length ? { variables } : {}),
+    ...scriptsFrom(runtime.scripts),
     savedId: id,
   };
 }
@@ -600,7 +640,7 @@ export function requestFromContent(
 /** A folder's own settings; its children are files of their own. */
 export type FolderSettings = Pick<
   CollectionFolder,
-  "name" | "auth" | "variables"
+  "name" | "auth" | "variables" | "scripts"
 >;
 
 export function folderToContent(
@@ -623,6 +663,8 @@ export function folderToContent(
   let request = putAuth(obj(existing.request), folder.auth);
   const variables = filled(folder.variables ?? []).map(variableToDoc);
   request = put(request, "variables", variables.length ? variables : undefined);
+
+  request = putScripts(request, folder.scripts);
 
   let doc: Doc =
     kind === "collection"
@@ -649,6 +691,7 @@ export function folderFromContent(
     name: str(obj(doc.info).name) || fallbackName,
     ...(auth ? { auth } : {}),
     ...(variables.length ? { variables } : {}),
+    ...scriptsFrom(request.scripts),
   };
 }
 

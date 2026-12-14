@@ -8,8 +8,10 @@ import type {
   KeyValue,
   RawLanguage,
   RequestDraft,
+  Scripts,
 } from "../types";
 import { HTTP_METHODS } from "../types";
+import { fromPostmanScript, toPostmanScript } from "./postmanScripts";
 import { namedFileRef } from "../fileStore";
 import { paramsFromUrl } from "../url";
 import { newRequest, uid } from "../utils";
@@ -69,7 +71,7 @@ interface PmRequest {
 
 interface PmEvent {
   listen?: string;
-  script?: { exec?: string[] | string };
+  script?: { type?: string; exec?: string[] | string };
 }
 
 interface PmItem {
@@ -93,6 +95,26 @@ export interface PostmanCollection {
 }
 
 // ---------- export ----------
+
+const LISTEN = { pre: "prerequest", post: "test" } as const;
+
+function ownScripts(scripts: Scripts | undefined): { event?: PmEvent[] } {
+  const event = (["pre", "post"] as const).flatMap((phase) => {
+    const code = scripts?.[phase];
+    return code?.trim()
+      ? [
+          {
+            listen: LISTEN[phase],
+            script: {
+              type: "text/javascript",
+              exec: toPostmanScript(code).split("\n"),
+            },
+          },
+        ]
+      : [];
+  });
+  return event.length ? { event } : {};
+}
 
 const kv = (rows: KeyValue[]): PmKV[] =>
   rows
@@ -224,12 +246,14 @@ function exportNode(n: CollectionNode): PmItem {
         item: n.children.map(exportNode),
         ...ownAuth(n),
         ...ownVariables(n.variables),
+        ...ownScripts(n.scripts),
       }
     : {
         id: n.id,
         name: n.request.name,
         request: exportRequest(n.request),
         ...ownVariables(n.request.variables),
+        ...ownScripts(n.request.scripts),
       };
 }
 
@@ -243,6 +267,7 @@ export function toPostman(collection: CollectionFolder): PostmanCollection {
     item: collection.children.map(exportNode),
     ...ownAuth(collection),
     ...ownVariables(collection.variables),
+    ...ownScripts(collection.scripts),
   };
 }
 
@@ -440,18 +465,33 @@ function importBody(
 const fileRef = (src: unknown): FileRef =>
   namedFileRef(Array.isArray(src) ? str(src[0]) : str(src));
 
-/** Pre-request and test scripts with code in them. */
-const scriptCount = (events: PmEvent[] | undefined): number =>
-  (Array.isArray(events) ? events : []).filter((e) => {
-    const exec = e?.script?.exec;
-    const code = Array.isArray(exec) ? exec.join("\n") : str(exec);
-    return code.trim() !== "";
-  }).length;
-
 interface ImportContext {
   warn: (m: string) => void;
-  /** Number of scripts skipped so far. */
-  scripts: { count: number };
+  /** Scripts imported, and how many of them had to be commented out. */
+  scripts: { count: number; disabled: number };
+}
+
+/** The pre-request and test scripts that have code in them. */
+function importScripts(
+  events: PmEvent[] | undefined,
+  ctx: ImportContext,
+): { scripts?: Scripts } {
+  const scripts: Scripts = {};
+  for (const phase of ["pre", "post"] as const) {
+    const code = (Array.isArray(events) ? events : [])
+      .filter((e) => e?.listen === LISTEN[phase])
+      .map((e) => {
+        const exec = e.script?.exec;
+        return Array.isArray(exec) ? exec.join("\n") : str(exec);
+      })
+      .filter((c) => c.trim() !== "");
+    if (!code.length) continue;
+    const result = fromPostmanScript(code.join("\n"));
+    scripts[phase] = result.code;
+    ctx.scripts.count++;
+    if (result.disabled) ctx.scripts.disabled++;
+  }
+  return scripts.pre || scripts.post ? { scripts } : {};
 }
 
 function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
@@ -483,6 +523,7 @@ function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
     auth: importAuth(req.auth, warn),
     body: importBody(req.body, warn, name),
     ...importVariables(item.variable),
+    ...importScripts(item.event, ctx),
   });
 }
 
@@ -497,7 +538,6 @@ function folderAuth(
 
 function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
   return items.map((item): CollectionNode => {
-    ctx.scripts.count += scriptCount(item.event);
     if (Array.isArray(item.item)) {
       const auth = folderAuth(item.auth, ctx.warn);
       return {
@@ -507,6 +547,7 @@ function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
         children: importItems(item.item, ctx),
         ...auth,
         ...importVariables(item.variable),
+        ...importScripts(item.event, ctx),
       };
     }
     const id = uid();
@@ -544,14 +585,19 @@ export function fromPostman(json: unknown): ImportResult {
   }
   const warnings: string[] = [];
   const warn = (m: string) => warnings.push(m);
-  const scripts = { count: scriptCount(data.event) };
+  const ctx: ImportContext = { warn, scripts: { count: 0, disabled: 0 } };
+  const own = importScripts(data.event, ctx);
   const auth = folderAuth(data.auth, warn);
-  const children = importItems(data.item, { warn, scripts });
-  if (scripts.count) {
+  const children = importItems(data.item, ctx);
+  const { count, disabled } = ctx.scripts;
+  if (count > disabled)
     warn(
-      `${scripts.count} pre-request/test script(s) were skipped, because scripts aren't supported`,
+      `${count - disabled} script(s) were imported. They run when you send, so read them first`,
     );
-  }
+  if (disabled)
+    warn(
+      `${disabled} script(s) use Postman features Echoyard doesn't have, so they were commented out`,
+    );
   return {
     collection: {
       id: uid(),
@@ -560,6 +606,7 @@ export function fromPostman(json: unknown): ImportResult {
       children,
       ...auth,
       ...importVariables(data.variable),
+      ...own,
     },
     warnings,
   };

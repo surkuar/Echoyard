@@ -382,11 +382,55 @@ describe("echoyard run (#50)", () => {
     expect((await cli("--help")).code).toBe(0);
   });
 
+  it("runs scripts, passing values between requests (#47)", async () => {
+    const scripted: CollectionFolder = {
+      id: "c",
+      type: "folder",
+      name: "Chain",
+      scripts: { pre: 'console.log("to", req.url);' },
+      children: [
+        request("login", {
+          url: `${base}/login`,
+          scripts: { post: 'vars.set("next", res.json().url.slice(1));' },
+        }),
+        request("use", {
+          url: `${base}/use/{{next}}`,
+          assertions: [check("res.body.url", "/use/login")],
+        }),
+      ],
+    };
+    const result = await cli("run", await backup([scripted]));
+    expect(result.out).toContain(`log: to ${base}/login`);
+    expect(result.code).toBe(0);
+  });
+
   it("starts from the bin script", async () => {
     const { stdout } = await promisify(execFile)(process.execPath, [
       path.join(__dirname, "../../bin/echoyard.mjs"),
       "--help",
     ]);
     expect(stdout).toContain("Usage: echoyard run");
+  }, 30_000);
+
+  it("runs scripts from the bin script (#47)", async () => {
+    const file = await backup([
+      {
+        id: "c",
+        type: "folder",
+        name: "C",
+        children: [
+          request("r", {
+            url: `${base}/r`,
+            scripts: { pre: 'console.log("from the sandbox");' },
+          }),
+        ],
+      },
+    ]);
+    const { stdout } = await promisify(execFile)(process.execPath, [
+      path.join(__dirname, "../../bin/echoyard.mjs"),
+      "run",
+      file,
+    ]);
+    expect(stdout).toContain("log: from the sandbox");
   }, 30_000);
 });

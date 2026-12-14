@@ -8,6 +8,7 @@ import {
   runItems,
   type RunResult,
 } from "@/lib/runner";
+import { scriptChain } from "@/lib/scripts/chain";
 import { sendDraft } from "@/lib/sendDraft";
 import { findNode, flattenRequests, listFolders } from "@/lib/tree";
 import type {
@@ -17,7 +18,11 @@ import type {
   ProxyResult,
   RequestDraft,
 } from "@/lib/types";
-import { layeredVariableMap, variableLayers } from "@/lib/variables";
+import {
+  layeredVariableMap,
+  variableLayers,
+  variableMap,
+} from "@/lib/variables";
 import { type Source, UsageError } from "./load";
 
 export interface RunSettings {
@@ -75,6 +80,21 @@ const itemsOf = (folder: CollectionFolder, prefix: string[]): RunItem[] =>
     path: [...prefix, ...item.path],
   }));
 
+/** `env` with what env.set wrote, for the rest of the run only. */
+function withValues(
+  env: Environment,
+  values: Record<string, string>,
+): Environment {
+  const set = Object.entries(values).map(([key, value]) => ({
+    id: `script:${key}`,
+    key,
+    value,
+    enabled: true,
+  }));
+  // Later rows win.
+  return { ...env, variables: [...env.variables, ...set] };
+}
+
 const hasFiles = ({ body }: ProxyRequest) =>
   body?.type === "binary" ||
   (body?.type === "form-data" && !!body.files?.length);
@@ -100,25 +120,42 @@ export async function run(
   if (!items.length) throw new UsageError("There are no requests to run.");
 
   let jar: StoredCookie[] = [];
+  // What scripts set lasts for the run, so requests can build on each other.
+  let runtime: Record<string, string> = {};
+  let environment = settings.environment;
   const send = (
     draft: RequestDraft,
     row: Record<string, string>,
   ): Promise<ProxyResult> => {
     const sent = withEffectiveAuth(draft, collections);
-    const vars = {
+    const variables = () => ({
       ...layeredVariableMap(
         variableLayers({
           globals,
           collections,
-          environment: settings.environment,
+          environment,
           nodeId: sent.savedId,
           requestVariables: sent.variables,
         }),
       ),
       ...settings.variables,
       ...row,
-    };
-    return sendDraft(sent, vars, {
+      ...runtime,
+    });
+    return sendDraft(sent, variables, {
+      scripts: {
+        chain: scriptChain(collections, sent),
+        environment: () =>
+          environment
+            ? { name: environment.name, variables: variableMap(environment) }
+            : null,
+        setEnvironmentVariables: (values) => {
+          environment = withValues(environment!, values);
+        },
+        setRuntimeVariables: (values) => {
+          runtime = { ...runtime, ...values };
+        },
+      },
       cookies: () => jar,
       keepCookies: (sources) => {
         jar = storeCookies(jar, sources);

@@ -49,7 +49,7 @@ export const SECRET_MASK = "••••••";
  * set while running (a data file row) override all of these.
  */
 export type VariableScope =
-  "global" | "collection" | "environment" | "folder" | "request";
+  "global" | "collection" | "environment" | "folder" | "request" | "runtime";
 
 export interface VariableLayer {
   scope: VariableScope;
@@ -66,6 +66,8 @@ export interface ScopeContext {
   nodeId?: string;
   /** The request's own variables. */
   requestVariables?: KeyValue[];
+  /** Values scripts have set (#47), which win over everything. */
+  runtimeVariables?: VariableMap;
 }
 
 /** The folders from the collection down to `id`, `id` included if a folder. */
@@ -87,6 +89,7 @@ export function variableLayers({
   environment,
   nodeId,
   requestVariables,
+  runtimeVariables,
 }: ScopeContext): VariableLayer[] {
   const [root, ...folders] = folderChain(collections, nodeId);
   const layers: VariableLayer[] = [];
@@ -98,6 +101,15 @@ export function variableLayers({
   add("environment", environment?.variables, environment?.name);
   for (const f of folders) add("folder", f.variables, f.name);
   add("request", requestVariables);
+  add(
+    "runtime",
+    Object.entries(runtimeVariables ?? {}).map(([key, value]) => ({
+      id: `runtime:${key}`,
+      key,
+      value,
+      enabled: true,
+    })),
+  );
   return layers;
 }
 
@@ -110,6 +122,7 @@ export interface VariableSource {
 export function describeSource({ scope, name }: VariableSource): string {
   if (scope === "global") return "globals";
   if (scope === "request") return "this request";
+  if (scope === "runtime") return "a script";
   return `${scope} "${name || "Untitled"}"`;
 }
 

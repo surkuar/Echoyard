@@ -42,7 +42,7 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 ## Features
 
 - **Tabs:** open several requests at once. Each tab keeps its own draft, unsaved changes and last response. Opening a request that's already open switches to its tab, and an untouched new tab is reused instead of adding another. Close a tab with its × or a middle-click; if it has unsaved changes you're asked to save them first. Drag tabs to reorder them. Open tabs (drafts, not responses) are kept across reloads.
-- **Collection runner:** **Run…** in a collection's or folder's menu sends its requests in order and checks their assertions. Pick the environment, the number of iterations, a delay between requests and whether to stop at the first failure; untick requests to skip them and drag to reorder. A CSV or JSON data file runs one iteration per row, with its columns as `{{variables}}` that override every other scope. Requests go through the same path as Send (inherited auth, cookie jar, mocks). The results show each request's status, time, size and assertions, with totals; click one to see its response. Export the report as JSON or JUnit XML for CI. Runs stay out of History unless you tick **Add the requests to History**. Passing values from one request to the next needs scripts, which aren't built yet.
+- **Collection runner:** **Run…** in a collection's or folder's menu sends its requests in order and checks their assertions. Pick the environment, the number of iterations, a delay between requests and whether to stop at the first failure; untick requests to skip them and drag to reorder. A CSV or JSON data file runs one iteration per row, with its columns as `{{variables}}` that override every other scope. Requests go through the same path as Send (inherited auth, cookie jar, mocks). The results show each request's status, time, size and assertions, with totals; click one to see its response. Export the report as JSON or JUnit XML for CI. Runs stay out of History unless you tick **Add the requests to History**. A [script](#request-scripts) can pass a value from one request to the next.
 - **Request builder:** method selector with colour-coded badges, a URL bar that highlights `{{variables}}` (green when defined, red when not; hover to see the value and which scope it comes from), and Params, Auth, Headers and Body tabs. Params, headers, form fields, auth fields and the raw body highlight `{{variables}}` the same way, and typing `{{` offers the variable names.
 - **Cancel and timeout:** while a request runs, Send turns into Cancel, which also stops the upstream request in the proxy. The Settings tab sets a timeout for the request (up to 120 s) and the default for all requests (30 s unless changed).
 - **Params** stay in sync with the URL both ways. Rows can be toggled, edited, deleted and dragged to reorder.
@@ -52,8 +52,9 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **GraphQL:** a highlighted query editor and a JSON editor for variables, both accepting `{{variables}}`, sent as a `POST` of `{"query", "variables", "operationName"}`. With several named operations in the query you pick which one runs. Variables that aren't a JSON object are reported instead of sent. Postman import and export keep GraphQL bodies, and Insomnia and HAR imports recognise them. There's no schema fetching or autocomplete.
 - **File uploads:** form-data rows can switch to File, and the binary body sends one file as is (up to 50 MB each). Picked files stay in memory only, so after a reload Echoyard asks you to choose them again. Postman, cURL, HAR and OpenAPI imports keep file fields and remind you to pick the files.
 - **Assertions:** an Assertions tab checks the response after each send, with no code: a target (`res.status`, `res.responseTime`, `res.headers.<name>`, `res.body` or a JSON path such as `res.body.items[0].id`), an operator (`eq`, `neq`, `gt`, `lt`, `contains`, `matches`, `isDefined`, `isType`) and an expected value that can use `{{variables}}`. Results show in the response's Tests tab, and history keeps the pass count.
+- **Scripts:** JavaScript run before a request and after its response, on the request, its folders or its collection; see [Request scripts](#request-scripts).
 - **Environments:** switch between Development, Staging, Production or your own, and manage their variables. Variables are resolved in the URL, params, headers, auth and body when you send. Built-in dynamic variables get a fresh value on every send: `{{$guid}}` (also `{{$uuid}}`, `{{$randomUUID}}`), `{{$timestamp}}` (Unix seconds), `{{$isoTimestamp}}` and `{{$randomInt}}` (0 to 999). A variable of your own with the same name wins. Code snippets keep them as placeholders. Click the lock on a variable to make it **secret**: its value is masked in the UI, and left out of environment exports, backups, code snippets, Copy as cURL, HAR and OpenAPI exports unless you ask for it. Values are still stored in plain text in this browser's `localStorage`.
-- **Variable scopes:** besides the environment, variables can be **global** (Globals in the Environments manager), on a **collection** or **folder** (**Variables…** in its menu) or on a single **request** (its Variables tab). From lowest to highest priority: global, collection, environment, folder (the nearest wins), request. Secret variables work the same way in every scope. Postman import and export keep collection, folder and request variables where they were.
+- **Variable scopes:** besides the environment, variables can be **global** (Globals in the Environments manager), on a **collection** or **folder** (**Variables…** in its menu) or on a single **request** (its Variables tab). From lowest to highest priority: global, collection, environment, folder (the nearest wins), request, then values set by scripts. Secret variables work the same way in every scope. Postman import and export keep collection, folder and request variables where they were.
 - **Collections:** a collapsible tree of collections and folders. Create, rename, duplicate, delete and drag items to reorganise them. Save with the Save button or Ctrl/⌘+S; an "Unsaved changes" marker shows when the open request differs from its saved copy.
 - **History:** every sent request with its method, URL, status, time and timestamp, grouped by day. Click one to reopen it with the response it got. Responses are saved in this browser's IndexedDB, unencrypted, with bodies cut at 1 MB (bigger binary bodies are left out); deleting or clearing history removes them, and they aren't part of backups or HAR exports.
 - **Search:** filter History by method, URL or status (`error` for failed requests), and Collections by request name or URL.
@@ -71,6 +72,37 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Proxy and certificates:** the network button in the header sets how the server reaches APIs: an HTTP or HTTPS proxy (with a login and a no-proxy list, or taken from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`), client certificates per host (PEM certificate and key, or PFX, with a passphrase) and an extra CA file. Paths are read on the server. A request's Settings tab can **skip the certificate check**; it is off by default, applies to that request's own origin only, and the response says so. cURL snippets then include `--insecure`.
 - **WebSockets:** pick **WebSocket** as the method, or type a `ws://` or `wss://` URL, then **Connect**. Headers, auth (bearer, basic and API key), cookies, `{{variables}}` and the network settings apply to the handshake. The Message tab sends text or JSON (Ctrl/⌘+Enter), and the log shows what was sent and received with timestamps; click a message to see it formatted. The local server holds the connection, because a browser can't set headers on a WebSocket. Requests save to collections; the collection runner skips them, and they aren't added to History.
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies. Images, PDFs, audio and video are previewed, and HTML can be previewed in a sandboxed frame with scripts off. **Save** downloads any response body, named from `Content-Disposition` or the URL. Bodies over 1 MB open in Raw, and big JSON trees start collapsed. The proxy reads at most 20 MB of a body (`ECHOYARD_MAX_RESPONSE_MB` changes it) and says when it cut one.
+
+## Request scripts
+
+A request's **Scripts** tab has two editors, **Before request** and **After response**, and so does **Scripts** in a collection's or folder's settings. For each phase the collection's script runs first, then each folder's, then the request's.
+
+```js
+// Before request
+req.setHeader("X-Signature", hash.hmacSha256(vars.get("key"), req.body ?? ""));
+
+// After response
+vars.set("token", res.json().token);
+test("logged in", () => assert(res.status === 200, "status " + res.status));
+```
+
+| Name                   | What it has                                                                                                               |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `req`                  | `method`, `url`, `headers`, `body` (raw mode), `getHeader`, `setHeader`, `removeHeader`, `setUrl`, `setMethod`, `setBody` |
+| `res` (after response) | `status`, `statusText`, `headers`, `getHeader`, `body`, `json()`, `responseTime`                                          |
+| `vars`                 | `get`, `set`, `interpolate("{{name}}")`                                                                                   |
+| `env`                  | `name`, `get`, `set` (the active environment)                                                                             |
+| `test`, `assert`       | Checks, shown in the response's **Tests** tab                                                                             |
+| `console`              | Output, shown in the response's **Console** tab                                                                           |
+| `hash`, `btoa`, `atob` | `hash.sha256(data, encoding)` and `hash.hmacSha256(key, data, encoding)`; `encoding` is `hex` (default) or `base64`       |
+
+- `req` is the request before `{{variables}}` are filled in and before auth is added. What a script changes applies to that send only, not to the saved request.
+- `vars.set` keeps a value until the page is reloaded (in a run from the command line, until the run ends), and it wins over every other variable.
+- `env.set` saves into the active environment. A variable it creates is **secret**, since it is often a token. A run from the command line doesn't write it back to the file.
+- If a before-request script fails, nothing is sent. A failing after-response script shows as a failed test.
+- Scripts run in [QuickJS](https://bellard.org/quickjs/) compiled to WebAssembly, with no access to the page, cookies, `localStorage`, files or the network. Each has 2 seconds. There's no `async`, `await` or sending of other requests.
+- **Scripts in imported or pulled files run when you send.** Read them first: a script can't read your saved data, but it can read variables, secret ones included, and change where a request goes.
+- Postman import maps the common `pm.*` calls. A script using anything else is kept, commented out. Scripts don't run for WebSocket connections and aren't part of code snippets.
 
 ## Workspace folder
 
@@ -97,7 +129,7 @@ environments/
 - If both changed, the files win. What the browser had is kept, and a banner lets you download it and restore it. The same happens the first time a browser with its own data opens a folder that already has some; an empty folder is filled from the browser instead.
 - **Secrets are not written.** Values of secret variables, auth passwords, tokens and keys, and headers such as `Authorization`, `Cookie` or `X-API-Key` are written empty, unless they only refer to a `{{variable}}`. Each person's browser keeps their own values. **URLs, query params and request bodies are written exactly as typed**, so put a `{{secret variable}}` in them rather than the secret itself.
 - Only the body mode in use is saved. File attachments are saved by name, not contents.
-- A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Keys Echoyard doesn't use (`docs`, `tags`, scripts) are kept, but comments are lost from a file it has to rewrite.
+- A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Before-request and after-response [scripts](#request-scripts) are saved. Keys Echoyard doesn't use (`docs`, `tags`, test scripts) are kept, but comments are lost from a file it has to rewrite.
 - History, cookies, global variables and mock servers stay where they were.
 
 ## Command line
@@ -121,7 +153,7 @@ node bin/echoyard.mjs run ../my-api/echoyard --env Local --var token="$API_TOKEN
 | `--timeout ms`, `--insecure`   | Default timeout; don't check TLS certificates             |
 | `--no-mock`                    | Send to the real API although the environment uses a mock |
 
-The exit status is 0 when everything passed, 1 when a request couldn't be sent or an assertion failed, and 2 when the run couldn't start. A request with no assertions passes whatever status it gets. Requests are sent as in the app (inherited auth, variables, cookies, network settings from `.echoyard/settings.json`), except that files can't be attached, WebSocket requests are skipped and mock servers aren't run. Secrets aren't in workspace files or backups, so pass them with `--var` and refer to them as `{{token}}`.
+The exit status is 0 when everything passed, 1 when a request couldn't be sent or an assertion failed, and 2 when the run couldn't start. A request with no assertions passes whatever status it gets. Requests are sent as in the app (inherited auth, variables, cookies, network settings from `.echoyard/settings.json`), including [scripts](#request-scripts), except that files can't be attached, WebSocket requests are skipped and mock servers aren't run. Secrets aren't in workspace files or backups, so pass them with `--var` and refer to them as `{{token}}`.
 
 In GitHub Actions, with a workspace folder `echoyard/` in your repository:
 

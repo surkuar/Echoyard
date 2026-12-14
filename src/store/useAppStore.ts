@@ -11,6 +11,7 @@ import {
   withJarCookies,
 } from "@/lib/cookieJar";
 import { sendDraft } from "@/lib/sendDraft";
+import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type {
   AuthConfig,
   CollectionFolder,
@@ -23,6 +24,7 @@ import type {
   ProxyRequest,
   ProxyResult,
   RequestDraft,
+  Scripts,
 } from "@/lib/types";
 import {
   cloneWithNewIds,
@@ -54,13 +56,14 @@ import {
   layeredVariableMap,
   variableLayers,
   type VariableMap,
+  variableMap,
   withDynamicVariables,
 } from "@/lib/variables";
 import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import type { SnippetLanguage } from "@/lib/codegen";
 
-export type FolderSettingsTab = "auth" | "variables";
+export type FolderSettingsTab = "auth" | "variables" | "scripts";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
@@ -263,6 +266,14 @@ export interface AppState {
    * Add everything in a backup (collections, environments, history and mock
    * servers) to what's there, without replacing anything.
    */
+  /**
+   * Values scripts set with vars.set (#47). They win over every other scope
+   * and last until the page is closed.
+   */
+  runtimeVariables: Record<string, string>;
+  /** Set a folder's or collection's scripts (#47). */
+  setFolderScripts: (id: string, scripts: Scripts) => void;
+
   /** Variables every request sees, below all other scopes (#55). */
   globals: KeyValue[];
   setGlobals: (globals: KeyValue[]) => void;
@@ -634,7 +645,35 @@ export const useAppStore = create<AppState>()(
         environment: env,
         nodeId: request.savedId,
         requestVariables: request.variables,
+        runtimeVariables: get().runtimeVariables,
       });
+
+      /** Keep what env.set wrote. New variables are secret: often tokens. */
+      const setScriptVariables = (
+        environmentId: string,
+        values: Record<string, string>,
+      ) =>
+        set((s) => ({
+          environments: s.environments.map((e) => {
+            if (e.id !== environmentId) return e;
+            const variables = [...e.variables];
+            for (const [key, value] of Object.entries(values)) {
+              const at = variables.findLastIndex(
+                (v) => v.enabled && v.key === key,
+              );
+              if (at === -1)
+                variables.push({
+                  id: uid(),
+                  key,
+                  value,
+                  enabled: true,
+                  secret: true,
+                });
+              else variables[at] = { ...variables[at], value };
+            }
+            return { ...e, variables };
+          }),
+        }));
 
       /**
        * Send `sent` (its auth already resolved) through the proxy with `env`
@@ -647,11 +686,29 @@ export const useAppStore = create<AppState>()(
         extra: Record<string, string>,
         signal?: AbortSignal,
       ): Promise<ProxyResult> => {
-        const scoped = layeredVariableMap(variableLayers(scope(sent, env)));
+        // Read again each time: scripts change variables while sending.
+        const current = () => get().environments.find((e) => e.id === env?.id);
         return sendDraft(
           sent,
-          { ...scoped, ...extra },
+          () => ({
+            ...layeredVariableMap(variableLayers(scope(sent, current()))),
+            ...extra,
+            ...get().runtimeVariables,
+          }),
           {
+            scripts: {
+              chain: scriptChain(get().collections, sent),
+              environment: () => {
+                const e = current();
+                return e ? { name: e.name, variables: variableMap(e) } : null;
+              },
+              setEnvironmentVariables: (values) =>
+                setScriptVariables(env!.id, values),
+              setRuntimeVariables: (values) =>
+                set((s) => ({
+                  runtimeVariables: { ...s.runtimeVariables, ...values },
+                })),
+            },
             cookies: () => get().cookieJar,
             keepCookies: (sources) =>
               set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) })),
@@ -965,6 +1022,14 @@ export const useAppStore = create<AppState>()(
         openRequest: (id) => requestOpen({ kind: "request", id }),
         newDraft: () => requestOpen({ kind: "new" }),
         openDraft: (draft) => requestOpen({ kind: "draft", draft }),
+        runtimeVariables: {},
+        setFolderScripts: (id, scripts) =>
+          set((s) => ({
+            collections: updateNode(s.collections, id, (n) =>
+              n.type === "folder" ? { ...n, scripts: tidyScripts(scripts) } : n,
+            ),
+          })),
+
         globals: [],
         setGlobals: (globals) => set({ globals }),
 
