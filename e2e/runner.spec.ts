@@ -231,3 +231,32 @@ test("runs each data file row, in the chosen order, and can stop or cancel", asy
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByText("4 requests")).toBeVisible();
 });
+
+test("values a script sets carry over to later requests in a run", async ({
+  page,
+}) => {
+  // Login keeps a value; the last request sends it and checks it arrived.
+  await page.evaluate(() => {
+    const data = JSON.parse(localStorage.getItem("echoyard")!);
+    const [login, orders] = data.state.collections[0].children;
+    login.request.scripts = {
+      post: 'vars.set("token", "t-" + res.json().query.user);',
+    };
+    const list = orders.children[1].request;
+    list.url = "{{host}}/orders?token={{token}}";
+    list.scripts = {
+      post: 'test("got the token", () => assert(res.json().query.token === "t-env-user"));',
+    };
+    localStorage.setItem("echoyard", JSON.stringify(data));
+  });
+  await page.reload();
+
+  const runner = await openRunner(page);
+  await runner.getByRole("button", { name: "Run 3 requests" }).click();
+  await expect(runner.getByLabel("Run summary")).toContainText(
+    "Assertions 4/5",
+  );
+  await expect(
+    runner.getByRole("list", { name: "Results" }).getByRole("button").nth(2),
+  ).toHaveText(/List orders.*200.*2\/2 assertions/);
+});
