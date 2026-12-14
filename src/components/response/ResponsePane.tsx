@@ -117,7 +117,7 @@ export default function ResponsePane() {
 
   return (
     <div className={cn("flex h-full flex-col", sending && "opacity-60")}>
-      <div className="flex items-center justify-between border-b border-line px-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line px-3">
         <div
           className="flex gap-4 text-sm"
           role="tablist"
@@ -152,7 +152,7 @@ export default function ResponsePane() {
           ))}
         </div>
         <div
-          className="flex items-center gap-3 text-xs"
+          className="flex flex-wrap items-center gap-3 py-1 text-xs"
           aria-label="Response status"
         >
           {result.mock && (

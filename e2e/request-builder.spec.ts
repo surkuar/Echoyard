@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ECHO_PORT } from "../playwright.config";
+import { clickSend } from "./send";
 
 const ECHO = `http://localhost:${ECHO_PORT}`;
 
 async function send(page: Page) {
-  await page.getByRole("button", { name: "Send" }).click();
+  await clickSend(page);
   await expect(page.getByText("200 OK")).toBeVisible();
 }
 

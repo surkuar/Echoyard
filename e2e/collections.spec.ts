@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { ECHO_PORT } from "../playwright.config";
+import { clickSend } from "./send";
 
 const ECHO = `http://localhost:${ECHO_PORT}`;
 
 async function send(page: Page) {
-  await page.getByRole("button", { name: "Send" }).click();
+  await clickSend(page);
   await expect(page.getByLabel("Response status")).toContainText("200");
 }
 
@@ -336,8 +337,7 @@ test("requests inherit auth from their folder or collection", async ({
   page,
 }) => {
   const echoed = async () => {
-    await page.getByRole("button", { name: "Send" }).click();
-    await expect(page.getByLabel("Response status")).toContainText("200");
+    await send(page);
     await page.getByRole("button", { name: "Raw" }).click();
     const text = await page
       .getByRole("textbox", { name: "Response body" })

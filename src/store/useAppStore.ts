@@ -41,6 +41,7 @@ import {
 } from "@/lib/formats/backup";
 import { newMockRoute, planMockRequest, uniqueSlug } from "@/lib/mock";
 import { createSafeStorage, isQuotaError } from "@/lib/safeStorage";
+import { clampSize, PANE_SPLIT, SIDEBAR_WIDTH } from "@/lib/layout";
 import {
   deleteResponses,
   loadResponse,
@@ -156,6 +157,21 @@ export function normalizeTabs<
 }
 
 export interface AppState {
+  /** Whether the sidebar column is shown on wide enough windows (#22). */
+  sidebarShown: boolean;
+  setSidebarShown: (shown: boolean) => void;
+  /** Whether the sidebar drawer of narrow windows is open. Not persisted. */
+  sidebarDrawerOpen: boolean;
+  setSidebarDrawerOpen: (open: boolean) => void;
+  sidebarWidth: number;
+  setSidebarWidth: (px: number) => void;
+  /** Request and response next to each other, on wide windows. */
+  sideBySide: boolean;
+  setSideBySide: (sideBySide: boolean) => void;
+  /** The request pane's share of the space, in percent. */
+  paneSplit: number;
+  setPaneSplit: (percent: number) => void;
+
   theme: Theme;
   setTheme: (theme: Theme) => void;
   /** The theme actually shown ("system" resolved). Not persisted. */
@@ -654,6 +670,18 @@ export const useAppStore = create<AppState>()(
       };
 
       return {
+        sidebarShown: true,
+        setSidebarShown: (sidebarShown) => set({ sidebarShown }),
+        sidebarDrawerOpen: false,
+        setSidebarDrawerOpen: (sidebarDrawerOpen) => set({ sidebarDrawerOpen }),
+        sidebarWidth: SIDEBAR_WIDTH.initial,
+        setSidebarWidth: (px) =>
+          set({ sidebarWidth: clampSize(px, SIDEBAR_WIDTH) }),
+        sideBySide: false,
+        setSideBySide: (sideBySide) => set({ sideBySide }),
+        paneSplit: PANE_SPLIT.initial,
+        setPaneSplit: (percent) =>
+          set({ paneSplit: clampSize(percent, PANE_SPLIT) }),
         theme: "system",
         setTheme: (theme) => set({ theme }),
         defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
@@ -1145,6 +1173,10 @@ export const useAppStore = create<AppState>()(
       version: 3,
       storage: createJSONStorage(() => appStorage),
       partialize: (s) => ({
+        sidebarShown: s.sidebarShown,
+        sidebarWidth: s.sidebarWidth,
+        sideBySide: s.sideBySide,
+        paneSplit: s.paneSplit,
         theme: s.theme,
         defaultTimeoutMs: s.defaultTimeoutMs,
         draft: s.draft,

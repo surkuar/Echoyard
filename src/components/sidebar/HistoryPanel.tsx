@@ -36,7 +36,11 @@ function statusClass(e: HistoryEntry): string {
 
 export default function HistoryPanel() {
   const history = useAppStore((s) => s.history);
-  const openHistory = useAppStore((s) => s.openHistory);
+  const open = useAppStore((s) => s.openHistory);
+  const openHistory = (id: string) => {
+    open(id);
+    useAppStore.getState().setSidebarDrawerOpen(false);
+  };
   const deleteHistory = useAppStore((s) => s.deleteHistory);
   const clearHistory = useAppStore((s) => s.clearHistory);
   const [confirmClear, setConfirmClear] = useState(false);

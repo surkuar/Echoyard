@@ -351,7 +351,10 @@ function TreeNode({
         onClick={() => {
           if (renaming === node.id) return;
           if (isFolder) toggle(node.id);
-          else openRequest(node.id);
+          else {
+            openRequest(node.id);
+            useAppStore.getState().setSidebarDrawerOpen(false);
+          }
         }}
         style={{ paddingLeft: `${depth * 14 + 6}px` }}
         className={cn(

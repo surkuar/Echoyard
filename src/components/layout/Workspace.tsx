@@ -10,6 +10,11 @@ import {
 import { pruneResponses } from "@/lib/responseStore";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
+import Splitter from "./Splitter";
+import { useSidebar } from "./useSidebar";
+import { useMediaQuery } from "@/components/ui/useMediaQuery";
+import { PANE_SPLIT, SIDEBAR_WIDTH, WIDE_QUERY } from "@/lib/layout";
+import { cn } from "@/lib/utils";
 import RequestPane from "@/components/request/RequestPane";
 import ResponsePane from "@/components/response/ResponsePane";
 import FolderAuthDialog from "@/components/sidebar/FolderAuthDialog";
@@ -62,30 +67,35 @@ export default function Workspace() {
     return () => media.removeEventListener("change", apply);
   }, [theme, hydrated, setResolvedTheme]);
 
-  // Draggable split between request and response (percent of height).
-  const [split, setSplit] = useState(50);
-  const mainRef = useRef<HTMLDivElement>(null);
-  const dragging = useRef(false);
+  const sidebar = useSidebar();
+  const sidebarWidth = useAppStore((s) => s.sidebarWidth);
+  const setSidebarWidth = useAppStore((s) => s.setSidebarWidth);
+  const setDrawerOpen = useAppStore((s) => s.setSidebarDrawerOpen);
+  const wide = useMediaQuery(WIDE_QUERY);
+  const columns = useAppStore((s) => s.sideBySide) && wide;
+  const split = useAppStore((s) => s.paneSplit);
+  const setSplit = useAppStore((s) => s.setPaneSplit);
+  const mainRef = useRef<HTMLElement>(null);
+  const drawer = sidebar.narrow && sidebar.open;
 
+  // Ctrl/Cmd+B shows or hides the sidebar.
   useEffect(() => {
-    const onMove = (e: PointerEvent) => {
-      if (!dragging.current || !mainRef.current) return;
-      const rect = mainRef.current.getBoundingClientRect();
-      const pct = ((e.clientY - rect.top) / rect.height) * 100;
-      setSplit(Math.min(80, Math.max(20, pct)));
+    const onKey = (e: KeyboardEvent) => {
+      // An editor that uses the keys itself has already handled them.
+      if (e.defaultPrevented || e.shiftKey || e.altKey) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        sidebar.toggle();
+      }
     };
-    const onUp = () => {
-      dragging.current = false;
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    return () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-  }, []);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  // A drawer left open shouldn't come back after the window was widened.
+  useEffect(() => {
+    if (!sidebar.narrow) setDrawerOpen(false);
+  }, [sidebar.narrow, setDrawerOpen]);
 
   if (!hydrated) {
     return (
@@ -108,24 +118,67 @@ export default function Workspace() {
           {storageError}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        <Sidebar />
-        <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">
-          <section style={{ height: `${split}%` }} className="min-h-0">
+      <div className="relative flex min-h-0 flex-1">
+        {drawer && (
+          <div
+            aria-hidden
+            onClick={() => sidebar.setOpen(false)}
+            className="absolute inset-0 z-10 bg-black/40"
+          />
+        )}
+        {/* Kept mounted while hidden, so it remembers its tab and folders. */}
+        <div
+          style={{ width: sidebarWidth }}
+          onKeyDown={(e) => {
+            // Escape in a text box belongs to the box.
+            if (drawer && e.key === "Escape" && e.target instanceof HTMLElement)
+              if (e.target.tagName !== "INPUT") sidebar.setOpen(false);
+          }}
+          className={cn(
+            "flex max-w-[85vw] shrink-0",
+            sidebar.narrow && "absolute inset-y-0 left-0 z-20 shadow-2xl",
+            !sidebar.open && "hidden",
+          )}
+        >
+          <Sidebar />
+        </div>
+        {sidebar.open && !sidebar.narrow && (
+          <Splitter
+            axis="x"
+            label="Resize sidebar"
+            value={sidebarWidth}
+            limits={SIDEBAR_WIDTH}
+            step={16}
+            fromPointer={(e) => e.clientX}
+            onChange={setSidebarWidth}
+          />
+        )}
+        <main
+          ref={mainRef}
+          inert={drawer}
+          className={cn("flex min-w-0 flex-1", !columns && "flex-col")}
+        >
+          <section
+            style={{ flexBasis: `${split}%` }}
+            className="@container min-h-0 min-w-0 shrink-0 grow-0"
+          >
             <RequestPane />
           </section>
-          <div
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="Resize request and response panes"
-            onPointerDown={() => {
-              dragging.current = true;
-              document.body.style.cursor = "row-resize";
-              document.body.style.userSelect = "none";
+          <Splitter
+            axis={columns ? "x" : "y"}
+            label="Resize request and response panes"
+            value={split}
+            limits={PANE_SPLIT}
+            step={2}
+            fromPointer={(e) => {
+              const rect = mainRef.current!.getBoundingClientRect();
+              return columns
+                ? ((e.clientX - rect.left) / rect.width) * 100
+                : ((e.clientY - rect.top) / rect.height) * 100;
             }}
-            className="h-1 shrink-0 cursor-row-resize bg-line transition-colors hover:bg-brand-500"
+            onChange={setSplit}
           />
-          <section className="min-h-0 flex-1">
+          <section className="@container min-h-0 min-w-0 flex-1">
             <ResponsePane />
           </section>
         </main>

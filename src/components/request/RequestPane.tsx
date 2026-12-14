@@ -162,7 +162,7 @@ export default function RequestPane() {
             }
             aria-label="HTTP method"
             className={cn(
-              "w-28 shrink-0 rounded-l-md border-r border-line-strong bg-panel px-2.5 font-mono text-sm font-semibold outline-none",
+              "w-28 shrink-0 rounded-l-md border-r border-line-strong bg-panel px-2.5 font-mono text-sm font-semibold outline-none @max-lg:w-24",
               METHOD_COLORS[draft.method],
             )}
           >
@@ -185,7 +185,7 @@ export default function RequestPane() {
             type="button"
             onClick={cancelSend}
             title="Stop waiting for this request"
-            className="group flex w-[5.75rem] items-center justify-center gap-1.5 rounded-md border border-line-strong px-4 text-sm font-medium hover:bg-hover"
+            className="group flex w-[5.75rem] shrink-0 items-center justify-center gap-1.5 rounded-md border border-line-strong px-4 text-sm font-medium hover:bg-hover"
           >
             <Loader2 className="h-4 w-4 animate-spin group-hover:hidden" />
             <Square className="hidden h-3.5 w-3.5 fill-current group-hover:block" />
@@ -195,7 +195,7 @@ export default function RequestPane() {
           <button
             type="submit"
             disabled={!draft.url.trim()}
-            className="flex w-[5.75rem] items-center justify-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+            className="flex w-[5.75rem] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
           >
             <Send className="h-4 w-4" />
             Send
@@ -214,7 +214,9 @@ export default function RequestPane() {
           ) : (
             <Save className="h-4 w-4" />
           )}
-          {savedFlash ? "Saved" : "Save"}
+          <span className="@max-xl:sr-only">
+            {savedFlash ? "Saved" : "Save"}
+          </span>
         </button>
         <button
           type="button"
@@ -229,7 +231,7 @@ export default function RequestPane() {
           )}
         >
           <Code2 className="h-4 w-4" />
-          Code
+          <span className="@max-xl:sr-only">Code</span>
         </button>
       </form>
       {saving && <SaveDialog open onClose={() => setSaving(false)} />}
@@ -239,7 +241,7 @@ export default function RequestPane() {
       <div
         role="tablist"
         aria-label="Request options"
-        className="flex gap-4 border-b border-line px-3 text-sm"
+        className="flex flex-wrap gap-x-4 border-b border-line px-3 text-sm"
       >
         {TABS.map((t) => {
           const b = badge(t);

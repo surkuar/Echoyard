@@ -13,7 +13,7 @@ export default function Sidebar() {
   const [tab, setTab] = useState<Tab>("collections");
 
   return (
-    <aside className="flex w-72 shrink-0 flex-col border-r border-line bg-panel">
+    <aside id="sidebar" className="flex min-w-0 flex-1 flex-col bg-panel">
       <div
         role="tablist"
         aria-label="Sidebar"

@@ -6,8 +6,10 @@ import {
   Cookie,
   DatabaseBackup,
   Globe,
+  Columns2,
   Monitor,
   Moon,
+  PanelLeft,
   Server,
   Settings2,
   Sun,
@@ -21,6 +23,9 @@ import { useAppStore } from "@/store/useAppStore";
 import EnvironmentModal from "@/components/environments/EnvironmentModal";
 import ImportDialog from "@/components/import/ImportDialog";
 import Menu from "@/components/ui/Menu";
+import { useMediaQuery } from "@/components/ui/useMediaQuery";
+import { WIDE_QUERY } from "@/lib/layout";
+import { useSidebar } from "./useSidebar";
 
 function backUp(includeSecrets: boolean) {
   const s = useAppStore.getState();
@@ -50,18 +55,32 @@ export default function Header() {
   const cookieCount = useAppStore((s) => s.cookieJar.length);
   const openCookies = useAppStore((s) => s.openCookieManager);
   const [restoring, setRestoring] = useState(false);
+  const sidebar = useSidebar();
+  const wide = useMediaQuery(WIDE_QUERY);
+  const sideBySide = useAppStore((s) => s.sideBySide);
+  const setSideBySide = useAppStore((s) => s.setSideBySide);
   const activeEnv = environments.find((e) => e.id === activeId);
   const mockServer = activeEnv?.mock?.serverId
     ? mockServers.find((m) => m.id === activeEnv.mock?.serverId)
     : undefined;
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between border-b border-line bg-panel px-4">
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-x-2 border-b border-line bg-panel px-4 py-1">
       <div className="flex items-center gap-2.5">
+        <button
+          onClick={sidebar.toggle}
+          aria-label="Toggle sidebar"
+          aria-controls="sidebar"
+          aria-expanded={sidebar.open}
+          title="Show or hide the sidebar (Ctrl/⌘+B)"
+          className="-ml-2 rounded-md p-2 text-fg-soft hover:bg-hover"
+        >
+          <PanelLeft className="h-4 w-4" />
+        </button>
         <span className="grid h-7 w-7 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm">
           <AudioWaveform className="h-4 w-4" />
         </span>
-        <span className="flex items-baseline gap-1.5">
+        <span className="flex items-baseline gap-1.5 max-sm:sr-only">
           <span className="text-[15px] font-semibold tracking-tight">
             Echoyard
           </span>
@@ -76,7 +95,7 @@ export default function Header() {
         </span>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {mockServer && (
           <button
             onClick={() => setManaging(true)}
@@ -97,7 +116,7 @@ export default function Header() {
           <select
             value={activeId ?? ""}
             onChange={(e) => setActive(e.target.value || null)}
-            className="bg-transparent outline-none"
+            className="max-w-40 bg-transparent outline-none"
             aria-label="Active environment"
           >
             <option value="">No environment</option>
@@ -129,6 +148,21 @@ export default function Header() {
             </span>
           )}
         </button>
+
+        {wide && (
+          <button
+            onClick={() => setSideBySide(!sideBySide)}
+            aria-label="Side-by-side layout"
+            aria-pressed={sideBySide}
+            title="Put the request and response next to each other"
+            className={cn(
+              "rounded-md p-2 hover:bg-hover",
+              sideBySide ? "bg-hover text-fg" : "text-fg-soft",
+            )}
+          >
+            <Columns2 className="h-4 w-4" />
+          </button>
+        )}
 
         <div
           role="radiogroup"
