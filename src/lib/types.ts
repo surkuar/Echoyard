@@ -108,6 +108,10 @@ export interface RequestDraft {
   id: string;
   name: string;
   method: HttpMethod;
+  /** Set for a WebSocket connection (#57) instead of an HTTP request. */
+  kind?: "websocket";
+  /** The WebSocket message being written. */
+  message?: string;
   url: string;
   params: KeyValue[];
   headers: KeyValue[];

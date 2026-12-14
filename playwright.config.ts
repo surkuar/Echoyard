@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
 export const ECHO_PORT = 4600;
+export const SOCKET_PORT = 4601;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -15,6 +16,11 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
+    {
+      command: `node e2e/socket-server.mjs ${SOCKET_PORT}`,
+      port: SOCKET_PORT,
+      reuseExistingServer: !process.env.CI,
+    },
     {
       // Local echo server so tests never depend on the public internet.
       command: `node e2e/echo-server.mjs ${ECHO_PORT}`,

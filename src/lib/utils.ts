@@ -29,8 +29,12 @@ export function newRequest(partial: Partial<RequestDraft> = {}): RequestDraft {
       urlencoded: [],
     },
     ...partial,
+    ...(partial.kind || isSocketUrl(partial.url) ? { kind: "websocket" } : {}),
   };
 }
+
+/** Whether a URL can only be a WebSocket one. */
+export const isSocketUrl = (url = ""): boolean => /^\s*wss?:\/\//i.test(url);
 
 /** Tailwind classes for a method badge (text colour). */
 export const METHOD_COLORS: Record<HttpMethod, string> = {
@@ -42,6 +46,19 @@ export const METHOD_COLORS: Record<HttpMethod, string> = {
   HEAD: "text-teal-600 dark:text-teal-400",
   OPTIONS: "text-fuchsia-600 dark:text-fuchsia-400",
 };
+
+/** A request's badge: its method, or WS for a WebSocket. */
+export function methodBadge({
+  method,
+  kind,
+}: Pick<RequestDraft, "method" | "kind">) {
+  if (kind === "websocket")
+    return { label: "WS", color: "text-indigo-600 dark:text-indigo-400" };
+  return {
+    label: method === "DELETE" ? "DEL" : method,
+    color: METHOD_COLORS[method],
+  };
+}
 
 export function statusColor(status: number): string {
   // Soft tinted pills: readable in both themes without shouting.
