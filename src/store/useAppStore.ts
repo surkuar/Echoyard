@@ -52,6 +52,7 @@ import { newRequest, uid } from "@/lib/utils";
 import { variableMap, withDynamicVariables } from "@/lib/variables";
 import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
+import type { SnippetLanguage } from "@/lib/codegen";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
@@ -174,6 +175,9 @@ export interface AppState {
 
   theme: Theme;
   setTheme: (theme: Theme) => void;
+  /** The language last chosen in the Code drawer (#58). */
+  snippetLanguage: SnippetLanguage;
+  setSnippetLanguage: (lang: SnippetLanguage) => void;
   /** The theme actually shown ("system" resolved). Not persisted. */
   resolvedTheme: "light" | "dark";
   setResolvedTheme: (theme: "light" | "dark") => void;
@@ -684,6 +688,8 @@ export const useAppStore = create<AppState>()(
           set({ paneSplit: clampSize(percent, PANE_SPLIT) }),
         theme: "system",
         setTheme: (theme) => set({ theme }),
+        snippetLanguage: "curl",
+        setSnippetLanguage: (snippetLanguage) => set({ snippetLanguage }),
         defaultTimeoutMs: DEFAULT_TIMEOUT_MS,
         setDefaultTimeoutMs: (ms) =>
           set({ defaultTimeoutMs: clampTimeout(ms) ?? DEFAULT_TIMEOUT_MS }),
@@ -1178,6 +1184,7 @@ export const useAppStore = create<AppState>()(
         sideBySide: s.sideBySide,
         paneSplit: s.paneSplit,
         theme: s.theme,
+        snippetLanguage: s.snippetLanguage,
         defaultTimeoutMs: s.defaultTimeoutMs,
         draft: s.draft,
         draftBaseline: s.draftBaseline,

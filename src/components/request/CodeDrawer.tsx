@@ -6,15 +6,14 @@ import { Check, Copy, X } from "lucide-react";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import {
   generateSnippet,
+  isSnippetLanguage,
   SNIPPET_LANGUAGES,
-  type SnippetLanguage,
 } from "@/lib/codegen";
-import { cn } from "@/lib/utils";
 import { hasSecrets, variableMap } from "@/lib/variables";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 
-/** Slide-over panel with cURL / fetch / Python snippets for the open request. */
+/** Slide-over panel with code snippets for the open request, in many languages. */
 export default function CodeDrawer({
   open,
   onClose,
@@ -25,7 +24,10 @@ export default function CodeDrawer({
   const draft = useAppStore((s) => s.draft);
   const env = useAppStore(selectActiveEnvironment);
   const collections = useAppStore((s) => s.collections);
-  const [lang, setLang] = useState<SnippetLanguage>("curl");
+  const stored = useAppStore((s) => s.snippetLanguage);
+  const setLang = useAppStore((s) => s.setSnippetLanguage);
+  // A language saved by another version of the app falls back to cURL.
+  const lang = isSnippetLanguage(stored) ? stored : "curl";
   const [resolve, setResolve] = useState(true);
   const [withSecrets, setWithSecrets] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -67,28 +69,20 @@ export default function CodeDrawer({
       </div>
 
       <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs">
-        <div
-          role="tablist"
+        <select
           aria-label="Language"
-          className="flex rounded-md bg-hover p-0.5"
+          value={lang}
+          onChange={(e) =>
+            isSnippetLanguage(e.target.value) && setLang(e.target.value)
+          }
+          className="rounded-md border border-line-strong bg-transparent px-2 py-1"
         >
           {SNIPPET_LANGUAGES.map((l) => (
-            <button
-              key={l.id}
-              role="tab"
-              aria-selected={lang === l.id}
-              onClick={() => setLang(l.id)}
-              className={cn(
-                "rounded px-2 py-1",
-                lang === l.id
-                  ? "bg-thumb font-medium text-fg shadow-sm"
-                  : "text-muted hover:text-fg",
-              )}
-            >
+            <option key={l.id} value={l.id}>
               {l.label}
-            </button>
+            </option>
           ))}
-        </div>
+        </select>
         <label className="flex items-center gap-1.5 text-fg-soft">
           <input
             type="checkbox"

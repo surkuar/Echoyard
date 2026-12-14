@@ -1,3 +1,4 @@
+import { MORE_LANGUAGES, moreSnippet, type MoreLanguage } from "./snippets";
 import type { ProxyRequest } from "./types";
 
 /**
@@ -5,13 +6,18 @@ import type { ProxyRequest } from "./types";
  * ready-to-run code snippets.
  */
 
-export type SnippetLanguage = "curl" | "fetch" | "python";
+export type SnippetLanguage = "curl" | "fetch" | "python" | MoreLanguage;
 
 export const SNIPPET_LANGUAGES: { id: SnippetLanguage; label: string }[] = [
   { id: "curl", label: "cURL" },
   { id: "fetch", label: "JavaScript (fetch)" },
   { id: "python", label: "Python (requests)" },
+  ...MORE_LANGUAGES,
 ];
+
+export function isSnippetLanguage(v: unknown): v is SnippetLanguage {
+  return SNIPPET_LANGUAGES.some((l) => l.id === v);
+}
 
 /** Single-quote for POSIX shells: 'it'\''s'. */
 export function shellQuote(s: string): string {
@@ -115,7 +121,9 @@ export function toFetch(r: ProxyRequest): string {
     }
     if (r.body.type === "binary") {
       lines.push(FILE_INPUT_NOTE, "");
-      options.push(`  body: fileInput.files[0], // ${r.body.file.filename}`);
+      // A line break in the name must not end the comment.
+      const name = r.body.file.filename.replace(/[\r\n\u2028\u2029]+/g, " ");
+      options.push(`  body: fileInput.files[0], // ${name}`);
     }
   }
   if (r.auth) {
@@ -215,5 +223,6 @@ export function generateSnippet(
 ): string {
   if (lang === "curl") return toCurl(r);
   if (lang === "fetch") return toFetch(r);
-  return toPython(r);
+  if (lang === "python") return toPython(r);
+  return moreSnippet(lang, r);
 }

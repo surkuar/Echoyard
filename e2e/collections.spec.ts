@@ -232,7 +232,7 @@ test("history records sent requests and reopens them", async ({ page }) => {
   await expect(page.getByText("No history yet")).toBeVisible();
 });
 
-test("code drawer shows cURL, fetch and Python snippets", async ({
+test("code drawer shows snippets in many languages and remembers the last one", async ({
   page,
   context,
 }) => {
@@ -260,9 +260,12 @@ test("code drawer shows cURL, fetch and Python snippets", async ({
   await page.getByLabel("Resolve variables").uncheck();
   await expect(code).toContainText("'{{baseUrl}}/items'");
 
-  await page.getByRole("tab", { name: "Python (requests)" }).click();
+  const language = page.getByLabel("Language");
+  await language.selectOption({ label: "Python (requests)" });
   await expect(code).toContainText("import requests");
-  await page.getByRole("tab", { name: "JavaScript (fetch)" }).click();
+  await language.selectOption({ label: "Go (net/http)" });
+  await expect(code).toContainText('http.NewRequest("POST"');
+  await language.selectOption({ label: "JavaScript (fetch)" });
   await expect(code).toContainText("await fetch(");
 
   await page.getByRole("button", { name: "Copy" }).click();
@@ -272,6 +275,10 @@ test("code drawer shows cURL, fetch and Python snippets", async ({
 
   await page.getByRole("button", { name: "Close code snippet" }).click();
   await expect(code).toBeHidden();
+
+  // The last language chosen is remembered.
+  await page.getByRole("button", { name: "Code", exact: true }).click();
+  await expect(language).toHaveValue("fetch");
 });
 
 test("collections export to and import from Postman JSON", async ({ page }) => {
