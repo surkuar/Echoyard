@@ -36,6 +36,7 @@ const TABS = [
   "Auth",
   "Headers",
   "Body",
+  "Variables",
   "Assertions",
   "Settings",
 ] as const;
@@ -101,6 +102,8 @@ export default function RequestPane() {
         ? null
         : "•";
     if (t === "Body") return draft.body.mode === "none" ? null : "•";
+    if (t === "Variables")
+      return draft.variables?.filter((v) => v.enabled && v.key).length || null;
     if (t === "Assertions")
       return (
         draft.assertions?.filter((a) => a.enabled && a.target.trim()).length ||
@@ -302,6 +305,26 @@ export default function RequestPane() {
           />
         )}
         {tab === "Body" && <BodyEditor />}
+        {tab === "Variables" && (
+          <div className="flex flex-col gap-2">
+            <KeyValueEditor
+              secrets
+              label="Request variables"
+              keyPlaceholder="Variable"
+              valuePlaceholder="Value"
+              rows={draft.variables ?? []}
+              onChange={(variables) =>
+                updateDraft({
+                  variables: variables.length ? variables : undefined,
+                })
+              }
+            />
+            <p className="text-xs text-muted">
+              For this request alone. These override globals, the collection,
+              the environment and folders.
+            </p>
+          </div>
+        )}
         {tab === "Assertions" && (
           <AssertionsEditor
             rows={draft.assertions ?? []}

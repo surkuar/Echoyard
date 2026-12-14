@@ -18,7 +18,10 @@ interface Props {
   onClose: () => void;
 }
 
-/** Manage environments and their {{variable}} key-value pairs. */
+/** Stands for the globals in the environment list. */
+const GLOBALS = "globals";
+
+/** Manage globals, environments and their {{variable}} key-value pairs. */
 export default function EnvironmentModal({ open, onClose }: Props) {
   const environments = useAppStore((s) => s.environments);
   const activeId = useAppStore((s) => s.activeEnvironmentId);
@@ -28,6 +31,8 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   const deleteEnvironment = useAppStore((s) => s.deleteEnvironment);
   const importEnvironment = useAppStore((s) => s.importEnvironment);
   const mockServers = useAppStore((s) => s.mockServers);
+  const globals = useAppStore((s) => s.globals);
+  const setGlobals = useAppStore((s) => s.setGlobals);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** Id of the environment whose delete is waiting for confirmation. */
@@ -71,6 +76,29 @@ export default function EnvironmentModal({ open, onClose }: Props) {
     }
   };
 
+  const noticeBox = notice && (
+    <div
+      role="status"
+      className={cn(
+        "relative rounded-md border px-3 py-2 pr-7 text-sm",
+        notice.ok
+          ? "border-emerald-500/40 bg-emerald-500/10"
+          : "border-rose-500/40 bg-rose-500/10",
+      )}
+    >
+      {notice.lines.map((l, i) => (
+        <p key={i}>{l}</p>
+      ))}
+      <button
+        onClick={() => setNotice(null)}
+        aria-label="Dismiss"
+        className="absolute top-1.5 right-1.5 text-muted"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+
   useEffect(() => {
     const d = dialogRef.current;
     if (!d) return;
@@ -79,9 +107,11 @@ export default function EnvironmentModal({ open, onClose }: Props) {
   }, [open]);
 
   const selected =
-    environments.find((e) => e.id === selectedId) ??
-    environments.find((e) => e.id === activeId) ??
-    environments[0];
+    selectedId === GLOBALS
+      ? undefined
+      : (environments.find((e) => e.id === selectedId) ??
+        environments.find((e) => e.id === activeId) ??
+        environments[0]);
 
   return (
     <dialog
@@ -105,6 +135,17 @@ export default function EnvironmentModal({ open, onClose }: Props) {
 
         <div className="flex min-h-0 flex-1">
           <nav className="flex w-56 shrink-0 flex-col border-r border-line">
+            <div className="border-b border-line p-2">
+              <button
+                onClick={() => setSelectedId(GLOBALS)}
+                className={cn(
+                  "w-full rounded px-2 py-1.5 text-left text-sm",
+                  !selected ? "bg-brand-500/10 font-medium" : "hover:bg-hover",
+                )}
+              >
+                Globals
+              </button>
+            </div>
             <ul className="flex-1 overflow-auto p-2">
               {environments.map((env) => (
                 <li key={env.id}>
@@ -159,28 +200,7 @@ export default function EnvironmentModal({ open, onClose }: Props) {
 
           {selected ? (
             <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">
-              {notice && (
-                <div
-                  role="status"
-                  className={cn(
-                    "relative rounded-md border px-3 py-2 pr-7 text-sm",
-                    notice.ok
-                      ? "border-emerald-500/40 bg-emerald-500/10"
-                      : "border-rose-500/40 bg-rose-500/10",
-                  )}
-                >
-                  {notice.lines.map((l, i) => (
-                    <p key={i}>{l}</p>
-                  ))}
-                  <button
-                    onClick={() => setNotice(null)}
-                    aria-label="Dismiss"
-                    className="absolute top-1.5 right-1.5 text-muted"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              )}
+              {noticeBox}
               <div className="flex items-center gap-2">
                 <input
                   value={selected.name}
@@ -345,7 +365,22 @@ export default function EnvironmentModal({ open, onClose }: Props) {
               </fieldset>
             </section>
           ) : (
-            <p className="m-auto text-sm text-muted">No environments yet.</p>
+            <section className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto p-4">
+              {noticeBox}
+              <h3 className="text-sm font-medium">Global variables</h3>
+              <KeyValueEditor
+                secrets
+                label="Global variables"
+                keyPlaceholder="Variable"
+                valuePlaceholder="Value"
+                rows={globals}
+                onChange={setGlobals}
+              />
+              <p className="text-xs text-muted">
+                Every request sees these, whichever environment is active.
+                Collections, environments, folders and requests override them.
+              </p>
+            </section>
           )}
         </div>
       </div>

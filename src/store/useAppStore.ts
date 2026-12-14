@@ -49,10 +49,16 @@ import {
 } from "@/lib/responseStore";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
 import { newRequest, uid } from "@/lib/utils";
-import { variableMap, withDynamicVariables } from "@/lib/variables";
+import {
+  layeredVariableMap,
+  variableLayers,
+  withDynamicVariables,
+} from "@/lib/variables";
 import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import type { SnippetLanguage } from "@/lib/codegen";
+
+export type FolderSettingsTab = "auth" | "variables";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
@@ -233,6 +239,8 @@ export interface AppState {
   addCollection: (name: string) => string;
   importCollection: (collection: CollectionFolder) => void;
   addFolder: (parentId: string, name: string) => string;
+  /** Set a folder's or collection's variables (#55). */
+  setFolderVariables: (id: string, variables: KeyValue[]) => void;
   /** Set the auth that a folder's or collection's Inherit requests use. */
   setFolderAuth: (id: string, auth: AuthConfig) => void;
   /** Add an empty request to a folder and open it. Returns its id. */
@@ -253,6 +261,10 @@ export interface AppState {
    * Add everything in a backup (collections, environments, history and mock
    * servers) to what's there, without replacing anything.
    */
+  /** Variables every request sees, below all other scopes (#55). */
+  globals: KeyValue[];
+  setGlobals: (globals: KeyValue[]) => void;
+
   restoreBackup: (backup: Backup) => RestoreResult["added"];
 
   history: HistoryEntry[];
@@ -291,7 +303,10 @@ export interface AppState {
   sendingIds: string[];
   /** The folder or collection whose auth dialog is open (not persisted). */
   folderAuthId: string | null;
+  /** Which tab of the folder settings dialog opens. */
+  folderSettingsTab: FolderSettingsTab;
   editFolderAuth: (id: string | null) => void;
+  editFolderVariables: (id: string) => void;
   /** Cookies kept from responses and sent with later requests (#25). */
   cookieJar: StoredCookie[];
   setCookieJar: (jar: StoredCookie[]) => void;
@@ -603,6 +618,15 @@ export const useAppStore = create<AppState>()(
         if (result.ok) void saveResponse(get().history[0].id, result);
       };
 
+      /** What decides the variables `request` sees with `env`. */
+      const scope = (request: RequestDraft, env: Environment | undefined) => ({
+        globals: get().globals,
+        collections: get().collections,
+        environment: env,
+        nodeId: request.savedId,
+        requestVariables: request.variables,
+      });
+
       /**
        * Send `sent` (its auth already resolved) through the proxy with `env`
        * and `extra` variables: mocks, the cookie jar and assertions included.
@@ -614,7 +638,8 @@ export const useAppStore = create<AppState>()(
         extra: Record<string, string>,
         signal?: AbortSignal,
       ): Promise<ProxyResult> => {
-        const vars = { ...variableMap(env), ...extra };
+        const scoped = layeredVariableMap(variableLayers(scope(sent, env)));
+        const vars = { ...scoped, ...extra };
         await flushMockSyncs();
         const request = await attachFileData(
           buildProxyRequest(sent, withDynamicVariables(vars)),
@@ -813,6 +838,14 @@ export const useAppStore = create<AppState>()(
           }));
           return folder.id;
         },
+        setFolderVariables: (id, variables) =>
+          set((s) => ({
+            collections: updateNode(s.collections, id, (n) =>
+              n.type === "folder"
+                ? { ...n, variables: variables.length ? variables : undefined }
+                : n,
+            ),
+          })),
         setFolderAuth: (id, auth) =>
           set((s) => ({
             collections: updateNode(s.collections, id, (n) =>
@@ -925,10 +958,14 @@ export const useAppStore = create<AppState>()(
         openRequest: (id) => requestOpen({ kind: "request", id }),
         newDraft: () => requestOpen({ kind: "new" }),
         openDraft: (draft) => requestOpen({ kind: "draft", draft }),
+        globals: [],
+        setGlobals: (globals) => set({ globals }),
+
         restoreBackup: (backup) => {
           const s = get();
           const result = mergeBackup(
             {
+              globals: s.globals,
               collections: s.collections,
               environments: s.environments,
               history: s.history,
@@ -938,6 +975,7 @@ export const useAppStore = create<AppState>()(
             HISTORY_LIMIT,
           );
           set({
+            globals: result.globals,
             collections: result.collections,
             environments: result.environments,
             history: result.history,
@@ -961,7 +999,11 @@ export const useAppStore = create<AppState>()(
         resolvedRequest: () =>
           buildProxyRequest(
             withEffectiveAuth(get().draft, get().collections),
-            variableMap(selectActiveEnvironment(get())),
+            layeredVariableMap(
+              variableLayers(
+                scope(get().draft, selectActiveEnvironment(get())),
+              ),
+            ),
           ),
 
         mockServers: [],
@@ -1066,7 +1108,11 @@ export const useAppStore = create<AppState>()(
         result: null,
         sendingIds: [],
         folderAuthId: null,
-        editFolderAuth: (id) => set({ folderAuthId: id }),
+        folderSettingsTab: "auth",
+        editFolderAuth: (id) =>
+          set({ folderAuthId: id, folderSettingsTab: "auth" }),
+        editFolderVariables: (id) =>
+          set({ folderAuthId: id, folderSettingsTab: "variables" }),
         cookieJar: [],
         setCookieJar: (jar) => set({ cookieJar: jar }),
         cookieManagerOpen: false,
@@ -1197,6 +1243,7 @@ export const useAppStore = create<AppState>()(
         activeTabId: s.activeTabId,
         environments: s.environments,
         activeEnvironmentId: s.activeEnvironmentId,
+        globals: s.globals,
         collections: s.collections,
         history: s.history,
         cookieJar: s.cookieJar,

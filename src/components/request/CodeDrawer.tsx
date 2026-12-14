@@ -9,7 +9,11 @@ import {
   isSnippetLanguage,
   SNIPPET_LANGUAGES,
 } from "@/lib/codegen";
-import { hasSecrets, variableMap } from "@/lib/variables";
+import {
+  layeredVariableMap,
+  layersHaveSecrets,
+  variableLayers,
+} from "@/lib/variables";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 import CodeEditor from "@/components/ui/CodeEditor";
 
@@ -24,6 +28,7 @@ export default function CodeDrawer({
   const draft = useAppStore((s) => s.draft);
   const env = useAppStore(selectActiveEnvironment);
   const collections = useAppStore((s) => s.collections);
+  const globals = useAppStore((s) => s.globals);
   const stored = useAppStore((s) => s.snippetLanguage);
   const setLang = useAppStore((s) => s.setSnippetLanguage);
   // A language saved by another version of the app falls back to cURL.
@@ -32,16 +37,28 @@ export default function CodeDrawer({
   const [withSecrets, setWithSecrets] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  const layers = useMemo(
+    () =>
+      variableLayers({
+        globals,
+        collections,
+        environment: env,
+        nodeId: draft.savedId,
+        requestVariables: draft.variables,
+      }),
+    [globals, collections, env, draft.savedId, draft.variables],
+  );
+
   const code = useMemo(() => {
     // Secret values stay as {{name}} unless asked for.
     const vars = resolve
-      ? variableMap(env, withSecrets ? "include" : "omit")
+      ? layeredVariableMap(layers, withSecrets ? "include" : "omit")
       : {};
     return generateSnippet(
       lang,
       buildProxyRequest(withEffectiveAuth(draft, collections), vars),
     );
-  }, [draft, collections, env, lang, resolve, withSecrets]);
+  }, [draft, collections, layers, lang, resolve, withSecrets]);
 
   useEffect(() => {
     if (!open) return;
@@ -92,7 +109,7 @@ export default function CodeDrawer({
           />
           Resolve variables
         </label>
-        {resolve && hasSecrets(env) && (
+        {resolve && layersHaveSecrets(layers) && (
           <label
             className="flex items-center gap-1.5 text-fg-soft"
             title="Secret variables stay as {{name}} unless this is on"

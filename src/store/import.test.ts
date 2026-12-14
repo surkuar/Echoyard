@@ -38,6 +38,7 @@ describe("restoreBackup", () => {
 
     const added = store().restoreBackup(backup);
     expect(added).toEqual({
+      globals: 0,
       collections: 1,
       environments: 2,
       history: 1,

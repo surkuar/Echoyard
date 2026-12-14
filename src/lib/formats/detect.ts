@@ -89,8 +89,6 @@ export type ImportPlan =
   | {
       format: "postman-collection";
       collection: CollectionFolder;
-      /** Collection variables, added as an environment. */
-      variables: KeyValue[];
       warnings: string[];
     }
   | {
@@ -134,8 +132,8 @@ export function prepareImport(text: string, filename = ""): ImportPlan {
       return { format, request, warnings };
     }
     case "postman-collection": {
-      const { collection, variables, warnings } = fromPostman(JSON.parse(text));
-      return { format, collection, variables, warnings };
+      const { collection, warnings } = fromPostman(JSON.parse(text));
+      return { format, collection, warnings };
     }
     case "postman-environment": {
       const { name, variables, warnings } = fromPostmanEnvironment(
@@ -194,7 +192,7 @@ export function describeImport(plan: ImportPlan): string {
   switch (plan.format) {
     case "postman-collection": {
       const { requests, folders } = countNodes([plan.collection]);
-      return `Postman collection "${plan.collection.name}": found ${plural(requests, "request")} in ${plural(folders, "folder")}, ${plural(plan.variables.length ? 1 : 0, "environment")}.`;
+      return `Postman collection "${plan.collection.name}": found ${plural(requests, "request")} in ${plural(folders, "folder")}, ${plural(plan.collection.variables?.length ?? 0, "collection variable")}.`;
     }
     case "postman-environment":
       return `Postman environment "${plan.environment.name}": found ${plural(plan.environment.variables.length, "variable")}.`;

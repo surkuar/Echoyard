@@ -14,6 +14,7 @@ const load = (name = "backup-v1.json") =>
   parseBackup(JSON.parse(fixture(name)));
 
 const empty = (): BackupData => ({
+  globals: [],
   collections: [],
   environments: [],
   history: [],
@@ -69,6 +70,42 @@ describe("backups", () => {
     ).toEqual(["token", "s3cret", true]);
     // The data itself is untouched.
     expect(data.environments[0].variables[0].value).toBe("s3cret");
+  });
+
+  it("blanks secrets in every other scope too, and restores globals (#55)", () => {
+    const rows = [
+      { id: "1", key: "k", value: "s3cret", enabled: true, secret: true },
+    ];
+    const request = { ...load().backup.data.history[0].request };
+    request.variables = rows;
+    const data: BackupData = {
+      ...empty(),
+      globals: rows,
+      collections: [
+        {
+          id: "c",
+          type: "folder",
+          name: "C",
+          variables: rows,
+          children: [{ id: "r", type: "request", request }],
+        },
+      ],
+      history: [{ ...load().backup.data.history[0], request }],
+    };
+    expect(JSON.stringify(createBackup(data))).not.toContain("s3cret");
+    const full = createBackup(data, new Date(), { includeSecrets: true });
+    expect(JSON.stringify(full).match(/s3cret/g)).toHaveLength(4);
+
+    // Globals are added by name; one you already have keeps its value.
+    const current = empty();
+    current.globals = [{ id: "g", key: "k", value: "mine", enabled: true }];
+    full.data.globals = [...rows, { ...rows[0], key: "other" }];
+    const result = mergeBackup(current, parseBackup(full).backup, 100);
+    expect(result.globals.map((v) => [v.key, v.value])).toEqual([
+      ["k", "mine"],
+      ["other", "s3cret"],
+    ]);
+    expect(result.added.globals).toBe(1);
   });
 
   it("skips items it can't read and says so", () => {
@@ -148,6 +185,7 @@ describe("backups", () => {
     // History already present is skipped; the rest is newest first.
     expect(result.history.map((h) => h.id)).toEqual(["h-new", "h1"]);
     expect(result.added).toEqual({
+      globals: 0,
       collections: 1,
       environments: 2,
       history: 0,

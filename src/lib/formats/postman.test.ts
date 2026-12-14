@@ -288,7 +288,7 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
     folder.children.flatMap((c) => (c.type === "request" ? [c] : requests(c)));
 
   it("imports the example from the issue", () => {
-    const { collection, variables, warnings } = fromPostman(issueSample);
+    const { collection, warnings } = fromPostman(issueSample);
     const [r] = requests(collection);
     // The auth stays on the collection; the request inherits it (#54).
     expect(collection.auth).toEqual({ type: "bearer", token: "T" });
@@ -297,7 +297,7 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
       type: "bearer",
       token: "T",
     });
-    expect(variables).toEqual([
+    expect(collection.variables).toEqual([
       expect.objectContaining({
         key: "baseUrl",
         value: "https://api.example.com",
@@ -306,6 +306,56 @@ describe("fromPostman inherited auth, variables and scripts (#18)", () => {
     ]);
     expect(warnings).toEqual([
       "1 pre-request/test script(s) were skipped, because scripts aren't supported",
+    ]);
+  });
+
+  it("keeps variables of the collection, folders and requests (#55)", () => {
+    const row = (key: string, extra = {}) => ({
+      id: key,
+      key,
+      value: "v",
+      enabled: true,
+      ...extra,
+    });
+    const { collection } = fromPostman({
+      info: { name: "c", schema: POSTMAN_SCHEMA },
+      variable: [{ key: "" }, { key: "tok", value: "v", type: "secret" }],
+      item: [
+        {
+          name: "F",
+          variable: [{ key: "off", value: "v", disabled: true }],
+          item: [
+            {
+              name: "R",
+              request: "https://x.test",
+              variable: [{ key: "own", value: "v" }],
+            },
+          ],
+        },
+      ],
+    });
+    const folder = collection.children[0] as CollectionFolder;
+    const [r] = requests(folder);
+    expect(collection.variables).toEqual([
+      expect.objectContaining({ key: "tok", value: "v", secret: true }),
+    ]);
+    expect(folder.variables?.[0]).toMatchObject({ key: "off", enabled: false });
+    expect(r.request.variables?.[0]).toMatchObject({ key: "own" });
+
+    // Exported back, without the secret's value.
+    const out = toPostman({
+      ...collection,
+      variables: [row("tok", { secret: true, description: "d" })],
+      children: [{ ...folder, variables: [row("off", { enabled: false })] }],
+    });
+    expect(out.variable).toEqual([
+      { key: "tok", value: "", type: "secret", description: "d" },
+    ]);
+    expect(out.item[0].variable).toEqual([
+      { key: "off", value: "v", disabled: true },
+    ]);
+    expect(out.item[0].item?.[0].variable).toEqual([
+      { key: "own", value: "v" },
     ]);
   });
 

@@ -5,6 +5,7 @@ import { switchAuthType, type AuthStash } from "@/lib/auth";
 import type { AuthConfig } from "@/lib/types";
 import VariableInput from "@/components/ui/VariableInput";
 import { useVariables } from "@/components/ui/useVariables";
+import type { VariableMap } from "@/lib/variables";
 
 /** A wrapper around VariableInput that looks like the other inputs. */
 const variableBox =
@@ -66,6 +67,7 @@ export default function AuthFields({
   onChange,
   stashKey,
   types,
+  variables,
   children,
 }: {
   auth: AuthConfig;
@@ -73,9 +75,12 @@ export default function AuthFields({
   /** Which request or folder these values belong to, for the stash. */
   stashKey: string;
   types: AuthConfig["type"][];
+  /** What {{variables}} resolve to; default: what the open request sees. */
+  variables?: VariableMap;
   children?: ReactNode;
 }) {
-  const vars = useVariables();
+  const open = useVariables();
+  const vars = variables ?? open;
   const set = onChange;
 
   return (

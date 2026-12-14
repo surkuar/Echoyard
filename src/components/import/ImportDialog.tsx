@@ -92,13 +92,11 @@ export default function ImportDialog({
         lines.push(
           `Imported "${plan.collection.name}" with ${plural(requests, "request")}.`,
         );
-        if (plan.variables.length) {
-          // Echoyard has no collection variables, so they become an environment.
-          const env = importEnvironment(plan.collection.name, plan.variables);
+        const variables = plan.collection.variables?.length;
+        if (variables)
           lines.push(
-            `Its ${plural(plan.variables.length, "variable")} were added as the environment "${env.name}"${env.activated ? ", now active" : ". Select it to use them"}.`,
+            `It has ${plural(variables, "collection variable")}: see Variables… in its menu.`,
           );
-        }
         break;
       }
       case "openapi": {
@@ -152,6 +150,8 @@ export default function ImportDialog({
       }
       case "echoyard-backup": {
         const added = restoreBackup(plan.backup);
+        if (added.globals)
+          lines.push(`Restored ${plural(added.globals, "global variable")}.`);
         lines.push(
           `Restored ${plural(added.collections, "collection")}, ${plural(added.environments, "environment")}, ${plural(added.history, "history entry", "history entries")} and ${plural(added.mockServers, "mock server")}.`,
           "Nothing you already had was changed or removed.",

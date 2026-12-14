@@ -231,6 +231,7 @@ export default function KeyValueEditor({
                 <td className="text-right whitespace-nowrap">
                   {secrets && !isNew && r.secret && (
                     <button
+                      type="button"
                       onClick={() => toggleReveal(r.id)}
                       aria-label={`${revealed.has(r.id) ? "Hide" : "Show"} ${r.key || "value"}`}
                       title={revealed.has(r.id) ? "Hide value" : "Show value"}
@@ -245,6 +246,7 @@ export default function KeyValueEditor({
                   )}
                   {secrets && !isNew && (
                     <button
+                      type="button"
                       onClick={() => update(i, { secret: !r.secret })}
                       aria-label={`Mark ${r.key || "row"} as ${r.secret ? "not secret" : "secret"}`}
                       aria-pressed={!!r.secret}
@@ -269,6 +271,7 @@ export default function KeyValueEditor({
                   )}
                   {!isNew && (
                     <button
+                      type="button"
                       onClick={() => remove(i)}
                       aria-label={`Delete ${r.key || "row"}`}
                       className="rounded p-1 text-subtle opacity-0 group-hover:opacity-100 hover:text-rose-500 focus:opacity-100"

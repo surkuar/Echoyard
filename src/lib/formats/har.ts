@@ -293,18 +293,21 @@ const nameValues = (pairs: [string, string][]) =>
 
 /**
  * Turn history into a HAR 1.2 log, oldest first. Requests are resolved with
- * `vars` (the active environment). History doesn't keep responses, so only
- * their status and timing are included.
+ * `vars`, which may differ per entry. History doesn't keep responses, so
+ * only their status and timing are included.
  */
 export function toHar(
   history: HistoryEntry[],
-  vars: VariableMap = {},
+  vars: VariableMap | ((entry: HistoryEntry) => VariableMap) = {},
   version = "0.1.0",
 ): Har {
   const entries = [...history]
     .sort((a, b) => a.sentAt.localeCompare(b.sentAt))
     .map((h): HarEntry & Obj => {
-      const r = buildProxyRequest(h.request, vars);
+      const r = buildProxyRequest(
+        h.request,
+        typeof vars === "function" ? vars(h) : vars,
+      );
       let postData: HarRequest["postData"];
       if (r.body?.type === "text") {
         const ct =

@@ -5,10 +5,12 @@ import type {
   CollectionNode,
   Environment,
   HistoryEntry,
+  KeyValue,
   MockServer,
+  RequestDraft,
 } from "../types";
 import { uid } from "../utils";
-import { withoutSecretValues } from "../variables";
+import { blankSecretRows, withoutSecretValues } from "../variables";
 
 /**
  * A full Echoyard backup: collections, environments, history and mock servers
@@ -19,6 +21,7 @@ import { withoutSecretValues } from "../variables";
 export const BACKUP_VERSION = 1;
 
 export interface BackupData {
+  globals: KeyValue[];
   collections: CollectionFolder[];
   environments: Environment[];
   history: HistoryEntry[];
@@ -32,6 +35,31 @@ export interface Backup {
   exportedAt: string;
   data: BackupData;
 }
+
+const requestWithoutSecrets = (r: RequestDraft): RequestDraft =>
+  r.variables ? { ...r, variables: blankSecretRows(r.variables) } : r;
+
+function nodeWithoutSecrets<T extends CollectionNode>(node: T): T {
+  if (node.type === "request")
+    return { ...node, request: requestWithoutSecrets(node.request) };
+  return {
+    ...node,
+    ...(node.variables ? { variables: blankSecretRows(node.variables) } : {}),
+    children: node.children.map(nodeWithoutSecrets),
+  };
+}
+
+/** Every secret variable value blanked, wherever variables are kept. */
+const withoutSecrets = (data: BackupData): BackupData => ({
+  ...data,
+  globals: blankSecretRows(data.globals),
+  collections: data.collections.map(nodeWithoutSecrets),
+  environments: data.environments.map(withoutSecretValues),
+  history: data.history.map((h) => ({
+    ...h,
+    request: requestWithoutSecrets(h.request),
+  })),
+});
 
 /**
  * Secret variable values are blanked unless `includeSecrets` is set, so a
@@ -47,14 +75,17 @@ export function createBackup(
     kind: "backup",
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
-    data: structuredClone({
-      collections: data.collections,
-      environments: includeSecrets
-        ? data.environments
-        : data.environments.map(withoutSecretValues),
-      history: data.history,
-      mockServers: data.mockServers,
-    }),
+    data: structuredClone(
+      includeSecrets
+        ? {
+            globals: data.globals,
+            collections: data.collections,
+            environments: data.environments,
+            history: data.history,
+            mockServers: data.mockServers,
+          }
+        : withoutSecrets(data),
+    ),
   };
 }
 
@@ -91,6 +122,9 @@ function isNode(n: unknown): n is CollectionNode {
     n.children.every(isNode)
   );
 }
+
+const isVariable = (v: unknown): v is KeyValue =>
+  isObj(v) && typeof v.key === "string" && typeof v.value === "string";
 
 const isEnvironment = (e: unknown): e is Environment =>
   isObj(e) && typeof e.name === "string" && Array.isArray(e.variables);
@@ -141,6 +175,8 @@ export function parseBackup(json: unknown): ParsedBackup {
       version: d.version,
       exportedAt: typeof d.exportedAt === "string" ? d.exportedAt : "",
       data: {
+        // Backups made before globals existed have none.
+        globals: keep(d.data.globals ?? [], isVariable, "global variable(s)"),
         collections: keep(
           d.data.collections,
           (c): c is CollectionFolder => isNode(c) && c.type === "folder",
@@ -191,6 +227,7 @@ export interface RestoreResult extends BackupData {
   /** Mock servers that were added (to save to the mock API). */
   addedMockServers: MockServer[];
   added: {
+    globals: number;
     collections: number;
     environments: number;
     history: number;
@@ -245,6 +282,12 @@ export function mergeBackup(
 
   const collections = data.collections.map((c) => cloneWithNewIds(c, uid));
 
+  // A global you already have keeps its value.
+  const globalNames = new Set(current.globals.map((v) => v.key));
+  const newGlobals = data.globals
+    .filter((v) => !globalNames.has(v.key))
+    .map((v) => ({ ...v, id: uid() }));
+
   const seen = new Set(current.history.map((h) => h.id));
   const newHistory = data.history.filter((h) => !seen.has(h.id));
   const history = [...current.history, ...newHistory]
@@ -253,12 +296,14 @@ export function mergeBackup(
   const keptNew = newHistory.filter((h) => history.includes(h)).length;
 
   return {
+    globals: [...current.globals, ...newGlobals],
     collections: [...current.collections, ...collections],
     environments: [...current.environments, ...environments],
     history,
     mockServers: [...current.mockServers, ...addedMockServers],
     addedMockServers,
     added: {
+      globals: newGlobals.length,
       collections: collections.length,
       environments: environments.length,
       history: keptNew,

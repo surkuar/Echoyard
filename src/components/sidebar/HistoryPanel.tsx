@@ -8,7 +8,7 @@ import type { HistoryEntry } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
 import { downloadJson } from "@/lib/download";
 import { harFilename, toHar } from "@/lib/formats/har";
-import { variableMap } from "@/lib/variables";
+import { layeredVariableMap, variableLayers } from "@/lib/variables";
 import { filterHistory } from "@/lib/search";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 
@@ -71,18 +71,25 @@ export default function HistoryPanel() {
           {history.length} requests
         </span>
         <button
-          onClick={() =>
+          onClick={() => {
+            const s = useAppStore.getState();
+            const environment = selectActiveEnvironment(s);
             downloadJson(
               harFilename(),
-              toHar(
-                history,
-                variableMap(
-                  selectActiveEnvironment(useAppStore.getState()),
+              toHar(history, ({ request }) =>
+                layeredVariableMap(
+                  variableLayers({
+                    globals: s.globals,
+                    collections: s.collections,
+                    environment,
+                    nodeId: request.savedId,
+                    requestVariables: request.variables,
+                  }),
                   "omit",
                 ),
               ),
-            )
-          }
+            );
+          }}
           title="Download these requests, with their status and timing, as a HAR file. Response headers and bodies aren't included."
           className="ml-auto flex items-center gap-1 rounded px-1.5 py-0.5 text-muted hover:bg-hover hover:text-fg"
         >

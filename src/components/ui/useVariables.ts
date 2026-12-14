@@ -1,14 +1,36 @@
 "use client";
 
 import { useMemo } from "react";
-import { variableMap, type VariableMap } from "@/lib/variables";
+import {
+  layeredVariableMap,
+  variableLayers,
+  type VariableMap,
+} from "@/lib/variables";
 import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
 
 /**
- * The active environment's variables, for highlighting {{variables}}.
- * Secret values are masked.
+ * The variables the open request sees, or those a folder's requests see when
+ * `folderId` is given, for highlighting {{variables}}. Secret values are
+ * masked.
  */
-export function useVariables(): VariableMap {
-  const env = useAppStore(selectActiveEnvironment);
-  return useMemo(() => variableMap(env, "mask"), [env]);
+export function useVariables(folderId?: string): VariableMap {
+  const globals = useAppStore((s) => s.globals);
+  const collections = useAppStore((s) => s.collections);
+  const environment = useAppStore(selectActiveEnvironment);
+  const savedId = useAppStore((s) => s.draft.savedId);
+  const own = useAppStore((s) => s.draft.variables);
+  return useMemo(
+    () =>
+      layeredVariableMap(
+        variableLayers({
+          globals,
+          collections,
+          environment,
+          nodeId: folderId ?? savedId,
+          requestVariables: folderId ? undefined : own,
+        }),
+        "mask",
+      ),
+    [globals, collections, environment, folderId, savedId, own],
+  );
 }

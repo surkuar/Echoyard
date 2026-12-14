@@ -33,6 +33,7 @@ function backUp(includeSecrets: boolean) {
     backupFilename(),
     createBackup(
       {
+        globals: s.globals,
         collections: s.collections,
         environments: s.environments,
         history: s.history,

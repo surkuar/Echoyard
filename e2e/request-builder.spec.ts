@@ -59,7 +59,9 @@ test("environment variables are highlighted and resolved when sending", async ({
     .getByLabel("Request URL")
     .fill("{{baseUrl}}/users/{{token}}?missing={{nope}}");
   await page.getByText("{{baseUrl}}", { exact: true }).hover();
-  await expect(page.getByRole("tooltip")).toHaveText(`baseUrl = ${ECHO}`);
+  await expect(page.getByRole("tooltip")).toHaveText(
+    `baseUrl = ${ECHO}from environment "Development"`,
+  );
   // The URL bar first; the Params table highlights the same variable (#29).
   const nope = page.getByText("{{nope}}", { exact: true });
   await expect(nope).toHaveCount(2);

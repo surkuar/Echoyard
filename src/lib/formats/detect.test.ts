@@ -49,7 +49,7 @@ describe("prepareImport", () => {
     const plan = prepareImport(collection);
     expect(plan.format).toBe("postman-collection");
     expect(describeImport(plan)).toBe(
-      'Postman collection "Demo": found 2 requests in 2 folders, 1 environment.',
+      'Postman collection "Demo": found 2 requests in 2 folders, 1 collection variable.',
     );
   });
 

@@ -6,6 +6,7 @@ import FilterInput from "@/components/ui/FilterInput";
 import { visibleNodeIds } from "@/lib/search";
 import { useState } from "react";
 import {
+  Braces,
   FolderTree,
   ChevronDown,
   ChevronRight,
@@ -29,10 +30,14 @@ import { stringify as toYaml } from "yaml";
 import { downloadJson, downloadText, safeFilename } from "@/lib/download";
 import { toOpenApi } from "@/lib/formats/openapi";
 import { toPostman } from "@/lib/formats/postman";
-import type { CollectionFolder, CollectionNode } from "@/lib/types";
+import type { CollectionFolder, CollectionNode, KeyValue } from "@/lib/types";
 import { cn, METHOD_COLORS } from "@/lib/utils";
-import { variableMap } from "@/lib/variables";
-import { selectActiveEnvironment, useAppStore } from "@/store/useAppStore";
+import { layeredVariableMap, variableLayers } from "@/lib/variables";
+import {
+  type AppState,
+  selectActiveEnvironment,
+  useAppStore,
+} from "@/store/useAppStore";
 import ImportDialog from "@/components/import/ImportDialog";
 import Menu, { type MenuItem } from "@/components/ui/Menu";
 
@@ -126,6 +131,23 @@ export default function CollectionsPanel() {
   );
 }
 
+/** What `nodeId` sees, with secret values left as {{name}}. */
+const exportVariables = (
+  state: AppState,
+  nodeId: string,
+  requestVariables?: KeyValue[],
+) =>
+  layeredVariableMap(
+    variableLayers({
+      globals: state.globals,
+      collections: state.collections,
+      environment: selectActiveEnvironment(state),
+      nodeId,
+      requestVariables,
+    }),
+    "omit",
+  );
+
 function TreeNode({
   node,
   depth,
@@ -197,6 +219,12 @@ function TreeNode({
             onSelect: () => useAppStore.getState().editFolderAuth(node.id),
           },
           {
+            label: "Variables…",
+            title: `Set variables for requests in this ${isRoot ? "collection" : "folder"}`,
+            icon: <Braces className="h-3.5 w-3.5" />,
+            onSelect: () => useAppStore.getState().editFolderVariables(node.id),
+          },
+          {
             label: "Run…",
             title: `Send every request in this ${isRoot ? "collection" : "folder"} in order, and check their assertions`,
             icon: <Play className="h-3.5 w-3.5" />,
@@ -210,17 +238,21 @@ function TreeNode({
           {
             label: "Copy as cURL",
             title:
-              "Copy a curl command for this request, with the active environment's variables filled in (secret ones left as {{name}})",
+              "Copy a curl command for this request, with its variables filled in (secret ones left as {{name}})",
             icon: <Terminal className="h-3.5 w-3.5" />,
             onSelect: () => {
               const state = useAppStore.getState();
-              const env = selectActiveEnvironment(state);
               const request = withEffectiveAuth(
                 { ...node.request, savedId: node.id },
                 state.collections,
               );
               void navigator.clipboard.writeText(
-                toCurl(buildProxyRequest(request, variableMap(env, "omit"))),
+                toCurl(
+                  buildProxyRequest(
+                    request,
+                    exportVariables(state, node.id, request.variables),
+                  ),
+                ),
               );
             },
           },
@@ -256,10 +288,7 @@ function TreeNode({
             onSelect: () => {
               const { doc } = toOpenApi(
                 node as CollectionFolder,
-                variableMap(
-                  selectActiveEnvironment(useAppStore.getState()),
-                  "omit",
-                ),
+                exportVariables(useAppStore.getState(), node.id),
               );
               const file = `${safeFilename(name)}.openapi.${format}`;
               if (format === "json") downloadJson(file, doc);

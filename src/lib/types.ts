@@ -31,7 +31,7 @@ export interface KeyValue {
   enabled: boolean;
   description?: string;
   /**
-   * Environment variables only: the value is masked in the UI and left out
+   * Variables only: the value is masked in the UI and left out
    * of exports, backups and code snippets unless asked for.
    */
   secret?: boolean;
@@ -111,6 +111,8 @@ export interface RequestDraft {
   sendCookies?: boolean;
   /** Checks run on the response after each send (#48). */
   assertions?: Assertion[];
+  /** Variables for this request alone; they win over every other scope. */
+  variables?: KeyValue[];
   /** Id of the collection item this draft was opened from or saved to. */
   savedId?: string;
 }
@@ -293,6 +295,8 @@ export interface CollectionFolder {
    * a folder passes its parent's on; unset on a collection means no auth.
    */
   auth?: AuthConfig;
+  /** Variables for requests inside (collection or folder scope, #55). */
+  variables?: KeyValue[];
 }
 
 export type CollectionNode = CollectionFolder | CollectionRequest;

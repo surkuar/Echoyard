@@ -3,7 +3,8 @@ import {
   dynamicValue,
   isDynamicVariable,
 } from "./dynamicVariables";
-import type { Environment, KeyValue } from "./types";
+import { findNode, findPath } from "./tree";
+import type { CollectionFolder, Environment, KeyValue } from "./types";
 
 /** Matches {{ name }} placeholders. Names may contain letters, digits, _ - . $ */
 export const VARIABLE_PATTERN = /\{\{\s*([\w.$-]+)\s*\}\}/g;
@@ -16,8 +17,8 @@ const DYNAMIC = Symbol("dynamic");
 /**
  * The same variables, plus built-in dynamic ones such as {{$guid}} and
  * {{$timestamp}} (a fresh value at each use). Use it only when actually
- * sending, so code snippets keep the placeholder. Environment variables with
- * the same name win.
+ * sending, so code snippets keep the placeholder. Your own variables with the
+ * same name win.
  */
 export function withDynamicVariables(vars: VariableMap): VariableMap {
   return Object.assign({ ...vars }, { [DYNAMIC]: true });
@@ -43,6 +44,110 @@ export type SecretMode =
 
 export const SECRET_MASK = "••••••";
 
+/**
+ * Where a variable can be defined, from lowest to highest priority. Values
+ * set while running (a data file row) override all of these.
+ */
+export type VariableScope =
+  "global" | "collection" | "environment" | "folder" | "request";
+
+export interface VariableLayer {
+  scope: VariableScope;
+  /** The collection's, folder's or environment's name. */
+  name?: string;
+  variables: KeyValue[];
+}
+
+export interface ScopeContext {
+  globals?: KeyValue[];
+  collections?: CollectionFolder[];
+  environment?: Environment | null;
+  /** A saved request or a folder: its place in the tree picks the scopes. */
+  nodeId?: string;
+  /** The request's own variables. */
+  requestVariables?: KeyValue[];
+}
+
+/** The folders from the collection down to `id`, `id` included if a folder. */
+function folderChain(
+  collections: CollectionFolder[],
+  id: string | undefined,
+): CollectionFolder[] {
+  const path = id ? findPath(collections, id) : undefined;
+  if (!path) return [];
+  return [...path, id!]
+    .map((n) => findNode(collections, n))
+    .filter((n): n is CollectionFolder => n?.type === "folder");
+}
+
+/** The variable scopes that apply somewhere, lowest priority first. */
+export function variableLayers({
+  globals,
+  collections = [],
+  environment,
+  nodeId,
+  requestVariables,
+}: ScopeContext): VariableLayer[] {
+  const [root, ...folders] = folderChain(collections, nodeId);
+  const layers: VariableLayer[] = [];
+  const add = (scope: VariableScope, variables?: KeyValue[], name?: string) => {
+    if (variables?.length) layers.push({ scope, name, variables });
+  };
+  add("global", globals);
+  add("collection", root?.variables, root?.name);
+  add("environment", environment?.variables, environment?.name);
+  for (const f of folders) add("folder", f.variables, f.name);
+  add("request", requestVariables);
+  return layers;
+}
+
+export interface VariableSource {
+  scope: VariableScope;
+  name?: string;
+}
+
+/** e.g. `collection "Shop"` or "globals". */
+export function describeSource({ scope, name }: VariableSource): string {
+  if (scope === "global") return "globals";
+  if (scope === "request") return "this request";
+  return `${scope} "${name || "Untitled"}"`;
+}
+
+/** Where each name in a VariableMap came from, for hovers. */
+const SOURCES = Symbol("sources");
+
+export function variableSource(
+  vars: VariableMap,
+  name: string,
+): VariableSource | undefined {
+  return (vars as { [SOURCES]?: Record<string, VariableSource> })[SOURCES]?.[
+    name
+  ];
+}
+
+/**
+ * The enabled variables of every layer as one lookup map, later layers
+ * winning. A secret that is left out also hides the lower values it
+ * overrides, so an export never fills in the wrong one.
+ */
+export function layeredVariableMap(
+  layers: VariableLayer[],
+  secrets: SecretMode = "include",
+): VariableMap {
+  const map: VariableMap = {};
+  const sources: Record<string, VariableSource> = {};
+  for (const { scope, name, variables } of layers) {
+    for (const v of variables) {
+      if (!v.enabled || !v.key) continue;
+      if (!v.secret || secrets === "include") map[v.key] = v.value;
+      else if (secrets === "mask") map[v.key] = v.value ? SECRET_MASK : "";
+      else delete map[v.key];
+      sources[v.key] = { scope, name };
+    }
+  }
+  return Object.assign(map, { [SOURCES]: sources });
+}
+
 /** Enabled variables of an environment as a lookup map. */
 export function variableMap(
   env: Environment | undefined | null,
@@ -57,16 +162,24 @@ export function variableMap(
   return map;
 }
 
+const anySecret = (rows: KeyValue[] | undefined) =>
+  !!rows?.some((v) => v.secret && v.value);
+
 /** Whether an environment has any secret variables with a value. */
 export const hasSecrets = (env: Environment | undefined | null): boolean =>
-  !!env?.variables.some((v) => v.secret && v.value);
+  anySecret(env?.variables);
+
+/** Whether any layer has a secret variable with a value. */
+export const layersHaveSecrets = (layers: VariableLayer[]): boolean =>
+  layers.some((l) => anySecret(l.variables));
+
+/** Variable rows with secret values blanked. */
+export const blankSecretRows = (rows: KeyValue[]): KeyValue[] =>
+  rows.map((v) => (v.secret ? { ...v, value: "" } : v));
 
 /** A copy of the environment with secret values blanked, for exports. */
 export function withoutSecretValues(env: Environment): Environment {
-  return {
-    ...env,
-    variables: env.variables.map((v) => (v.secret ? { ...v, value: "" } : v)),
-  };
+  return { ...env, variables: blankSecretRows(env.variables) };
 }
 
 /**
@@ -106,6 +219,8 @@ export interface TextSegment {
     name: string;
     resolved: boolean;
     value?: string;
+    /** Which scope defines it. */
+    source?: VariableSource;
     /** Set for a built-in like {{$guid}}: what it becomes when sent. */
     dynamic?: string;
   };
@@ -134,6 +249,9 @@ export function segmentVariables(
         resolved: defined || dynamic !== undefined,
         value: defined ? vars[name] : undefined,
         ...(dynamic ? { dynamic } : {}),
+        ...(defined && variableSource(vars, name)
+          ? { source: variableSource(vars, name) }
+          : {}),
       },
     });
     last = start + m[0].length;
@@ -205,7 +323,7 @@ export function applyVariableCompletion(
   };
 }
 
-/** Names to offer after `{{`: the environment's, then the dynamic ones. */
+/** Names to offer after `{{`: the defined ones, then the dynamic ones. */
 export function variableNames(vars: VariableMap): string[] {
   return [...Object.keys(vars), ...Object.keys(DYNAMIC_VARIABLES)];
 }

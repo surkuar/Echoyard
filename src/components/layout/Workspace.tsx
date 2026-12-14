@@ -17,7 +17,7 @@ import { PANE_SPLIT, SIDEBAR_WIDTH, WIDE_QUERY } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import RequestPane from "@/components/request/RequestPane";
 import ResponsePane from "@/components/response/ResponsePane";
-import FolderAuthDialog from "@/components/sidebar/FolderAuthDialog";
+import FolderSettingsDialog from "@/components/sidebar/FolderSettingsDialog";
 import CookieJarDialog from "@/components/cookies/CookieJarDialog";
 import CollectionRunner from "@/components/runner/CollectionRunner";
 
@@ -183,7 +183,7 @@ export default function Workspace() {
           </section>
         </main>
       </div>
-      <FolderAuthDialog />
+      <FolderSettingsDialog />
       <CookieJarDialog />
       <CollectionRunner />
     </div>

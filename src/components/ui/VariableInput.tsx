@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import {
   applyVariableCompletion,
   completeVariable,
+  describeSource,
   segmentVariables,
   variableNames,
   type TextSegment,
@@ -33,8 +34,9 @@ const SIZES = {
 };
 
 /**
- * A text input that colours {{variables}}: green when the active environment
- * defines them, red when it doesn't. Hovering a variable shows its value.
+ * A text input that colours {{variables}}: green when a scope in `variables`
+ * defines them, red when none does. Hovering a variable shows its value and
+ * where it comes from.
  * Typing `{{` offers the variable names.
  *
  * The input's own text is transparent; a mirror layer on top draws the
@@ -237,11 +239,15 @@ export default function VariableInput({
               <span className="font-mono break-all">
                 {hover.variable.value || "(empty)"}
               </span>
+              {hover.variable.source && (
+                <span className="block text-subtle">
+                  from {describeSource(hover.variable.source)}
+                </span>
+              )}
             </>
           ) : (
             <span>
-              <b>{hover.variable.name}</b> is not defined in the active
-              environment
+              <b>{hover.variable.name}</b> is not defined
             </span>
           )}
         </div>

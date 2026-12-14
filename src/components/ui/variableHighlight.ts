@@ -14,6 +14,8 @@ import {
 import { DYNAMIC_VARIABLES, isDynamicVariable } from "@/lib/dynamicVariables";
 import {
   completeVariable,
+  describeSource,
+  variableSource,
   variableNames,
   type VariableMap,
 } from "@/lib/variables";
@@ -22,10 +24,14 @@ const has = (vars: VariableMap, name: string) =>
   Object.prototype.hasOwnProperty.call(vars, name);
 
 function describe(vars: VariableMap, name: string): string {
-  if (has(vars, name)) return `${name} = ${vars[name] || "(empty)"}`;
+  if (has(vars, name)) {
+    const source = variableSource(vars, name);
+    const from = source ? ` (from ${describeSource(source)})` : "";
+    return `${name} = ${vars[name] || "(empty)"}${from}`;
+  }
   if (isDynamicVariable(name))
     return `${name}: ${DYNAMIC_VARIABLES[name].description}, new each time you send`;
-  return `${name} is not defined in the active environment`;
+  return `${name} is not defined`;
 }
 
 /**

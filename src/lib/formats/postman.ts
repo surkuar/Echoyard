@@ -78,6 +78,8 @@ interface PmItem {
   request?: PmRequest | string;
   /** Folder-level auth, inherited by the folder's requests. */
   auth?: PmAuth;
+  /** Folder or request variables. */
+  variable?: PmKV[];
   event?: PmEvent[];
 }
 
@@ -190,6 +192,20 @@ function exportRequest(r: RequestDraft): PmRequest {
 const ownAuth = (f: CollectionFolder): { auth?: PmAuth } =>
   f.auth && f.auth.type !== "inherit" ? { auth: exportAuth(f.auth) } : {};
 
+/** Variables, without the values of secret ones. */
+function ownVariables(list: KeyValue[] | undefined): { variable?: PmKV[] } {
+  const variable = (list ?? [])
+    .filter((v) => v.key)
+    .map((v) => ({
+      key: v.key,
+      value: v.secret ? "" : v.value,
+      ...(v.secret ? { type: "secret" } : {}),
+      ...(v.enabled ? {} : { disabled: true }),
+      ...(v.description ? { description: v.description } : {}),
+    }));
+  return variable.length ? { variable } : {};
+}
+
 function exportNode(n: CollectionNode): PmItem {
   return n.type === "folder"
     ? {
@@ -197,8 +213,14 @@ function exportNode(n: CollectionNode): PmItem {
         name: n.name,
         item: n.children.map(exportNode),
         ...ownAuth(n),
+        ...ownVariables(n.variables),
       }
-    : { id: n.id, name: n.request.name, request: exportRequest(n.request) };
+    : {
+        id: n.id,
+        name: n.request.name,
+        request: exportRequest(n.request),
+        ...ownVariables(n.request.variables),
+      };
 }
 
 export function toPostman(collection: CollectionFolder): PostmanCollection {
@@ -210,6 +232,7 @@ export function toPostman(collection: CollectionFolder): PostmanCollection {
     },
     item: collection.children.map(exportNode),
     ...ownAuth(collection),
+    ...ownVariables(collection.variables),
   };
 }
 
@@ -228,6 +251,19 @@ const rows = (list: PmKV[] | undefined): KeyValue[] =>
       enabled: !x.disabled,
       ...(x.description ? { description: str(x.description) } : {}),
     }));
+
+/** A folder's, collection's or request's variables, if it has any. */
+function importVariables(list: PmKV[] | undefined): {
+  variables?: KeyValue[];
+} {
+  const variables = rows(list)
+    .filter((v) => v.key)
+    .map((v, i) => {
+      const secret = list!.filter((x) => str(x?.key))[i].type === "secret";
+      return secret ? { ...v, secret } : v;
+    });
+  return variables.length ? { variables } : {};
+}
 
 /** Read a Postman auth scheme's [{key, value}] list into a map. */
 function authParams(auth: PmAuth, scheme: string): Record<string, string> {
@@ -421,6 +457,7 @@ function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
     headers,
     auth: importAuth(req.auth, warn),
     body: importBody(req.body, warn, name),
+    ...importVariables(item.variable),
   });
 }
 
@@ -444,6 +481,7 @@ function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
         name: item.name || "Folder",
         children: importItems(item.item, ctx),
         ...auth,
+        ...importVariables(item.variable),
       };
     }
     const id = uid();
@@ -457,8 +495,6 @@ function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
 
 export interface ImportResult {
   collection: CollectionFolder;
-  /** The collection's variables, to add as an environment. */
-  variables: KeyValue[];
   warnings: string[];
 }
 
@@ -498,8 +534,8 @@ export function fromPostman(json: unknown): ImportResult {
       name: str(data.info.name) || "Imported collection",
       children,
       ...auth,
+      ...importVariables(data.variable),
     },
-    variables: rows(data.variable).filter((v) => v.key),
     warnings,
   };
 }

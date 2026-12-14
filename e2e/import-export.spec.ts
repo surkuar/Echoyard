@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { ECHO_PORT } from "../playwright.config";
+import { clickSend } from "./send";
 
 const ECHO = `http://localhost:${ECHO_PORT}`;
 
@@ -72,21 +73,27 @@ test("detects the format of an imported file and previews it", async ({
     ),
   });
   await expect(dialog.getByLabel("Import preview")).toHaveText(
-    'Postman collection "Detected": found 2 requests in 2 folders, 1 environment.',
+    'Postman collection "Detected": found 2 requests in 2 folders, 1 collection variable.',
   );
   await dialog.getByRole("button", { name: "Import", exact: true }).click();
   await expect(dialog.getByRole("status")).toContainText(
     'Imported "Detected" with 2 requests.',
   );
   await expect(dialog.getByRole("status")).toContainText(
-    'added as the environment "Detected"',
+    "It has 1 collection variable",
   );
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
   await expect(
     item(page, "Detected").getByRole("treeitem", { name: "List users" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Active environment")).toHaveValue(/.+/);
+  // The variable stayed on the collection, and resolves from there.
+  await item(page, "Detected")
+    .getByRole("treeitem", { name: "List users" })
+    .click();
+  const sent = page.waitForRequest("**/api/proxy");
+  await clickSend(page);
+  expect((await sent).postDataJSON().url).toBe(`${ECHO}/users`);
 });
 
 test("pasting a cURL command opens it as a request", async ({
