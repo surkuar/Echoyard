@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { GRPC_PORT } from "../playwright.config";
+import { ECHO_PORT, GRPC_PORT } from "../playwright.config";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -23,6 +23,26 @@ test("makes a unary gRPC call and keeps it in History", async ({ page }) => {
   await page.getByRole("tab", { name: "History" }).click();
   await expect(page.getByLabel("History", { exact: true })).toContainText(
     "gRPC",
+  );
+});
+
+test("sends an OAuth token as metadata", async ({ page }) => {
+  await page.getByRole("tab", { name: "Auth" }).click();
+  await page.getByLabel("Auth type").selectOption("oauth2");
+  await page
+    .getByLabel("Token URL")
+    .fill(`http://localhost:${ECHO_PORT}/oauth/token`);
+  await page.getByLabel("Client ID").fill("app");
+  await page.getByLabel("Client secret").fill("s3cret");
+
+  await page.getByRole("tab", { name: /Message/ }).click();
+  await page
+    .getByLabel("gRPC method", { exact: true })
+    .selectOption("greet.Greeter/SayHello");
+  await page.getByRole("textbox", { name: "Message" }).fill('{"name": "Ada"}');
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("tree")).toContainText(
+    "Hello Ada with Bearer token-for-client_credentials",
   );
 });
 

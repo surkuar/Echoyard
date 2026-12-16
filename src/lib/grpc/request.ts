@@ -1,6 +1,7 @@
 /** Turn a gRPC draft into what the server is asked to call (#98). */
 import { buildProxyRequest } from "../buildProxyRequest";
-import type { RequestDraft } from "../types";
+import { type OAuthToken, withTokenHeader } from "../oauth2";
+import type { ProxyRequest, RequestDraft } from "../types";
 import { interpolate, type VariableMap } from "../variables";
 import type { GrpcCall } from "./types";
 
@@ -37,6 +38,17 @@ export function grpcCall(
     message: interpolate(draft.message ?? "", variables),
   };
 }
+
+/** Metadata set by hand wins over an OAuth token. */
+export const hasAuthorization = ({ metadata }: GrpcCall): boolean =>
+  metadata.some(([name]) => name.toLowerCase() === "authorization");
+
+/** `call` with an OAuth 2.0 token in its metadata (#52). */
+export const withToken = (call: GrpcCall, token: OAuthToken): GrpcCall => ({
+  ...call,
+  metadata: withTokenHeader({ headers: call.metadata } as ProxyRequest, token)
+    .headers,
+});
 
 /** A method that keeps a connection open, shown as a message log. */
 export const isStreaming = (draft: RequestDraft): boolean =>

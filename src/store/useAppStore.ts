@@ -14,6 +14,8 @@ import {
   grantParams,
   isExpired,
   type OAuthToken,
+  type TokenStore,
+  currentToken,
   requestToken,
   resolveOAuth,
   tokenKey,
@@ -23,7 +25,7 @@ import { signIn } from "@/lib/oauthPopup";
 import { sendDraft } from "@/lib/sendDraft";
 import { previousEntry } from "@/lib/compare";
 import { runAssertions } from "@/lib/assertions";
-import { grpcCall } from "@/lib/grpc/request";
+import { grpcCall, hasAuthorization, withToken } from "@/lib/grpc/request";
 import type { GrpcCall } from "@/lib/grpc/types";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type { SchemaHandle } from "@/lib/graphqlSchema";
@@ -398,7 +400,11 @@ export interface AppState {
    */
   socketRequest: (draft: RequestDraft) => SocketRequest;
   /** The same for a gRPC draft (#98). */
-  grpcRequest: (draft: RequestDraft) => GrpcCall;
+  /**
+   * What a stream or Load methods sends, with the OAuth token already held.
+   * `needsToken` fails without one.
+   */
+  grpcRequest: (draft: RequestDraft, needsToken?: boolean) => GrpcCall;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
   /**
@@ -782,13 +788,7 @@ export const useAppStore = create<AppState>()(
                   runtimeVariables: { ...s.runtimeVariables, ...values },
                 })),
             },
-            tokens: {
-              get: (key) => get().oauthTokens[key],
-              set: (key, token) =>
-                set((s) => ({
-                  oauthTokens: { ...s.oauthTokens, [key]: token },
-                })),
-            },
+            tokens: tokenStore,
             cookies: () => get().cookieJar,
             keepCookies: (sources) =>
               set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) })),
@@ -824,6 +824,28 @@ export const useAppStore = create<AppState>()(
         );
       };
 
+      const tokenStore: TokenStore = {
+        get: (key) => get().oauthTokens[key],
+        set: (key, token) =>
+          set((s) => ({ oauthTokens: { ...s.oauthTokens, [key]: token } })),
+      };
+
+      /** How a token endpoint is reached: through the proxy. */
+      const tokenTransport =
+        (signal?: AbortSignal) =>
+        async (request: ProxyRequest): Promise<ProxyResult> => {
+          const res = await fetch("/api/proxy", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...request,
+              timeoutMs: get().defaultTimeoutMs,
+            }),
+            signal,
+          });
+          return (await res.json()) as ProxyResult;
+        };
+
       /** A unary gRPC call: assertions apply, scripts and cookies don't. */
       const executeGrpc = async (
         sent: RequestDraft,
@@ -839,6 +861,20 @@ export const useAppStore = create<AppState>()(
         let call: GrpcCall;
         try {
           call = grpcCall(sent, variables, get().defaultTimeoutMs);
+          // As for HTTP, a token is fetched or refreshed when it's needed.
+          if (sent.auth.type === "oauth2" && !hasAuthorization(call))
+            call = withToken(
+              call,
+              await currentToken(
+                resolveOAuth(sent.auth, variables),
+                tokenStore,
+                {
+                  transport: tokenTransport(signal),
+                  insecure: sent.skipTlsVerify,
+                  timeoutMs: sent.timeoutMs,
+                },
+              ),
+            );
         } catch (err) {
           return { ok: false, error: (err as Error).message, timeMs: 0 };
         }
@@ -1351,18 +1387,7 @@ export const useAppStore = create<AppState>()(
               : grantParams(config);
           const token = await requestToken(config, params, {
             ...options,
-            transport: async (request) => {
-              const res = await fetch("/api/proxy", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  ...request,
-                  timeoutMs: get().defaultTimeoutMs,
-                }),
-                signal,
-              });
-              return (await res.json()) as ProxyResult;
-            },
+            transport: tokenTransport(signal),
           });
           set((s) => ({
             oauthTokens: { ...s.oauthTokens, [tokenKey(config)]: token },
@@ -1412,12 +1437,21 @@ export const useAppStore = create<AppState>()(
             ...(request.insecure ? { insecure: true } : {}),
           };
         },
-        grpcRequest: (draft) =>
-          grpcCall(
-            withEffectiveAuth(draft, get().collections),
-            get().socketVariables(draft),
-            get().defaultTimeoutMs,
-          ),
+        grpcRequest: (draft, needsToken) => {
+          const sent = withEffectiveAuth(draft, get().collections);
+          const vars = get().socketVariables(sent);
+          const call = grpcCall(sent, vars, get().defaultTimeoutMs);
+          if (sent.auth.type !== "oauth2" || hasAuthorization(call))
+            return call;
+          const token =
+            get().oauthTokens[tokenKey(resolveOAuth(sent.auth, vars))];
+          if (token && !isExpired(token)) return withToken(call, token);
+          if (needsToken)
+            throw new Error(
+              "Get an OAuth token on the Auth tab first, then start.",
+            );
+          return call;
+        },
         send: async () => {
           // Record what was sent, even if the user switches requests or keeps
           // editing while it's in flight (#13).

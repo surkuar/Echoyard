@@ -149,7 +149,7 @@ export const useSocketStore = create<SocketState>()((set, get) => {
       try {
         const app = useAppStore.getState();
         const request = grpc
-          ? app.grpcRequest(draft)
+          ? app.grpcRequest(draft, true)
           : app.socketRequest(draft);
         log(id, {
           kind: "info",

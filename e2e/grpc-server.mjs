@@ -16,7 +16,9 @@ const { greet } = grpc.loadPackageDefinition(definition);
 const server = new grpc.Server();
 server.addService(greet.Greeter.service, {
   SayHello(call, reply) {
-    reply(null, { message: `Hello ${call.request.name}` });
+    const [auth] = call.metadata.get("authorization");
+    const signed = auth ? ` with ${auth}` : "";
+    reply(null, { message: `Hello ${call.request.name}${signed}` });
   },
   Count(call) {
     for (const n of [1, 2, 3]) call.write({ message: `${n}` });
