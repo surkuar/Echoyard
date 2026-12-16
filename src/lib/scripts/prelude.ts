@@ -101,22 +101,92 @@ export const PRELUDE = String.raw`
     },
   };
 
+  const reason = (e) => (e && e.message ? String(e.message) : text(e));
   const test = (name, check) => {
+    const row = { name: String(name), passed: false, message: "Didn't finish" };
+    out.tests.push(row);
+    const pass = () => {
+      row.passed = true;
+      row.message = "Passed";
+    };
+    const fail = (e) => (row.message = reason(e));
     try {
       const result = check();
       if (result && typeof result.then === "function")
-        throw new Error("test() can't wait for promises.");
-      out.tests.push({ name: String(name), passed: true, message: "Passed" });
+        result.then(pass, fail);
+      else pass();
     } catch (e) {
-      out.tests.push({
-        name: String(name),
-        passed: false,
-        message: e && e.message ? String(e.message) : text(e),
-      });
+      fail(e);
     }
+  };
+
+  const send = globalThis.__send;
+  delete globalThis.__send;
+  // Headers as an object, [name, value] pairs or Postman's {key, value} rows.
+  const pairs = (headers) =>
+    (Array.isArray(headers)
+      ? headers
+          .filter((h) => h && !h.disabled)
+          .map((h) => (Array.isArray(h) ? h : [h.key, h.value]))
+      : Object.entries(headers || {})
+    ).map(([k, v]) => [vars.interpolate(k), vars.interpolate(text(v))]);
+  const outgoing = (spec) => {
+    const s = typeof spec === "string" ? { url: spec } : spec || {};
+    const headers = pairs(s.headers || s.header);
+    const typed = () => headers.some(([k]) => lower(k) === "content-type");
+    let body = s.body;
+    let type;
+    if (body && body.mode === "raw") body = body.raw;
+    else if (body && body.mode === "urlencoded") {
+      body = pairs(body.urlencoded)
+        .map((p) => p.map(encodeURIComponent).join("="))
+        .join("&");
+      type = "application/x-www-form-urlencoded";
+    } else if (body !== null && typeof body === "object") {
+      body = JSON.stringify(body);
+      type = "application/json";
+    }
+    if (type && !typed()) headers.push(["Content-Type", type]);
+    return {
+      method: String(s.method || "GET").toUpperCase(),
+      url: vars.interpolate(String(s.url || "")),
+      headers,
+      body:
+        body === undefined || body === null
+          ? undefined
+          : vars.interpolate(String(body)),
+    };
+  };
+  const sendRequest = (spec, callback) => {
+    const answer = send(JSON.stringify(outgoing(spec))).then((json) => {
+      const r = JSON.parse(json);
+      r.code = r.status;
+      r.getHeader = (name) => r.headers[lower(name)];
+      r.json = () => JSON.parse(r.body);
+      r.text = () => r.body;
+      return r;
+    });
+    if (typeof callback !== "function") return answer;
+    return answer
+      .then(
+        (r) => callback(null, r),
+        (e) => callback(e, undefined),
+      )
+      .catch((e) => (out.failure = reason(e)));
   };
   const assert = (condition, message) => {
     if (!condition) throw new Error(message || "Assertion failed");
+  };
+  const validate = globalThis.__validate;
+  delete globalThis.__validate;
+  assert.schema = (value, schema) => {
+    const errors = JSON.parse(
+      validate(
+        JSON.stringify(value === undefined ? null : value),
+        typeof schema === "string" ? schema : JSON.stringify(schema),
+      ),
+    );
+    if (errors.length) throw new Error(errors.join("; "));
   };
 
   // UTF-8, base64 and SHA-256, for signing requests.
@@ -229,7 +299,7 @@ export const PRELUDE = String.raw`
   };
 
   Object.assign(globalThis, {
-    console, req, env, vars, test, assert, hash, btoa, atob,
+    console, req, env, vars, test, assert, hash, btoa, atob, sendRequest,
   });
   if (res) globalThis.res = res;
 

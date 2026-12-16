@@ -87,7 +87,7 @@ describe("the script sandbox (#47)", () => {
       ["good", true],
       ["bad", false],
       ["thrown", false],
-      ["async", false],
+      ["async", true],
     ]);
     expect(out.tests[1].message).toBe("nope");
   });

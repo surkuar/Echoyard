@@ -120,3 +120,66 @@ test("compares two responses", async ({ page }) => {
     "the same",
   );
 });
+
+test("sets a variable from a response value (#89)", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/capture?id=42`);
+  await clickSend(page);
+  await page.getByRole("button", { name: "Set id as variable" }).click();
+  const dialog = page.getByRole("dialog", { name: "Set as variable" });
+  await dialog.getByLabel("Name").fill("itemId");
+  await dialog.getByLabel("Set it again after every send").check();
+  await dialog.getByRole("button", { name: "Set variable" }).click();
+
+  // The rule follows the response, and the next request can use the value.
+  await page.getByRole("tab", { name: /Variables/ }).click();
+  await expect(page.getByLabel("Capture target 1")).toHaveValue(
+    "res.body.query.id",
+  );
+  await page.getByLabel("Request URL").fill(`${ECHO}/capture?id=43`);
+  await clickSend(page);
+  await page.getByLabel("Request URL").fill(`${ECHO}/next?was={{itemId}}`);
+  await clickSend(page);
+  await expect(page.getByRole("tree")).toContainText('"was": "43"');
+});
+
+test("saves a response as an example and mocks it (#88)", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/pets?limit=1`);
+  await clickSend(page);
+  await page.getByRole("button", { name: "Save as example" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as example" });
+  await dialog.getByLabel("Name").fill("One pet");
+  await dialog.getByRole("button", { name: "Save example" }).click();
+
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const save = page.getByRole("dialog", { name: "Save request" });
+  await save.getByLabel("Collection name").fill("Shop");
+  await save.getByRole("button", { name: "Save", exact: true }).click();
+
+  await page.getByRole("button", { name: /200 One pet/ }).click();
+  await expect(page.getByText("not a new response")).toBeVisible();
+  await expect(page.getByRole("tree", { name: "JSON response" })).toContainText(
+    '"path": "/pets"',
+  );
+
+  await page.getByRole("button", { name: "Actions for Shop" }).click();
+  await page.getByRole("menuitem", { name: "Create mock server" }).click();
+  await expect(page.getByRole("tab", { name: "Mocks" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByLabel("Enable GET /pets")).toBeChecked();
+});
+
+test("shows an event stream as it arrives, and cancels it (#92)", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/sse?hold=1`);
+  await page.getByRole("button", { name: "Send" }).click();
+  const events = page.getByRole("list", { name: "Events" });
+  await expect(events.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByText("Streaming… · 2 events")).toBeVisible();
+  await events.getByRole("button", { name: /greeting/ }).click();
+  await expect(events).toContainText('"hello": "world"');
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText("Cancelled · 2 events")).toBeVisible();
+});

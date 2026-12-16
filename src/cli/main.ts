@@ -25,6 +25,7 @@ export const HELP = `Usage: echoyard run <collection> [options]
   --iterations <n>      Run the requests n times (default 1)
   --delay <ms>          Wait between requests
   --timeout <ms>        Timeout for requests that don't set their own
+  --stream-limit <ms>   How long to read an event stream (default 30000)
   --bail                Stop at the first failure
   --insecure            Don't check TLS certificates
   --no-mock             Send to the real API although the environment mocks it
@@ -53,6 +54,7 @@ const OPTIONS = {
   iterations: { type: "string" },
   delay: { type: "string" },
   timeout: { type: "string" },
+  "stream-limit": { type: "string" },
   bail: { type: "boolean" },
   insecure: { type: "boolean" },
   "no-mock": { type: "boolean" },
@@ -134,6 +136,7 @@ export async function main(argv: string[], io: Output): Promise<number> {
       iterations: count(values.iterations, "iterations", 1) ?? 1,
       delayMs: count(values.delay, "delay", 0) ?? 0,
       timeoutMs: count(values.timeout, "timeout", 1),
+      streamLimitMs: count(values["stream-limit"], "stream-limit", 1),
       variables: variables(values.var),
       bail: !!values.bail,
       insecure: !!values.insecure,

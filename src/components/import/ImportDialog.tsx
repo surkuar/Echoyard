@@ -43,6 +43,7 @@ export default function ImportDialog({
   const [pasted, setPasted] = useState("");
   const [dragging, setDragging] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
+  const [schemaAssertions, setSchemaAssertions] = useState(false);
 
   useEffect(() => {
     const d = dialogRef.current;
@@ -57,11 +58,12 @@ export default function ImportDialog({
     const text = source === "file" ? file?.text : pasted;
     if (!text?.trim()) return null;
     try {
-      return { plan: prepareImport(text, source === "file" ? file?.name : "") };
+      const name = source === "file" ? file?.name : "";
+      return { plan: prepareImport(text, name, { schemaAssertions }) };
     } catch (err) {
       return { error: (err as Error).message };
     }
-  }, [source, file, fileError, pasted]);
+  }, [source, file, fileError, pasted, schemaAssertions]);
 
   const readFile = async (f: File) => {
     setFile(null);
@@ -337,6 +339,18 @@ export default function ImportDialog({
                   )
                 )}
               </div>
+            )}
+
+            {preview?.plan?.format === "openapi" && (
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="accent-brand-500"
+                  checked={schemaAssertions}
+                  onChange={(e) => setSchemaAssertions(e.target.checked)}
+                />
+                Add assertions that check responses against their schemas
+              </label>
             )}
 
             <div className="flex justify-end gap-2">

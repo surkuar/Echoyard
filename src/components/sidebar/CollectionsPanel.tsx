@@ -24,6 +24,7 @@ import {
   Plus,
   Trash2,
   Upload,
+  Server,
 } from "lucide-react";
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import { toCurl } from "@/lib/codegen";
@@ -236,6 +237,20 @@ function TreeNode({
             title: `Write documentation for this ${isRoot ? "collection" : "folder"}`,
             icon: <BookText className="h-3.5 w-3.5" />,
             onSelect: () => useAppStore.getState().editFolderDocs(node.id),
+          },
+          {
+            label: "Create mock server",
+            title: "Make a route for each saved example in here",
+            icon: <Server className="h-3.5 w-3.5" />,
+            onSelect: () => {
+              const made = useAppStore
+                .getState()
+                .createMockFromExamples(node.id);
+              if (!made)
+                window.alert(
+                  "There are no saved examples here. Send a request and use Save as example first.",
+                );
+            },
           },
           {
             label: "Run…",
@@ -503,6 +518,41 @@ function TreeNode({
           </>
         )}
       </div>
+
+      {!isFolder && !!node.request.examples?.length && (
+        <ul aria-label={`Examples of ${name}`}>
+          {node.request.examples.map((example) => (
+            <li
+              key={example.id}
+              style={{ paddingLeft: `${(depth + 1) * 14 + 26}px` }}
+              className="group/example flex items-center gap-1.5 pr-2 text-xs hover:bg-hover"
+            >
+              <button
+                onClick={() => {
+                  useAppStore.getState().openExample(node.id, example.id);
+                  useAppStore.getState().setSidebarDrawerOpen(false);
+                }}
+                className="flex min-w-0 flex-1 items-center gap-1.5 py-0.5 text-left text-muted hover:text-fg"
+              >
+                <span className="font-mono text-[10px] font-bold">
+                  {example.status}
+                </span>
+                <span className="truncate">{example.name}</span>
+              </button>
+              <button
+                onClick={() =>
+                  useAppStore.getState().deleteExample(node.id, example.id)
+                }
+                aria-label={`Delete example ${example.name}`}
+                title="Delete example"
+                className="shrink-0 rounded p-0.5 text-subtle opacity-0 group-hover/example:opacity-100 hover:text-rose-500 focus:opacity-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {isFolder && open && (
         <ul role="group">

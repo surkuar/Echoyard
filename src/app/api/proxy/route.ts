@@ -22,6 +22,14 @@ export async function POST(request: Request) {
     };
     return Response.json(error, { status: 400 });
   }
-  const { status, result } = await execute(input, request.signal);
+  const { status, result, live } = await execute(input, request.signal);
+  if (live)
+    return new Response(live, {
+      headers: {
+        "Content-Type": "application/x-ndjson",
+        // Compressing would hold events back.
+        "Cache-Control": "no-cache, no-transform",
+      },
+    });
   return Response.json(result, { status });
 }

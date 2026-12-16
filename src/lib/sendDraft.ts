@@ -1,4 +1,5 @@
 import { runAssertions } from "./assertions";
+import { type Captured, captureValues } from "./captures";
 import { buildProxyRequest } from "./buildProxyRequest";
 import {
   responseCookieSources,
@@ -19,6 +20,7 @@ import {
   runScript,
   type ScriptInput,
   type ScriptOutput,
+  type ScriptSend,
 } from "./scripts/sandbox";
 import type {
   ProxyRequest,
@@ -61,8 +63,12 @@ export interface Sender {
    */
   transport: (
     request: ProxyRequest,
+    /** `main`: the request being sent, not a token or a script's. */
+    options?: { main: boolean },
   ) => Promise<{ result: ProxyResult; cookieUrl?: string }>;
   scripts?: ScriptHost;
+  /** Keep the variables the request's captures took from a response. */
+  keepVariables?: (values: Captured[]) => void;
   /** Where OAuth 2.0 tokens are kept; unset, one is fetched for each send. */
   tokens?: TokenStore;
 }
@@ -112,6 +118,7 @@ async function runScripts(
   variables: () => VariableMap,
   host: ScriptHost,
   seen: { logs: ScriptLog[]; tests: TestResult[] },
+  send: ScriptSend,
   response?: ScriptInput["response"],
   sent?: ScriptInput["request"],
 ): Promise<{ draft: RequestDraft; failed?: string }> {
@@ -120,12 +127,16 @@ async function runScripts(
     const code = level[phase];
     if (!code?.trim()) continue;
     const before = sent ?? scriptRequest(draft);
-    const out = await runScript(code, {
-      request: before,
-      response,
-      env: host.environment(),
-      vars: { ...variables() },
-    });
+    const out = await runScript(
+      code,
+      {
+        request: before,
+        response,
+        env: host.environment(),
+        vars: { ...variables() },
+      },
+      send,
+    );
     seen.logs.push(...out.logs);
     for (const t of out.tests)
       seen.tests.push({ id: `script:${seen.tests.length}`, ...t });
@@ -166,6 +177,34 @@ const responseForScripts = (
 };
 
 /**
+ * A script's sendRequest (#91): sent the way the request itself would be, with
+ * the cookie jar, mocks and network settings.
+ */
+const scriptSend =
+  (sender: Sender, draft: RequestDraft): ScriptSend =>
+  async ({ method, url, headers, body }) => {
+    const request: ProxyRequest = {
+      method: method as ProxyRequest["method"],
+      url,
+      headers,
+      ...(body !== undefined ? { body: { type: "text", text: body } } : {}),
+      ...(draft.timeoutMs ? { timeoutMs: draft.timeoutMs } : {}),
+      ...(draft.skipTlsVerify ? { insecure: true } : {}),
+    };
+    const { result, cookieUrl } = await sender.transport(
+      draft.sendCookies === false
+        ? request
+        : withJarCookies(request, sender.cookies()),
+    );
+    if (!result.ok) throw new Error(result.error);
+    if (result.cookies.length)
+      sender.keepCookies(
+        responseCookieSources(result, cookieUrl ?? result.url),
+      );
+    return responseForScripts(result);
+  };
+
+/**
  * Send `draft`, its auth already resolved. `variables` is asked again after
  * scripts, which may have set some.
  */
@@ -180,10 +219,11 @@ export async function sendDraft(
   };
   const logged = () => (seen.logs.length ? { logs: seen.logs } : {});
   const host = sender.scripts;
+  const send = scriptSend(sender, draft);
 
   let ready = draft;
   if (host) {
-    const pre = await runScripts("pre", draft, variables, host, seen);
+    const pre = await runScripts("pre", draft, variables, host, seen, send);
     if (pre.failed)
       return { ok: false, error: pre.failed, timeMs: 0, ...logged() };
     ready = pre.draft;
@@ -227,10 +267,14 @@ export async function sendDraft(
     ready.sendCookies === false
       ? request
       : withJarCookies(request, sender.cookies()),
+    { main: true },
   );
   if (!result.ok) return { ...result, ...logged() };
   if (result.cookies.length)
     sender.keepCookies(responseCookieSources(result, cookieUrl ?? result.url));
+  // Before the after-response scripts, which may use them.
+  const captured = captureValues(ready.captures, result);
+  if (captured.length) sender.keepVariables?.(captured);
 
   if (host)
     await runScripts(
@@ -239,6 +283,7 @@ export async function sendDraft(
       variables,
       host,
       seen,
+      send,
       responseForScripts(result),
       // What was actually sent, variables filled in.
       {

@@ -23,6 +23,7 @@ const FROM_POSTMAN: [RegExp, string][] = [
   [/\bpm\.response\.responseTime\b/g, "res.responseTime"],
   [/\bpm\.response\.headers\.get\b/g, "res.getHeader"],
   [/\bpm\.test\b/g, "test"],
+  [/\bpm\.sendRequest\b/g, "sendRequest"],
   [/(?<![\w.$])responseBody\b/g, "res.body"],
 ];
 
@@ -60,6 +61,7 @@ const TO_POSTMAN: [RegExp, string][] = [
   [/(?<![\w.$])res\.responseTime\b/g, "pm.response.responseTime"],
   [/(?<![\w.$])res\.getHeader\b/g, "pm.response.headers.get"],
   [/(?<![\w.$])test\(/g, "pm.test("],
+  [/(?<![\w.$])sendRequest\(/g, "pm.sendRequest("],
 ];
 
 export const toPostmanScript = (code: string): string =>

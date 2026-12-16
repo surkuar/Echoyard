@@ -24,6 +24,13 @@ import {
 import { signIn } from "@/lib/oauthPopup";
 import { sendDraft } from "@/lib/sendDraft";
 import { previousEntry } from "@/lib/compare";
+import { readLiveResponse } from "@/lib/sse";
+import {
+  exampleFromResponse,
+  exampleResponse,
+  routesFromExamples,
+} from "@/lib/examples";
+import { type Captured, captureValues } from "@/lib/captures";
 import { runAssertions } from "@/lib/assertions";
 import { grpcCall, hasAuthorization, withToken } from "@/lib/grpc/request";
 import type { GrpcCall } from "@/lib/grpc/types";
@@ -40,6 +47,7 @@ import type {
   MockServer,
   OAuth2Auth,
   ProxyRequest,
+  ProxyResponse,
   ProxyResult,
   RequestDraft,
   Scripts,
@@ -90,6 +98,8 @@ export const STORAGE_KEY = "echoyard";
 
 /** The side of a comparison that is the open tab's response (#96). */
 export const CURRENT_RESPONSE = "current";
+
+export type SidebarTab = "collections" | "history" | "mocks";
 
 /** Two responses being compared: history ids, CURRENT_RESPONSE or "". */
 export interface Comparison {
@@ -319,6 +329,19 @@ export interface AppState {
 
   restoreBackup: (backup: Backup) => RestoreResult["added"];
 
+  /** Keep the open tab's response with its request (#88). Throws if it can't. */
+  saveExample: (name: string) => void;
+  deleteExample: (requestId: string, exampleId: string) => void;
+  /** Show an example, read-only, in its request's tab. */
+  openExample: (requestId: string, exampleId: string) => void;
+  /** A mock server with a route per example; how many routes it got. */
+  createMockFromExamples: (folderId: string) => number;
+  sidebarTab: SidebarTab;
+  setSidebarTab: (tab: SidebarTab) => void;
+
+  /** Save a value picked from the open tab's response (#89). */
+  setVariableFromResponse: (value: Captured) => void;
+
   /** The compare dialog's choices; null while it's closed. Not persisted. */
   compare: Comparison | null;
   setCompare: (compare: Comparison | null) => void;
@@ -507,6 +530,8 @@ export function addToHistory(
   if (bodyDropped) request.body.raw = "";
   // Long docs would too, and the saved request still has them.
   if ((request.docs?.length ?? 0) > HISTORY_BODY_LIMIT) delete request.docs;
+  // As would examples (#88).
+  delete request.examples;
   const entry: HistoryEntry = {
     id: uid(),
     sentAt: new Date().toISOString(),
@@ -753,6 +778,57 @@ export const useAppStore = create<AppState>()(
         }));
 
       /**
+       * Save values taken from a response to `sent`, in their scope or, where
+       * that isn't there (no environment, an unsaved request), as runtime.
+       */
+      const keepVariables = (
+        sent: Pick<RequestDraft, "savedId">,
+        environmentId: string | undefined,
+        values: Captured[],
+      ) =>
+        set((s) => {
+          const runtimeVariables = { ...s.runtimeVariables };
+          let { environments, collections } = s;
+          const root = sent.savedId
+            ? (findPath(collections, sent.savedId)?.[0] ?? sent.savedId)
+            : undefined;
+          for (const { name, value, scope, secret } of values) {
+            const upsert = (rows: KeyValue[] = []): KeyValue[] => {
+              const at = rows.findLastIndex((v) => v.enabled && v.key === name);
+              if (at === -1)
+                return [
+                  ...rows,
+                  { id: uid(), key: name, value, enabled: true, secret },
+                ];
+              return rows.map((v, i) =>
+                i === at ? { ...v, value, secret: v.secret || secret } : v,
+              );
+            };
+            const env =
+              scope === "environment" &&
+              environments.some((e) => e.id === environmentId);
+            const collection =
+              scope === "collection" && !!root && !!findNode(collections, root);
+            if (env)
+              environments = environments.map((e) =>
+                e.id === environmentId
+                  ? { ...e, variables: upsert(e.variables) }
+                  : e,
+              );
+            else if (collection)
+              collections = updateNode(collections, root!, (n) =>
+                n.type === "folder"
+                  ? { ...n, variables: upsert(n.variables) }
+                  : n,
+              );
+            // An older runtime value would hide the one just saved.
+            if (env || collection) delete runtimeVariables[name];
+            else runtimeVariables[name] = value;
+          }
+          return { runtimeVariables, environments, collections };
+        });
+
+      /**
        * Send `sent` (its auth already resolved) through the proxy with `env`
        * and `extra` variables: mocks, the cookie jar and assertions included.
        * Rejects when `signal` aborts or the proxy can't be reached.
@@ -763,6 +839,7 @@ export const useAppStore = create<AppState>()(
         extra: Record<string, string>,
         signal?: AbortSignal,
         runScripts = true,
+        onStream?: (partial: ProxyResponse) => void,
       ): Promise<ProxyResult> => {
         if (sent.kind === "grpc") return executeGrpc(sent, env, extra, signal);
         // Read again each time: scripts change variables while sending.
@@ -789,11 +866,13 @@ export const useAppStore = create<AppState>()(
                 })),
             },
             tokens: tokenStore,
+            keepVariables: (values) => keepVariables(sent, env?.id, values),
             cookies: () => get().cookieJar,
             keepCookies: (sources) =>
               set((s) => ({ cookieJar: storeCookies(s.cookieJar, sources) })),
-            transport: async (request) => {
+            transport: async (request, options) => {
               await flushMockSyncs();
+              const live = !!onStream && !!options?.main;
               const withFiles = await attachFileData(request);
               const plan = planMockRequest({
                 url: request.url,
@@ -808,11 +887,16 @@ export const useAppStore = create<AppState>()(
                 body: JSON.stringify({
                   ...withFiles,
                   url: plan.url,
+                  ...(live ? { live: true } : {}),
                   timeoutMs: request.timeoutMs ?? get().defaultTimeoutMs,
                 }),
                 signal,
               });
-              const result = (await res.json()) as ProxyResult;
+              // An error, or anything but a stream, is one JSON value.
+              const result =
+                live && res.headers?.get("content-type")?.includes("ndjson")
+                  ? await readLiveResponse(res, onStream!, signal)
+                  : ((await res.json()) as ProxyResult);
               if (!result.ok || !plan.mock) return { result };
               // A mock answers for the request's own URL.
               return {
@@ -886,6 +970,8 @@ export const useAppStore = create<AppState>()(
         });
         const result = (await res.json()) as ProxyResult;
         if (!result.ok) return result;
+        const captured = captureValues(sent.captures, result);
+        if (captured.length) keepVariables(sent, env?.id, captured);
         const tests = runAssertions(sent.assertions ?? [], result, variables);
         return { ...result, ...(tests.length ? { tests } : {}) };
       };
@@ -907,6 +993,8 @@ export const useAppStore = create<AppState>()(
       };
 
       return {
+        sidebarTab: "collections",
+        setSidebarTab: (sidebarTab) => set({ sidebarTab }),
         sidebarShown: true,
         setSidebarShown: (sidebarShown) => set({ sidebarShown }),
         sidebarDrawerOpen: false,
@@ -1221,6 +1309,63 @@ export const useAppStore = create<AppState>()(
           return result.added;
         },
 
+        saveExample: (name) => {
+          const { result, draft } = get();
+          if (!result?.ok) return;
+          const example = exampleFromResponse(result, name);
+          const add = (d: RequestDraft): RequestDraft => ({
+            ...d,
+            examples: [...(d.examples ?? []), example],
+          });
+          get().updateDraft({ examples: add(draft).examples });
+          // The saved request gets it too, without the draft's other edits.
+          const { savedId } = draft;
+          if (savedId)
+            set((s) => ({
+              collections: updateNode(s.collections, savedId, (n) =>
+                n.type === "request" ? { ...n, request: add(n.request) } : n,
+              ),
+            }));
+        },
+        deleteExample: (requestId, exampleId) => {
+          const drop = (d: RequestDraft): RequestDraft => {
+            const examples = d.examples?.filter((e) => e.id !== exampleId);
+            return { ...d, examples: examples?.length ? examples : undefined };
+          };
+          set((s) => ({
+            ...mapTabDrafts(s, (d) => (d.savedId === requestId ? drop(d) : d)),
+            collections: updateNode(s.collections, requestId, (n) =>
+              n.type === "request" ? { ...n, request: drop(n.request) } : n,
+            ),
+          }));
+        },
+        openExample: (requestId, exampleId) => {
+          const node = findNode(get().collections, requestId);
+          if (node?.type !== "request") return;
+          const example = node.request.examples?.find(
+            (e) => e.id === exampleId,
+          );
+          if (!example) return;
+          requestOpen({ kind: "request", id: requestId });
+          if (!get().sendingIds.includes(get().draft.id))
+            set({ result: exampleResponse(example, node.request.url) });
+        },
+        createMockFromExamples: (folderId) => {
+          const node = findNode(get().collections, folderId);
+          if (node?.type !== "folder") return 0;
+          const routes = routesFromExamples(node);
+          if (!routes.length) return 0;
+          const id = get().addMockServer(node.name);
+          mapServer(id, (m) => ({ ...m, routes }));
+          set({ sidebarTab: "mocks" });
+          return routes.length;
+        },
+
+        setVariableFromResponse: (value) =>
+          keepVariables(get().draft, get().activeEnvironmentId ?? undefined, [
+            value,
+          ]),
+
         compare: null,
         setCompare: (compare) => set({ compare }),
         compareWith: (id) => {
@@ -1490,6 +1635,9 @@ export const useAppStore = create<AppState>()(
               selectActiveEnvironment(get()),
               {},
               controller.signal,
+              true,
+              // An event stream is shown while it is still open (#92).
+              (partial) => set((s) => showResult(s, partial)),
             );
             finish(result);
           } catch (err) {

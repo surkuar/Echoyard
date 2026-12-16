@@ -89,6 +89,17 @@ interface PmItem {
   /** Folder or request variables. */
   variable?: PmKV[];
   event?: PmEvent[];
+  /** Saved examples. */
+  response?: PmResponse[];
+}
+
+interface PmResponse {
+  name?: string;
+  status?: string;
+  code?: number;
+  header?: PmKV[] | string;
+  body?: string;
+  originalRequest?: PmRequest;
 }
 
 export interface PostmanCollection {
@@ -259,6 +270,39 @@ function exportRequest(r: RequestDraft): PmRequest {
   };
 }
 
+function exportExamples(r: RequestDraft): { response?: PmResponse[] } {
+  if (!r.examples?.length) return {};
+  return {
+    response: r.examples.map((e) => ({
+      name: e.name,
+      originalRequest: exportRequest(r),
+      status: e.statusText,
+      code: e.status,
+      header: e.headers.map(([key, value]) => ({ key, value })),
+      body: e.body,
+    })),
+  };
+}
+
+function importExamples(
+  list: PmResponse[] | undefined,
+): Pick<RequestDraft, "examples"> {
+  if (!Array.isArray(list)) return {};
+  const examples = list
+    .filter((x) => x && typeof x.body !== "object")
+    .map((x) => ({
+      id: uid(),
+      name: str(x.name) || "Example",
+      status: Number(x.code) || 200,
+      statusText: str(x.status),
+      headers: Array.isArray(x.header)
+        ? x.header.map((h): [string, string] => [str(h.key), str(h.value)])
+        : [],
+      body: str(x.body),
+    }));
+  return examples.length ? { examples } : {};
+}
+
 /** A folder's or collection's own auth, if it sets one. */
 const ownAuth = (f: CollectionFolder): { auth?: PmAuth } =>
   f.auth && f.auth.type !== "inherit" ? { auth: exportAuth(f.auth) } : {};
@@ -296,6 +340,7 @@ function exportNode(n: CollectionNode): PmItem {
         id: n.id,
         name: n.request.name,
         request: exportRequest(n.request),
+        ...exportExamples(n.request),
         ...ownVariables(n.request.variables),
         ...ownScripts(n.request.scripts),
       };
@@ -618,6 +663,7 @@ function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
     ...importVariables(item.variable),
     ...importScripts(item.event, ctx),
     ...importDocs(req.description, item.description),
+    ...importExamples(item.response),
   });
 }
 

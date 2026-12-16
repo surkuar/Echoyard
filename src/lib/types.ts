@@ -181,12 +181,45 @@ export interface RequestDraft {
   assertions?: Assertion[];
   /** Scripts run before sending and after the response (#47). */
   scripts?: Scripts;
+  /** Variables set from the response after each send (#89). */
+  captures?: Capture[];
+  /** Responses kept with the request (#88). */
+  examples?: ResponseExample[];
   /** Markdown documentation (#93). */
   docs?: string;
   /** Variables for this request alone; they win over every other scope. */
   variables?: KeyValue[];
   /** Id of the collection item this draft was opened from or saved to. */
   savedId?: string;
+}
+
+/** Why an event stream stopped. */
+export type StreamEnd = "closed" | "limit" | "size" | "cancelled" | "error";
+
+/** A saved response of a request. */
+export interface ResponseExample {
+  id: string;
+  name: string;
+  status: number;
+  statusText: string;
+  headers: [string, string][];
+  body: string;
+}
+
+export const CAPTURE_SCOPES = ["runtime", "environment", "collection"] as const;
+
+export type CaptureScope = (typeof CAPTURE_SCOPES)[number];
+
+/** A variable set from a value of the response. */
+export interface Capture {
+  id: string;
+  enabled: boolean;
+  name: string;
+  /** As an assertion's target, e.g. res.body.data.token. */
+  target: string;
+  scope: CaptureScope;
+  /** Unset, it follows the name. */
+  secret?: boolean;
 }
 
 export const ASSERT_OPERATORS = [
@@ -198,6 +231,7 @@ export const ASSERT_OPERATORS = [
   "matches",
   "isDefined",
   "isType",
+  "matchesSchema",
 ] as const;
 export type AssertOperator = (typeof ASSERT_OPERATORS)[number];
 
@@ -238,6 +272,10 @@ export interface ProxyRequest {
       }
     | { type: "binary"; file: ProxyFile };
   timeoutMs?: number;
+  /** Answer an event stream as it arrives (#92), not once it ends. */
+  live?: boolean;
+  /** How long an event stream that isn't live is read for. */
+  streamLimitMs?: number;
   /** Follow 3xx redirects (default true). */
   followRedirects?: boolean;
   /** Don't check the certificate of the request's own origin. */
@@ -287,6 +325,15 @@ export interface ResponseTimings {
 
 /** What /api/proxy returns. */
 export interface ProxyResponse {
+  /** Set for a text/event-stream response. */
+  stream?: {
+    /** When each event arrived, in ms from sending. */
+    times: number[];
+    /** Why it stopped; unset while it is still open. */
+    ended?: StreamEnd;
+  };
+  /** A saved example being shown, not a new response. */
+  example?: string;
   ok: true;
   status: number;
   statusText: string;

@@ -29,7 +29,9 @@ import {
   type ProxyResult,
   type RedirectHop,
   type ResponseCookie,
+  type StreamEnd,
 } from "./types";
+import { isEventStream, type LiveMessage, SseParser } from "./sse";
 
 /**
  * The execution engine: performs a ProxyRequest and reports the status,
@@ -63,7 +65,12 @@ export interface Outcome {
   /** The HTTP status /api/proxy answers with. */
   status: number;
   result: ProxyResult;
+  /** For a live event stream (#92): the rest, as lines of LiveMessage. */
+  live?: ReadableStream<Uint8Array>;
 }
+
+/** How long a stream that isn't live is read for, unless the request says. */
+export const DEFAULT_STREAM_LIMIT_MS = 30_000;
 
 function fail(error: string, started: number, status = 400): Outcome {
   const result: ProxyError = {
@@ -167,11 +174,14 @@ export async function execute(
   cancel?: AbortSignal,
 ): Promise<Outcome> {
   const cleanup: (() => void)[] = [];
+  const release = () => cleanup.splice(0).forEach((done) => done());
+  let outcome: Outcome | undefined;
   try {
-    return await forward(input, cancel, cleanup);
+    outcome = await forward(input, cancel, cleanup, release);
+    return outcome;
   } finally {
-    // The response has been read by now.
-    for (const done of cleanup) done();
+    // The response has been read by now, unless it is still streaming.
+    if (!outcome?.live) release();
   }
 }
 
@@ -179,6 +189,7 @@ async function forward(
   input: ProxyRequest,
   cancel: AbortSignal | undefined,
   cleanup: (() => void)[],
+  release: () => void,
 ): Promise<Outcome> {
   const started = performance.now();
 
@@ -291,10 +302,13 @@ async function forward(
   const follow = input.followRedirects !== false;
   // Stop on the timeout, or when the browser goes away (the user pressed
   // Cancel), so the upstream request isn't left running.
-  const signal = AbortSignal.any([
-    AbortSignal.timeout(timeoutMs),
-    ...(cancel ? [cancel] : []),
-  ]);
+  const timeout = new AbortController();
+  const timer = setTimeout(
+    () => timeout.abort(new DOMException("Timed out", "TimeoutError")),
+    timeoutMs,
+  );
+  cleanup.push(() => clearTimeout(timer));
+  const signal = AbortSignal.any([timeout.signal, ...(cancel ? [cancel] : [])]);
   // The user's own Cookie header; cookies set during redirects are added to it.
   // It's dropped once a redirect leaves the original origin.
   let userCookie = headers.get("cookie");
@@ -434,6 +448,97 @@ async function forward(
   }
 
   const limitBytes = maxResponseBytes();
+  const contentType = upstream.headers.get("content-type") ?? "";
+
+  // Cookies from every hop, oldest first, so a login 302's session shows up.
+  const cookies = [
+    ...challengeCookies,
+    ...redirects.flatMap((r) => r.cookies),
+    ...responseCookies(upstream),
+  ];
+
+  const head = {
+    ok: true,
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: [...upstream.headers.entries()],
+    cookies,
+    contentType,
+    url: url.href,
+    ...(redirects.length ? { redirects } : {}),
+    ...(url.origin === insecureOrigin ? { insecure: true } : {}),
+  } satisfies Partial<ProxyResponse>;
+  const since = () => Math.round(performance.now() - sendStarted);
+  const measured = (sizeBytes: number, ended: StreamEnd | "read") => ({
+    sizeBytes,
+    timeMs: since(),
+    timings: timings(phases, sendStarted, performance.now()),
+    ...(ended === "size" || ended === "read"
+      ? {
+          truncated: { limitBytes, contentLength: contentLength(upstream) },
+        }
+      : {}),
+  });
+
+  if (isEventStream(contentType) && upstream.body) {
+    // The timeout was for the first byte; a stream may stay open.
+    clearTimeout(timer);
+    const source = upstream.body;
+    if (input.live)
+      return {
+        status: 200,
+        result: {
+          ...head,
+          body: "",
+          bodyEncoding: "utf8",
+          sizeBytes: 0,
+          timeMs: since(),
+        },
+        live: liveLines(
+          {
+            ...head,
+            body: "",
+            bodyEncoding: "utf8",
+            sizeBytes: 0,
+            timeMs: since(),
+          },
+          source,
+          limitBytes,
+          since,
+          measured,
+          release,
+        ),
+      };
+    const decoder = new TextDecoder();
+    const parser = new SseParser();
+    const times: number[] = [];
+    let body = "";
+    const limitMs = Math.min(
+      Math.max(input.streamLimitMs ?? DEFAULT_STREAM_LIMIT_MS, 1),
+      MAX_TIMEOUT_MS,
+    );
+    const { size, ended } = await readStream(
+      source.getReader(),
+      limitBytes,
+      limitMs,
+      (bytes) => {
+        const piece = decoder.decode(bytes, { stream: true });
+        body += piece;
+        parser.push(piece).forEach(() => times.push(since()));
+      },
+    );
+    return {
+      status: 200,
+      result: {
+        ...head,
+        body,
+        bodyEncoding: "utf8",
+        ...measured(size, ended),
+        stream: { times, ended },
+      },
+    };
+  }
+
   let read: { bytes: Uint8Array; truncated: boolean };
   try {
     read = await readLimited(upstream, limitBytes);
@@ -445,42 +550,97 @@ async function forward(
     );
   }
   const buf = read.bytes;
-  const ended = performance.now();
-  const timeMs = Math.round(ended - sendStarted);
-
-  const contentType = upstream.headers.get("content-type") ?? "";
   const textual = isTextual(contentType);
 
-  // Cookies from every hop, oldest first, so a login 302's session shows up.
-  const cookies = [
-    ...challengeCookies,
-    ...redirects.flatMap((r) => r.cookies),
-    ...responseCookies(upstream),
-  ];
-
   const result: ProxyResponse = {
-    ok: true,
-    status: upstream.status,
-    statusText: upstream.statusText,
-    headers: [...upstream.headers.entries()],
-    cookies,
+    ...head,
     body: textual
       ? new TextDecoder().decode(buf)
       : Buffer.from(buf).toString("base64"),
     bodyEncoding: textual ? "utf8" : "base64",
-    contentType,
-    sizeBytes: buf.byteLength,
-    ...(read.truncated
-      ? {
-          truncated: { limitBytes, contentLength: contentLength(upstream) },
-        }
-      : {}),
-    timeMs,
-    timings: timings(phases, sendStarted, ended),
-    url: url.href,
-    ...(redirects.length ? { redirects } : {}),
-    ...(url.origin === insecureOrigin ? { insecure: true } : {}),
+    ...measured(buf.byteLength, read.truncated ? "read" : "closed"),
   };
 
   return { status: 200, result };
+}
+
+/**
+ * Pass a stream's chunks to `take` until it closes, breaks, or reaches the
+ * size or time limit.
+ */
+async function readStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  limitBytes: number,
+  limitMs: number | undefined,
+  take: (bytes: Uint8Array) => void,
+): Promise<{ size: number; ended: StreamEnd }> {
+  let size = 0;
+  let late = false;
+  const timer =
+    limitMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          late = true;
+          void reader.cancel().catch(() => {});
+        }, limitMs);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { size, ended: late ? "limit" : "closed" };
+      if (size + value.byteLength > limitBytes) {
+        take(value.subarray(0, limitBytes - size));
+        await reader.cancel().catch(() => {});
+        return { size: limitBytes, ended: "size" };
+      }
+      size += value.byteLength;
+      take(value);
+    }
+  } catch {
+    return { size, ended: late ? "limit" : "error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A live stream as the browser gets it: a JSON message per line. */
+function liveLines(
+  head: ProxyResponse,
+  source: ReadableStream<Uint8Array>,
+  limitBytes: number,
+  since: () => number,
+  measured: (
+    sizeBytes: number,
+    ended: StreamEnd,
+  ) => Pick<ProxyResponse, "sizeBytes" | "timeMs" | "timings" | "truncated">,
+  release: () => void,
+): ReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let gone = false;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      const send = (message: LiveMessage) => {
+        if (!gone)
+          controller.enqueue(encoder.encode(`${JSON.stringify(message)}\n`));
+      };
+      send({ type: "head", result: head });
+      // Not awaited: the lines go out while the stream is read.
+      void readStream(reader, limitBytes, undefined, (bytes) =>
+        send({
+          type: "chunk",
+          text: decoder.decode(bytes, { stream: true }),
+          at: since(),
+        }),
+      ).then(({ size, ended }) => {
+        send({ type: "end", ended, ...measured(size, ended) });
+        release();
+        if (!gone) controller.close();
+      });
+    },
+    cancel() {
+      gone = true;
+      void reader.cancel().catch(() => {});
+    },
+  });
 }

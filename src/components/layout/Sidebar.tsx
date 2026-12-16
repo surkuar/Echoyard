@@ -1,16 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { FolderTree, History, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAppStore } from "@/store/useAppStore";
 import CollectionsPanel from "@/components/sidebar/CollectionsPanel";
 import HistoryPanel from "@/components/sidebar/HistoryPanel";
 import MocksPanel from "@/components/sidebar/MocksPanel";
 
-type Tab = "collections" | "history" | "mocks";
-
 export default function Sidebar() {
-  const [tab, setTab] = useState<Tab>("collections");
+  const tab = useAppStore((s) => s.sidebarTab);
+  const setTab = useAppStore((s) => s.setSidebarTab);
 
   return (
     <aside id="sidebar" className="flex min-w-0 flex-1 flex-col bg-panel">

@@ -124,7 +124,9 @@ export default function AssertionsEditor({ rows, onChange, variables }: Props) {
                             ? "string, number, array…"
                             : r.operator === "matches"
                               ? "/^ok$/i"
-                              : "Value"
+                              : r.operator === "matchesSchema"
+                                ? '{"type": "object"} or {{schema}}'
+                                : "Value"
                         }
                         aria-label={`Assertion expected value ${i + 1}`}
                         list={

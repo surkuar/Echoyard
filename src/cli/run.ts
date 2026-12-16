@@ -36,6 +36,8 @@ export interface RunSettings {
   /** `--var` values; only a data file row wins over them. */
   variables: Record<string, string>;
   timeoutMs?: number;
+  /** How long an event stream is read for. */
+  streamLimitMs?: number;
   insecure: boolean;
   onResult?: (result: RunResult) => void;
   /** Told how many WebSocket requests are left out of the run. */
@@ -159,6 +161,15 @@ export async function run(
           runtime = { ...runtime, ...values };
         },
       },
+      // Nothing is written back to files: a run keeps them in memory.
+      keepVariables: (values) => {
+        for (const { name, value, scope } of values) {
+          if (scope === "environment" && environment) {
+            delete runtime[name];
+            environment = withValues(environment, { [name]: value });
+          } else runtime = { ...runtime, [name]: value };
+        }
+      },
       tokens: {
         get: (key) => tokens.get(key),
         set: (key, token) => tokens.set(key, token),
@@ -180,6 +191,7 @@ export async function run(
         const { result } = await execute({
           ...request,
           timeoutMs: request.timeoutMs ?? settings.timeoutMs,
+          streamLimitMs: settings.streamLimitMs,
           ...(settings.insecure ? { insecure: true } : {}),
         });
         return { result };

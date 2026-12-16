@@ -21,6 +21,8 @@ import {
   Search,
   Send,
   Server,
+  Variable,
+  BookmarkPlus,
 } from "lucide-react";
 import { beautifyXml, reindentJson, prettyJson } from "@/lib/format";
 import {
@@ -48,6 +50,10 @@ import SocketLog from "./SocketLog";
 import { isStreaming } from "@/lib/grpc/request";
 import CodeEditor from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
+import SetVariableDialog, { type PickedValue } from "./SetVariableDialog";
+import SaveExampleDialog from "./SaveExampleDialog";
+import EventLog from "./EventLog";
+import { bodyTarget, variableText } from "@/lib/captures";
 import MockRouteDialog, {
   type MockRouteTarget,
 } from "@/components/mocks/MockRouteDialog";
@@ -96,6 +102,8 @@ function HttpResponse() {
   const sending = useAppStore(selectSending);
   const [tab, setTab] = useState<Tab>("Body");
   const [mockTarget, setMockTarget] = useState<MockRouteTarget | null>(null);
+  const [picked, setPicked] = useState<PickedValue | null>(null);
+  const [savingExample, setSavingExample] = useState(false);
 
   if (!result) {
     return (
@@ -147,7 +155,13 @@ function HttpResponse() {
   const view: Tab = has(tab) ? tab : "Body";
 
   return (
-    <div className={cn("flex h-full flex-col", sending && "opacity-60")}>
+    <div
+      className={cn(
+        "flex h-full flex-col",
+        // An open stream is this response, not an old one.
+        sending && !(result.stream && !result.stream.ended) && "opacity-60",
+      )}
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line px-3">
         <div
           className="flex gap-4 text-sm"
@@ -246,6 +260,18 @@ function HttpResponse() {
             <GitCompareArrows className="h-3.5 w-3.5" />
             Compare with…
           </button>
+          {result.bodyEncoding === "utf8" &&
+            !result.grpc &&
+            result.example === undefined && (
+              <button
+                onClick={() => setSavingExample(true)}
+                className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-fg-soft hover:bg-hover"
+                title="Keep this response with the request"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" />
+                Save as example
+              </button>
+            )}
           {!result.mock && result.bodyEncoding === "utf8" && (
             <button
               hidden={result.grpc}
@@ -259,6 +285,20 @@ function HttpResponse() {
           )}
         </div>
       </div>
+      {result.example !== undefined && (
+        <p
+          role="status"
+          className="border-b border-line bg-sunken px-3 py-1 text-xs text-muted"
+        >
+          Saved example “{result.example}”, not a new response.
+        </p>
+      )}
+      {savingExample && (
+        <SaveExampleDialog
+          suggested={`${result.status} ${result.statusText}`.trim()}
+          onClose={() => setSavingExample(false)}
+        />
+      )}
       {result.savedAt && (
         <SavedNotice savedAt={result.savedAt} cut={result.cutForHistory} />
       )}
@@ -268,11 +308,13 @@ function HttpResponse() {
       />
 
       <div className="min-h-0 flex-1 overflow-hidden">
-        {view === "Body" && (
+        {view === "Body" && result.stream && <EventLog result={result} />}
+        {view === "Body" && !result.stream && (
           // Reset search/collapse state for each new response.
           <BodyView
             key={`${result.url}|${result.timeMs}|${result.sizeBytes}`}
             result={result}
+            onPick={setPicked}
           />
         )}
         {tab === "Headers" && (
@@ -287,6 +329,24 @@ function HttpResponse() {
                     <td className="px-3 py-1.5 font-mono break-all text-muted">
                       {v}
                     </td>
+                    <td className="w-8 px-2 text-right">
+                      <PickButton
+                        label={`Set header ${k} as variable`}
+                        onClick={() =>
+                          setPicked({
+                            target: `res.headers.${k.toLowerCase()}`,
+                            // As the target reads it: repeats joined.
+                            value: result.headers
+                              .filter(
+                                ([n]) => n.toLowerCase() === k.toLowerCase(),
+                              )
+                              .map(([, x]) => x)
+                              .join(", "),
+                            name: k.toLowerCase(),
+                          })
+                        }
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -294,12 +354,17 @@ function HttpResponse() {
             {result.redirects && <RedirectChain result={result} />}
           </div>
         )}
-        {tab === "Cookies" && <CookiesView result={result} />}
+        {tab === "Cookies" && (
+          <CookiesView result={result} onPick={setPicked} />
+        )}
         {view === "Tests" && tests && <TestsView tests={tests} />}
         {view === "Console" && result.logs && (
           <ConsoleView logs={result.logs} />
         )}
       </div>
+      {picked && (
+        <SetVariableDialog picked={picked} onClose={() => setPicked(null)} />
+      )}
     </div>
   );
 }
@@ -421,7 +486,13 @@ function mockFromResponse(result: ProxyResponse): MockRouteTarget {
   };
 }
 
-function BodyView({ result }: { result: ProxyResponse }) {
+function BodyView({
+  result,
+  onPick,
+}: {
+  result: ProxyResponse;
+  onPick: (picked: PickedValue) => void;
+}) {
   const large = !!result.truncated || result.sizeBytes > LARGE_RESPONSE_BYTES;
   // Large bodies open in Raw: CodeMirror only draws what's on screen, while
   // parsing and drawing a tree of a big document can freeze the tab.
@@ -697,6 +768,20 @@ function BodyView({ result }: { result: ProxyResponse }) {
               search={search}
               collapsed={collapsed}
               onToggle={toggle}
+              // A filtered view's paths aren't the body's.
+              onPick={
+                shownData === json.data
+                  ? (keys, value) =>
+                      onPick({
+                        target: bodyTarget(keys),
+                        value: variableText(value),
+                        name: String(
+                          keys.findLast((k) => typeof k === "string") ??
+                            "value",
+                        ),
+                      })
+                  : undefined
+              }
             />
           </div>
         ) : (
@@ -817,7 +902,33 @@ function RedirectChain({ result }: { result: ProxyResponse }) {
   );
 }
 
-function CookiesView({ result }: { result: ProxyResponse }) {
+function PickButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title="Set as variable…"
+      className="rounded p-0.5 text-subtle hover:bg-hover hover:text-brand-600"
+    >
+      <Variable className="h-3.5 w-3.5" />
+    </button>
+  );
+}
+
+function CookiesView({
+  result,
+  onPick,
+}: {
+  result: ProxyResponse;
+  onPick: (picked: PickedValue) => void;
+}) {
   const openCookies = useAppStore((s) => s.openCookieManager);
   const manage = (
     <button
@@ -858,6 +969,7 @@ function CookiesView({ result }: { result: ProxyResponse }) {
                 {h}
               </th>
             ))}
+            <th className="w-8" aria-label="Actions" />
           </tr>
         </thead>
         <tbody>
@@ -871,6 +983,18 @@ function CookiesView({ result }: { result: ProxyResponse }) {
               <td className="px-3 py-1.5">{c.httpOnly ? "✓" : ""}</td>
               <td className="px-3 py-1.5">{c.secure ? "✓" : ""}</td>
               <td className="px-3 py-1.5">{c.sameSite ?? ""}</td>
+              <td className="px-2 py-1.5">
+                <PickButton
+                  label="Set cookie as variable"
+                  onClick={() =>
+                    onPick({
+                      target: `res.cookies.${c.name}`,
+                      value: c.value,
+                      name: c.name,
+                    })
+                  }
+                />
+              </td>
             </tr>
           ))}
         </tbody>

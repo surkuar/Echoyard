@@ -1,6 +1,10 @@
 import { parse, stringify } from "yaml";
 import {
   ASSERT_OPERATORS,
+  CAPTURE_SCOPES,
+  type Capture,
+  type ResponseExample,
+  type CaptureScope,
   GRPC_METHOD_TYPES,
   HTTP_METHODS,
   type Assertion,
@@ -561,6 +565,107 @@ const assertionsFrom = (value: unknown, owner: string): Assertion[] =>
       expected: str(a.value),
     }));
 
+/** A rule Echoyard runs: the other actions in a file are left alone. */
+const isCaptureAction = (a: Doc): boolean =>
+  a.type === "set-variable" &&
+  (a.phase ?? "after-response") === "after-response" &&
+  CAPTURE_SCOPES.includes(obj(a.variable).scope as CaptureScope);
+
+/** Put the captures (#89) in `runtime.actions`; `secret` goes in `meta`. */
+function putCaptures(runtime: Doc, meta: Meta, captures: Capture[]): Doc {
+  const rows = captures.filter((c) => c.name || c.target);
+  const actions = [
+    ...list(runtime.actions).filter((a) => !isCaptureAction(a)),
+    ...rows.map((c) => ({
+      type: "set-variable",
+      phase: "after-response",
+      selector: { expression: c.target, method: "jsonq" },
+      variable: { name: c.name, scope: c.scope },
+      ...opt("disabled", !c.enabled),
+    })),
+  ];
+  const secret = rows.flatMap((c) =>
+    c.secret === undefined ? [] : [[c.name, c.secret] as const],
+  );
+  if (secret.length) meta.secretCaptures = Object.fromEntries(secret);
+  else delete meta.secretCaptures;
+  return put(runtime, "actions", actions.length ? actions : undefined);
+}
+
+function capturesFrom(actions: unknown, meta: Meta, owner: string): Capture[] {
+  const secret = obj(meta.secretCaptures);
+  return list(actions)
+    .filter(isCaptureAction)
+    .map((a, i) => {
+      const name = str(obj(a.variable).name);
+      return {
+        id: `${owner}:c:${i}`,
+        enabled: a.disabled !== true,
+        name,
+        target: str(obj(a.selector).expression),
+        scope: obj(a.variable).scope as CaptureScope,
+        ...(typeof secret[name] === "boolean"
+          ? { secret: secret[name] as boolean }
+          : {}),
+      };
+    });
+}
+
+// Saved examples (#88), in OpenCollection's `examples`.
+
+const exampleBodyType = (headers: [string, string][]): string => {
+  const type = headers.find(([k]) => k.toLowerCase() === "content-type")?.[1];
+  return /json/i.test(type ?? "")
+    ? "json"
+    : /html/i.test(type ?? "")
+      ? "html"
+      : /xml/i.test(type ?? "")
+        ? "xml"
+        : "text";
+};
+
+/** What a file says about an example beyond its answer is kept, by name. */
+function putExamples(doc: Doc, request: RequestDraft): Doc {
+  const before = list(doc.examples);
+  const examples = (request.examples ?? []).map((e) => {
+    const old = before.find((x) => x.name === e.name) ?? {};
+    return {
+      ...old,
+      name: e.name,
+      request: old.request ?? { method: request.method, url: request.url },
+      response: {
+        status: e.status,
+        statusText: e.statusText,
+        headers: e.headers.map(([name, value]) => ({ name, value })),
+        body: { type: exampleBodyType(e.headers), data: e.body },
+      },
+    };
+  });
+  return put(doc, "examples", examples.length ? examples : undefined);
+}
+
+function examplesFrom(value: unknown, owner: string): ResponseExample[] {
+  return list(value).map((x, i) => {
+    const response = obj(x.response);
+    return {
+      id: `${owner}:e:${i}`,
+      name: str(x.name) || `Example ${i + 1}`,
+      status: Number(response.status) || 200,
+      statusText: str(response.statusText),
+      headers: list(response.headers).map((h): [string, string] => [
+        str(h.name),
+        str(h.value),
+      ]),
+      body: str(obj(response.body).data),
+    };
+  });
+}
+
+const examplesField = (value: unknown, owner: string) => {
+  const examples = examplesFrom(value, owner);
+  return examples.length ? { examples } : {};
+};
+
 /** Whether a file describes a request Echoyard can show. */
 export const isRequestDoc = (doc: Doc): boolean =>
   [doc.http, doc.graphql, doc.websocket, doc.grpc].some(isObj);
@@ -647,6 +752,7 @@ function grpcToContent(
     "assertions",
     assertions.length ? assertions : undefined,
   );
+  runtime = putCaptures(runtime, meta, request.captures ?? []);
 
   const rest = { ...existing };
   delete rest.http;
@@ -682,6 +788,7 @@ function grpcFromContent(
   const message = grpcMessage(call.message);
   const variables = variablesFrom(runtime.variables, id);
   const assertions = assertionsFrom(runtime.assertions, id);
+  const captures = capturesFrom(runtime.actions, meta, id);
   return {
     id: `${id}:r`,
     name: str(obj(doc.info).name) || fallbackName,
@@ -699,6 +806,7 @@ function grpcFromContent(
       : {}),
     ...(meta.skipTlsVerify === true ? { skipTlsVerify: true } : {}),
     ...(assertions.length ? { assertions } : {}),
+    ...(captures.length ? { captures } : {}),
     ...(variables.length ? { variables } : {}),
     ...docsFrom(doc.docs),
     savedId: id,
@@ -775,6 +883,7 @@ export function requestToContent(
     "assertions",
     assertions.length ? assertions : undefined,
   );
+  runtime = putCaptures(runtime, meta, request.captures ?? []);
 
   let settings = obj(existing.settings);
   // Only replace values Echoyard reads; "inherit" and the like stay.
@@ -799,6 +908,7 @@ export function requestToContent(
   doc = section(doc, "runtime", runtime);
   doc = section(doc, "settings", settings);
   doc = putDocs(doc, request.docs);
+  doc = putExamples(doc, request);
   return { meta, doc };
 }
 
@@ -860,6 +970,7 @@ export function requestFromContent(
 
   const variables = variablesFrom(runtime.variables, id);
   const assertions = assertionsFrom(runtime.assertions, id);
+  const captures = capturesFrom(runtime.actions, meta, id);
   return {
     id: `${id}:r`,
     name: str(info.name) || fallbackName,
@@ -880,9 +991,11 @@ export function requestFromContent(
     ...(meta.sendCookies === false ? { sendCookies: false } : {}),
     ...(meta.skipTlsVerify === true ? { skipTlsVerify: true } : {}),
     ...(assertions.length ? { assertions } : {}),
+    ...(captures.length ? { captures } : {}),
     ...(variables.length ? { variables } : {}),
     ...scriptsFrom(runtime.scripts),
     ...docsFrom(doc.docs),
+    ...examplesField(doc.examples, id),
     savedId: id,
   };
 }

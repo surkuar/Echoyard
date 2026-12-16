@@ -1,3 +1,6 @@
+import { newAssertion } from "../assertions";
+import { standaloneSchema } from "../jsonSchema";
+import { MAX_EXAMPLE_BODY } from "../examples";
 import { emptyGraphql, graphqlRequestBody, variablesError } from "../graphql";
 import { withEffectiveAuth } from "../auth";
 import type {
@@ -9,6 +12,8 @@ import type {
   KeyValue,
   RawLanguage,
   RequestDraft,
+  Assertion,
+  ResponseExample,
 } from "../types";
 import { splitUrl, urlWithParams } from "../url";
 import { newRequest, uid } from "../utils";
@@ -50,6 +55,11 @@ export interface OpenApiImport {
   /** "OpenAPI 3.1", "Swagger 2.0", ... */
   version: string;
   warnings: string[];
+}
+
+export interface OpenApiOptions {
+  /** Check each response against the schema the document gives it. */
+  schemaAssertions?: boolean;
 }
 
 const METHODS = [
@@ -127,6 +137,108 @@ class Resolver {
     }
     return out;
   }
+}
+
+// ---------- saved examples (#88) ----------
+
+const STATUS_TEXT: Record<number, string> = {
+  200: "OK",
+  201: "Created",
+  202: "Accepted",
+  204: "No Content",
+  400: "Bad Request",
+  401: "Unauthorized",
+  403: "Forbidden",
+  404: "Not Found",
+  409: "Conflict",
+  422: "Unprocessable Content",
+  429: "Too Many Requests",
+  500: "Internal Server Error",
+};
+
+/** The examples the document writes out; none are made up from schemas. */
+function responseExamples(
+  op: Obj,
+  r: Resolver,
+  swagger: boolean,
+): ResponseExample[] {
+  if (!isObj(op.responses)) return [];
+  const out: ResponseExample[] = [];
+  for (const [code, raw] of Object.entries(op.responses)) {
+    const status = Number(code);
+    const response = r.deref<Obj>(raw);
+    if (!status || !isObj(response)) continue;
+    const statusText = STATUS_TEXT[status] ?? "";
+    const add = (type: string, value: unknown, name?: string) => {
+      if (value === undefined) return;
+      const body =
+        typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      if (body.length > MAX_EXAMPLE_BODY) return;
+      out.push({
+        id: uid(),
+        name: name ?? `${status} ${statusText}`.trim(),
+        status,
+        statusText,
+        headers: [["Content-Type", type]],
+        body,
+      });
+    };
+    if (swagger) {
+      // Swagger 2.0: a value per content type.
+      if (isObj(response.examples))
+        for (const [type, value] of Object.entries(response.examples))
+          add(type, value);
+      continue;
+    }
+    if (!isObj(response.content)) continue;
+    for (const [type, rawMedia] of Object.entries(response.content)) {
+      const media = r.deref<Obj>(rawMedia);
+      if (!isObj(media)) continue;
+      if (media.example !== undefined) add(type, media.example);
+      else if (isObj(media.examples))
+        for (const [name, item] of Object.entries(media.examples)) {
+          const example = r.deref<Obj>(item);
+          if (isObj(example)) add(type, example.value, name);
+        }
+    }
+  }
+  return out;
+}
+
+// ---------- schema assertions (#90) ----------
+
+/** Longer ones would make a request unwieldy to edit and save. */
+const MAX_SCHEMA_CHARS = 100_000;
+
+/** A check of the response body against the operation's success schema. */
+function schemaAssertion(
+  op: Obj,
+  r: Resolver,
+  swagger: boolean,
+): Assertion | undefined {
+  if (!isObj(op.responses)) return undefined;
+  const status = Object.keys(op.responses)
+    .sort()
+    .find((s) => /^2(\d\d|XX)$/i.test(s));
+  const response = status ? r.deref<Obj>(op.responses[status]) : undefined;
+  if (!isObj(response)) return undefined;
+  let schema: unknown = response.schema;
+  if (!swagger) {
+    const content = isObj(response.content) ? response.content : {};
+    const type = Object.keys(content).find((t) => /[/+]json\b/i.test(t));
+    const media = type ? r.deref<Obj>(content[type]) : undefined;
+    schema = isObj(media) ? media.schema : undefined;
+  }
+  if (!isObj(schema)) return undefined;
+  const text = JSON.stringify(
+    standaloneSchema(schema, (ref) => r.deref({ $ref: ref })),
+  );
+  if (text.length > MAX_SCHEMA_CHARS) return undefined;
+  return newAssertion({
+    target: "res.body",
+    operator: "matchesSchema",
+    expected: text,
+  });
 }
 
 // ---------- example values from schemas ----------
@@ -512,6 +624,7 @@ function buildOperation(
   r: Resolver,
   warn: (m: string) => void,
   swagger: boolean,
+  options: OpenApiOptions,
 ): Built {
   const METHOD = method.toUpperCase() as HttpMethod;
   const name =
@@ -610,6 +723,10 @@ function buildOperation(
   const url = urlWithParams(`{{baseUrl}}${urlPath}`, query);
   const { auth, variables } = importAuth(doc, op, r, warn);
   const tags = Array.isArray(op.tags) ? op.tags.map(str).filter(Boolean) : [];
+  const examples = responseExamples(op, r, swagger);
+  const assertion = options.schemaAssertions
+    ? schemaAssertion(op, r, swagger)
+    : undefined;
   return {
     request: newRequest({
       name,
@@ -620,6 +737,8 @@ function buildOperation(
       auth,
       body,
       ...docsFrom(op.description),
+      ...(assertion ? { assertions: [assertion] } : {}),
+      ...(examples.length ? { examples } : {}),
     }),
     tag: tags[0],
     pathVars,
@@ -628,7 +747,10 @@ function buildOperation(
 }
 
 /** Parse an OpenAPI 3.x or Swagger 2.0 document. Throws if it isn't one. */
-export function fromOpenApi(json: unknown): OpenApiImport {
+export function fromOpenApi(
+  json: unknown,
+  options: OpenApiOptions = {},
+): OpenApiImport {
   if (!isOpenApi(json))
     throw new Error(
       'This isn\'t an OpenAPI document (expected "openapi" or "swagger").',
@@ -694,6 +816,7 @@ export function fromOpenApi(json: unknown): OpenApiImport {
         r,
         warn,
         swagger,
+        options,
       );
       for (const [k, v] of built.pathVars)
         if (!pathVars.has(k) || (!pathVars.get(k) && v)) pathVars.set(k, v);

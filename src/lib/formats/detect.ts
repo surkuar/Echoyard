@@ -4,7 +4,7 @@ import { type Backup, countNodes, isBackup, parseBackup } from "./backup";
 import { looksLikeCurl, parseCurl } from "./curl";
 import { fromHar, isHar } from "./har";
 import { fromInsomnia, isInsomnia } from "./insomnia";
-import { fromOpenApi, isOpenApi } from "./openapi";
+import { fromOpenApi, isOpenApi, type OpenApiOptions } from "./openapi";
 import { fromPostman } from "./postman";
 import {
   fromPostmanEnvironment,
@@ -119,7 +119,11 @@ export type ImportPlan =
  * Detect and parse an import. Throws an Error with a message fit to show the
  * user when the text is too big, malformed, or in a format not supported.
  */
-export function prepareImport(text: string, filename = ""): ImportPlan {
+export function prepareImport(
+  text: string,
+  filename = "",
+  options: OpenApiOptions = {},
+): ImportPlan {
   if (new Blob([text]).size > MAX_IMPORT_BYTES)
     throw new Error(
       `This is too big to import (the limit is ${MAX_IMPORT_BYTES / 1024 / 1024} MB).`,
@@ -151,7 +155,10 @@ export function prepareImport(text: string, filename = ""): ImportPlan {
         throw new Error(
           "This looks like an OpenAPI document, but it isn't valid JSON or YAML.",
         );
-      const { collection, environment, version, warnings } = fromOpenApi(doc);
+      const { collection, environment, version, warnings } = fromOpenApi(
+        doc,
+        options,
+      );
       return { format, collection, environment, version, warnings };
     }
     case "har": {

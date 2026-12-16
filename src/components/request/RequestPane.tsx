@@ -31,6 +31,7 @@ import { isStreaming } from "@/lib/grpc/request";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
 import AssertionsEditor from "./AssertionsEditor";
+import CapturesEditor from "./CapturesEditor";
 import BodyEditor from "./BodyEditor";
 import CodeDrawer from "./CodeDrawer";
 import SaveDialog from "./SaveDialog";
@@ -295,7 +296,10 @@ export default function RequestPane() {
                 : "Connect"}
           </button>
         ) : sending ? (
+          // Keyed: were the element reused for Send, a cancel that finishes
+          // at once would turn this click into a submit and send again.
           <button
+            key="cancel"
             type="button"
             onClick={cancelSend}
             title="Stop waiting for this request"
@@ -307,6 +311,7 @@ export default function RequestPane() {
           </button>
         ) : (
           <button
+            key="send"
             type="submit"
             disabled={!draft.url.trim()}
             title="Send (Ctrl/⌘+Enter)"
@@ -446,6 +451,17 @@ export default function RequestPane() {
               For this request alone. These override globals, the collection,
               the environment and folders.
             </p>
+            {!socket && (
+              <CapturesEditor
+                key={draft.id}
+                rows={draft.captures ?? []}
+                onChange={(captures) =>
+                  updateDraft({
+                    captures: captures.length ? captures : undefined,
+                  })
+                }
+              />
+            )}
           </div>
         )}
         {tab === "Assertions" && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Variable } from "lucide-react";
 import {
   entries,
   isContainer,
@@ -17,7 +17,11 @@ interface Props {
   /** Paths collapsed by the user. Root is "$". */
   collapsed: Set<string>;
   onToggle: (path: string) => void;
+  /** Offered on each value: keep it as a variable (#89). */
+  onPick?: Pick;
 }
+
+type Pick = (keys: (string | number)[], value: Json) => void;
 
 const PAGE = 200;
 
@@ -74,6 +78,8 @@ function Node({
   collapsed,
   onToggle,
   last,
+  keys,
+  onPick,
 }: {
   name: string | null;
   value: Json;
@@ -83,6 +89,8 @@ function Node({
   collapsed: Set<string>;
   onToggle: (path: string) => void;
   last: boolean;
+  keys: (string | number)[];
+  onPick?: Pick;
 }) {
   const [shown, setShown] = useState(PAGE);
   const label =
@@ -97,13 +105,24 @@ function Node({
       </>
     );
   const comma = last ? null : <span className="text-syn-punct">,</span>;
+  const pick = onPick && (
+    <button
+      onClick={() => onPick(keys, value)}
+      aria-label={`Set ${keys.at(-1) ?? "root"} as variable`}
+      title="Set as variable…"
+      className="ml-1 align-middle text-subtle opacity-0 group-hover/value:opacity-100 hover:text-brand-600 focus:opacity-100"
+    >
+      <Variable className="h-3.5 w-3.5" />
+    </button>
+  );
 
   if (!isContainer(value)) {
     return (
-      <div className="pl-4">
+      <div className="group/value pl-4">
         {label}
         <Primitive value={value} search={search} />
         {comma}
+        {pick}
       </div>
     );
   }
@@ -145,8 +164,11 @@ function Node({
           <ChevronDown className="h-3.5 w-3.5" />
         )}
       </button>
-      {label}
-      <span className="text-syn-punct">{open}</span>
+      <span className="group/value">
+        {label}
+        <span className="text-syn-punct">{open}</span>
+        {pick}
+      </span>
       {isCollapsed ? (
         <>
           <button
@@ -179,6 +201,8 @@ function Node({
                 collapsed={collapsed}
                 onToggle={onToggle}
                 last={i === items.length - 1}
+                keys={[...keys, isArray ? i : k]}
+                onPick={onPick}
               />
             ))}
             {items.length > shown && (
@@ -200,7 +224,13 @@ function Node({
 }
 
 /** Collapsible, searchable JSON viewer. */
-export default function JsonTree({ data, search, collapsed, onToggle }: Props) {
+export default function JsonTree({
+  data,
+  search,
+  collapsed,
+  onToggle,
+  onPick,
+}: Props) {
   const { paths } = useMemo(() => matchingPaths(data, search), [data, search]);
   return (
     <div
@@ -217,6 +247,8 @@ export default function JsonTree({ data, search, collapsed, onToggle }: Props) {
         collapsed={collapsed}
         onToggle={onToggle}
         last
+        keys={[]}
+        onPick={onPick}
       />
     </div>
   );

@@ -9,6 +9,7 @@ import type {
   ProxyResponse,
   TestResult,
 } from "./types";
+import { parseSchema, schemaErrors } from "./jsonSchema";
 import { LosslessNumber, parseJson, type Json } from "./jsonTree";
 import { interpolate, type VariableMap } from "./variables";
 import { uid } from "./utils";
@@ -36,6 +37,7 @@ export const OPERATOR_LABELS: Record<AssertOperator, string> = {
   matches: "matches regex",
   isDefined: "is defined",
   isType: "is of type",
+  matchesSchema: "matches JSON Schema",
 };
 
 export const ASSERT_TYPES = [
@@ -140,6 +142,10 @@ function bodyReader(res: ProxyResponse) {
   };
 }
 
+/** The value of the response that `target` names. */
+export const pickValue = (target: string, res: ProxyResponse): Picked =>
+  pick(target, res, bodyReader(res));
+
 function pick(
   target: string,
   res: ProxyResponse,
@@ -159,6 +165,13 @@ function pick(
       ? { found: true, value: values.join(", ") }
       : { found: false, why: `There is no ${name} header` };
   }
+  if (t.startsWith("cookies.")) {
+    const name = t.slice("cookies.".length);
+    const cookie = res.cookies.find((c) => c.name === name);
+    return cookie
+      ? { found: true, value: cookie.value }
+      : { found: false, why: `There is no ${name} cookie` };
+  }
   if (t === "body") {
     const b = body();
     if (b.ok) return { found: true, value: b.data };
@@ -175,7 +188,7 @@ function pick(
   }
   return {
     found: false,
-    why: `Unknown target "${target}". Use res.status, res.responseTime, res.headers.<name> or res.body.<path>.`,
+    why: `Unknown target "${target}". Use res.status, res.responseTime, res.headers.<name>, res.cookies.<name> or res.body.<path>.`,
   };
 }
 
@@ -276,6 +289,13 @@ function check(
     }
     case "isDefined":
       return [true, got];
+    case "matchesSchema":
+      try {
+        const errors = schemaErrors(actual, parseSchema(expected));
+        return [!errors.length, errors.join("; ") || "Matches the schema"];
+      } catch (err) {
+        return [false, (err as Error).message];
+      }
     case "isType": {
       const want = expected.trim().toLowerCase();
       if (!ASSERT_TYPES.includes(want))
@@ -309,9 +329,11 @@ export function runAssertions(
       const target = interpolate(a.target.trim(), vars);
       const unary = UNARY_OPERATORS.has(a.operator);
       const expected = unary ? "" : interpolate(a.expected, vars);
-      const name = unary
-        ? `${target} ${a.operator}`
-        : `${target} ${a.operator} ${expected}`;
+      // A schema is too long to be part of the name.
+      const name =
+        unary || a.operator === "matchesSchema"
+          ? `${target} ${a.operator}`
+          : `${target} ${a.operator} ${expected}`;
       const picked = pick(target, res, body);
       if (!picked.found)
         return { id: a.id, name, passed: false, message: picked.why };

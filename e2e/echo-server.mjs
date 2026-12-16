@@ -45,6 +45,16 @@ http
     req.on("data", (chunk) => (body += chunk));
     req.on("end", () => {
       const url = new URL(req.url ?? "/", `http://localhost:${port}`);
+      // Events a little apart; with ?hold it stays open (#92).
+      if (url.pathname === "/sse") {
+        res.setHeader("Content-Type", "text/event-stream");
+        res.write('event: greeting\nid: 1\ndata: {"hello":"world"}\n\n');
+        setTimeout(() => {
+          res.write("data: second\n\n");
+          if (!url.searchParams.has("hold")) res.end();
+        }, 300);
+        return;
+      }
       if (url.pathname.startsWith("/oauth/")) return oauth(req, res, url, body);
       const status = Number(url.searchParams.get("status") ?? 200);
       res.statusCode = status;
