@@ -12,6 +12,7 @@ import type {
   RequestDraft,
   ScriptLog,
   TestResult,
+  ResponseTimings,
 } from "./types";
 
 /** A request picked for a run. */
@@ -26,9 +27,9 @@ export interface RunItem {
 
 /** The requests in `folder`, in tree order, all enabled. */
 export function runItems(folder: CollectionFolder): RunItem[] {
-  // A WebSocket has no single response to check.
+  // WebSocket and gRPC requests aren't part of a run.
   const requests = flattenRequests(folder.children).filter(
-    ({ node }) => node.request.kind !== "websocket",
+    ({ node }) => !node.request.kind,
   );
   return requests.map(({ node, path }) => ({
     id: node.id,
@@ -50,6 +51,7 @@ export interface RunResult {
   status?: number;
   statusText?: string;
   timeMs: number;
+  timings?: ResponseTimings;
   sizeBytes?: number;
   error?: string;
   tests: TestResult[];
@@ -158,6 +160,7 @@ function toResult(
     status: result.status,
     statusText: result.statusText,
     sizeBytes: result.sizeBytes,
+    ...(result.timings ? { timings: result.timings } : {}),
     tests,
     passed: tests.every((t) => t.passed),
     response: result,

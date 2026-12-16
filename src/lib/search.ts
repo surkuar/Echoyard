@@ -46,3 +46,31 @@ export function visibleNodeIds(
   nodes.forEach(visit);
   return visible;
 }
+
+/**
+ * How well `text` matches a command palette query: each word must appear, as
+ * is or as letters in order ("gu" finds "Get user"). Higher is better; null
+ * means no match.
+ */
+export function fuzzyScore(text: string, query: string): number | null {
+  const haystack = text.toLowerCase();
+  let total = 0;
+  for (const word of query.toLowerCase().split(/\s+/).filter(Boolean)) {
+    const at = haystack.indexOf(word);
+    if (at !== -1) {
+      const startsWord = at === 0 || /[^a-z0-9]/.test(haystack[at - 1]);
+      total += 100 + (startsWord ? 50 : 0) - Math.min(at, 40);
+      continue;
+    }
+    let from = 0;
+    let gaps = 0;
+    for (const letter of word) {
+      const found = haystack.indexOf(letter, from);
+      if (found === -1) return null;
+      gaps += found - from;
+      from = found + 1;
+    }
+    total += Math.max(1, 60 - gaps);
+  }
+  return total;
+}

@@ -67,8 +67,11 @@ interface PmRequest {
   header?: PmKV[] | string;
   auth?: PmAuth;
   body?: PmBody;
-  description?: string;
+  description?: PmDescription;
 }
+
+/** Postman writes a description as text, or with its type. */
+type PmDescription = string | { content?: string; type?: string };
 
 interface PmEvent {
   listen?: string;
@@ -80,6 +83,7 @@ interface PmItem {
   name?: string;
   item?: PmItem[];
   request?: PmRequest | string;
+  description?: PmDescription;
   /** Folder-level auth, inherited by the folder's requests. */
   auth?: PmAuth;
   /** Folder or request variables. */
@@ -88,7 +92,12 @@ interface PmItem {
 }
 
 export interface PostmanCollection {
-  info: { _postman_id?: string; name: string; schema: string };
+  info: {
+    _postman_id?: string;
+    name: string;
+    schema: string;
+    description?: PmDescription;
+  };
   item: PmItem[];
   auth?: PmAuth;
   variable?: PmKV[];
@@ -246,6 +255,7 @@ function exportRequest(r: RequestDraft): PmRequest {
     // In Postman a request without auth inherits its parent's.
     ...(r.auth.type === "inherit" ? {} : { auth: exportAuth(r.auth) }),
     ...(body ? { body } : {}),
+    ...(r.docs ? { description: r.docs } : {}),
   };
 }
 
@@ -267,12 +277,17 @@ function ownVariables(list: KeyValue[] | undefined): { variable?: PmKV[] } {
   return variable.length ? { variable } : {};
 }
 
+/** A Postman collection has no way to hold a gRPC request. */
+const exportable = (n: CollectionNode) =>
+  n.type === "folder" || n.request.kind !== "grpc";
+
 function exportNode(n: CollectionNode): PmItem {
   return n.type === "folder"
     ? {
         id: n.id,
         name: n.name,
-        item: n.children.map(exportNode),
+        ...(n.docs ? { description: n.docs } : {}),
+        item: n.children.filter(exportable).map(exportNode),
         ...ownAuth(n),
         ...ownVariables(n.variables),
         ...ownScripts(n.scripts),
@@ -292,8 +307,9 @@ export function toPostman(collection: CollectionFolder): PostmanCollection {
       _postman_id: collection.id,
       name: collection.name,
       schema: POSTMAN_SCHEMA,
+      ...(collection.docs ? { description: collection.docs } : {}),
     },
-    item: collection.children.map(exportNode),
+    item: collection.children.filter(exportable).map(exportNode),
     ...ownAuth(collection),
     ...ownVariables(collection.variables),
     ...ownScripts(collection.scripts),
@@ -304,6 +320,17 @@ export function toPostman(collection: CollectionFolder): PostmanCollection {
 
 const str = (v: unknown): string =>
   v === undefined || v === null ? "" : String(v);
+
+/** The first of these descriptions that says something. */
+function importDocs(...found: (PmDescription | undefined)[]): {
+  docs?: string;
+} {
+  for (const d of found) {
+    const text = typeof d === "string" ? d : str(d?.content);
+    if (text) return { docs: text };
+  }
+  return {};
+}
 
 const rows = (list: PmKV[] | undefined): KeyValue[] =>
   (Array.isArray(list) ? list : [])
@@ -590,6 +617,7 @@ function importRequest(item: PmItem, ctx: ImportContext): RequestDraft {
     body: importBody(req.body, warn, name),
     ...importVariables(item.variable),
     ...importScripts(item.event, ctx),
+    ...importDocs(req.description, item.description),
   });
 }
 
@@ -610,6 +638,7 @@ function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
         id: uid(),
         type: "folder",
         name: item.name || "Folder",
+        ...importDocs(item.description),
         children: importItems(item.item, ctx),
         ...auth,
         ...importVariables(item.variable),
@@ -670,6 +699,7 @@ export function fromPostman(json: unknown): ImportResult {
       type: "folder",
       name: str(data.info.name) || "Imported collection",
       children,
+      ...importDocs(data.info.description),
       ...auth,
       ...importVariables(data.variable),
       ...own,

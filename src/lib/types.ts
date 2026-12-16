@@ -137,14 +137,32 @@ export interface ScriptLog {
   text: string;
 }
 
+export const GRPC_METHOD_TYPES = [
+  "unary",
+  "client-streaming",
+  "server-streaming",
+  "bidi-streaming",
+] as const;
+export type GrpcMethodType = (typeof GRPC_METHOD_TYPES)[number];
+
+export interface GrpcConfig {
+  /** A .proto file on the server; "" asks the server by reflection. */
+  protoFile: string;
+  service: string;
+  method: string;
+  methodType: GrpcMethodType;
+}
+
 /** A fully editable request, as shown in the request builder. */
 export interface RequestDraft {
   id: string;
   name: string;
   method: HttpMethod;
-  /** Set for a WebSocket connection (#57) instead of an HTTP request. */
-  kind?: "websocket";
-  /** The WebSocket message being written. */
+  /** Set for a WebSocket (#57) or gRPC (#98) request instead of HTTP. */
+  kind?: "websocket" | "grpc";
+  /** A gRPC request's method; its metadata is `headers`. */
+  grpc?: GrpcConfig;
+  /** The WebSocket or gRPC message being written. */
   message?: string;
   url: string;
   params: KeyValue[];
@@ -163,6 +181,8 @@ export interface RequestDraft {
   assertions?: Assertion[];
   /** Scripts run before sending and after the response (#47). */
   scripts?: Scripts;
+  /** Markdown documentation (#93). */
+  docs?: string;
   /** Variables for this request alone; they win over every other scope. */
   variables?: KeyValue[];
   /** Id of the collection item this draft was opened from or saved to. */
@@ -252,6 +272,19 @@ export interface RedirectHop {
   cookies: ResponseCookie[];
 }
 
+/**
+ * Where a response's time went, in ms (#94). A reused connection has no DNS,
+ * TCP or TLS time.
+ */
+export interface ResponseTimings {
+  dnsMs: number;
+  connectMs: number;
+  tlsMs: number;
+  /** Waiting for the server, redirects included. */
+  waitMs: number;
+  downloadMs: number;
+}
+
 /** What /api/proxy returns. */
 export interface ProxyResponse {
   ok: true;
@@ -269,9 +302,12 @@ export interface ProxyResponse {
    */
   truncated?: { limitBytes: number; contentLength?: number };
   timeMs: number;
+  timings?: ResponseTimings;
   url: string;
   /** Redirects followed before this response, oldest first. */
   redirects?: RedirectHop[];
+  /** A gRPC answer (#98): `status` is its code, 0 meaning OK. */
+  grpc?: boolean;
   /** The server's certificate was not checked. */
   insecure?: boolean;
   /** Set by the app when the request was answered by a mock server. */
@@ -349,6 +385,8 @@ export interface CollectionFolder {
   id: string;
   type: "folder";
   name: string;
+  /** Markdown documentation (#93). */
+  docs?: string;
   children: CollectionNode[];
   /**
    * Auth for requests inside that are set to Inherit. Unset (or Inherit) on
@@ -369,6 +407,7 @@ export interface HistoryEntry {
   request: RequestDraft;
   status?: number;
   timeMs?: number;
+  timings?: ResponseTimings;
   error?: string;
   /** True when a mock server answered. */
   mocked?: boolean;

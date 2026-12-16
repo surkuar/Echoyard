@@ -102,3 +102,42 @@ test("shows the app version next to the name", async ({ page }) => {
     `v${pkg.version}`,
   );
 });
+
+test("native dropdown lists follow the theme (#99)", async ({ page }) => {
+  const option = page
+    .getByLabel("Active environment")
+    .locator("option")
+    .first();
+  // The tokens --ey-raised and --ey-fg, as each theme resolves them.
+  const colors = () =>
+    option.evaluate((el) => {
+      const probe = document.body.appendChild(document.createElement("div"));
+      probe.style.cssText =
+        "background-color: var(--ey-raised); color: var(--ey-fg)";
+      const want = getComputedStyle(probe);
+      const got = getComputedStyle(el);
+      const result = {
+        matches:
+          got.backgroundColor === want.backgroundColor &&
+          got.color === want.color,
+        background: got.backgroundColor,
+      };
+      probe.remove();
+      return result;
+    });
+
+  await page.getByRole("radio", { name: "Light" }).click();
+  const light = await colors();
+  expect(light.matches).toBe(true);
+
+  await page.getByRole("radio", { name: "Dark" }).click();
+  const dark = await colors();
+  expect(dark.matches).toBe(true);
+  expect(dark.background).not.toBe(light.background);
+
+  await page.getByRole("radio", { name: /Auto/ }).click();
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(colors).toEqual(light);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect.poll(colors).toEqual(dark);
+});

@@ -6,6 +6,7 @@ import FilterInput from "@/components/ui/FilterInput";
 import { visibleNodeIds } from "@/lib/search";
 import { useState } from "react";
 import {
+  BookText,
   Braces,
   FolderTree,
   ChevronDown,
@@ -27,7 +28,13 @@ import {
 import { buildProxyRequest } from "@/lib/buildProxyRequest";
 import { toCurl } from "@/lib/codegen";
 import { stringify as toYaml } from "yaml";
-import { downloadJson, downloadText, safeFilename } from "@/lib/download";
+import {
+  downloadJson,
+  downloadText,
+  safeFilename,
+  downloadBlob,
+} from "@/lib/download";
+import { docsToHtml } from "@/lib/docsExport";
 import { toOpenApi } from "@/lib/formats/openapi";
 import { toPostman } from "@/lib/formats/postman";
 import type { CollectionFolder, CollectionNode, KeyValue } from "@/lib/types";
@@ -225,6 +232,12 @@ function TreeNode({
             onSelect: () => useAppStore.getState().editFolderVariables(node.id),
           },
           {
+            label: "Docs…",
+            title: `Write documentation for this ${isRoot ? "collection" : "folder"}`,
+            icon: <BookText className="h-3.5 w-3.5" />,
+            onSelect: () => useAppStore.getState().editFolderDocs(node.id),
+          },
+          {
             label: "Run…",
             title: `Send every request in this ${isRoot ? "collection" : "folder"} in order, and check their assertions`,
             icon: <Play className="h-3.5 w-3.5" />,
@@ -232,7 +245,7 @@ function TreeNode({
           },
         ]
       : []),
-    ...(isFolder || node.request.kind === "websocket"
+    ...(isFolder || node.request.kind
       ? []
       : [
           {
@@ -278,6 +291,19 @@ function TreeNode({
               downloadJson(
                 `${safeFilename(name)}.postman_collection.json`,
                 toPostman(node as CollectionFolder),
+              ),
+          },
+          {
+            label: "Export docs (HTML)",
+            title:
+              "Download these docs, with each request's method and URL, as one web page",
+            icon: <Download className="h-3.5 w-3.5" />,
+            onSelect: () =>
+              downloadBlob(
+                `${safeFilename(name)}.docs.html`,
+                new Blob([docsToHtml(node as CollectionFolder)], {
+                  type: "text/html",
+                }),
               ),
           },
           ...(["yaml", "json"] as const).map((format) => ({

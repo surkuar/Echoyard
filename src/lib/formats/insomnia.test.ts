@@ -125,7 +125,7 @@ describe("Insomnia v4 export", () => {
       '"Upload": auth type "oauth2" isn\'t supported, so it was set to No Auth.',
       '"Binary": method PROPFIND isn\'t supported, so it was changed to GET.',
       '"Binary": the file body was left out.',
-      "1 gRPC or WebSocket request(s) were skipped, because they aren't supported.",
+      "1 WebSocket request(s) were skipped, because they aren't supported.",
       "1 folder environment(s) were left out; only workspace environments are imported.",
       "The design document (API spec) was left out. Import it on its own as an OpenAPI file.",
       "1 value(s) use Insomnia template tags ({% ... %}), which were kept as text. Replace them with values or {{variables}}.",

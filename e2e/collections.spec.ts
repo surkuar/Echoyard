@@ -217,7 +217,7 @@ test("history records sent requests and reopens them", async ({ page }) => {
 
   await page.getByRole("tab", { name: "History" }).click();
   const history = page.getByLabel("History");
-  await expect(history.getByRole("button")).toHaveCount(4); // 2 entries + 2 delete buttons
+  await expect(history.getByRole("button")).toHaveCount(6); // 2 entries, each with compare and delete
   await expect(history.getByRole("button").first()).toContainText("DEL");
   await expect(history.getByRole("button").first()).toContainText("404");
 

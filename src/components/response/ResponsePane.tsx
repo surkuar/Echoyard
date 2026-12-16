@@ -13,6 +13,8 @@ import {
   Copy,
   CornerDownRight,
   Download,
+  Filter,
+  GitCompareArrows,
   HardDrive,
   History,
   Loader2,
@@ -27,6 +29,8 @@ import {
   parseJson,
   type Json,
 } from "@/lib/jsonTree";
+import { queryJson, stringifyJson } from "@/lib/jsonPath";
+import { recallFilter, rememberFilter } from "@/lib/filterMemory";
 import type {
   ProxyResponse,
   RawLanguage,
@@ -35,11 +39,13 @@ import type {
 } from "@/lib/types";
 import { cn, formatBytes, statusColor } from "@/lib/utils";
 import {
+  CURRENT_RESPONSE,
   selectActiveEnvironment,
   selectSending,
   useAppStore,
 } from "@/store/useAppStore";
 import SocketLog from "./SocketLog";
+import { isStreaming } from "@/lib/grpc/request";
 import CodeEditor from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
 import MockRouteDialog, {
@@ -79,7 +85,9 @@ function languageOf(contentType: string): RawLanguage {
 
 /** The response to the open request, or its WebSocket log. */
 export default function ResponsePane() {
-  const socket = useAppStore((s) => s.draft.kind === "websocket");
+  const socket = useAppStore(
+    (s) => s.draft.kind === "websocket" || isStreaming(s.draft),
+  );
   return socket ? <SocketLog /> : <HttpResponse />;
 }
 
@@ -131,7 +139,11 @@ function HttpResponse() {
   const passed = tests?.filter((t) => t.passed).length ?? 0;
   // A tab this response has nothing for gives way to its body.
   const has = (t: Tab) =>
-    t === "Tests" ? !!tests : t === "Console" ? !!result.logs : true;
+    t === "Tests"
+      ? !!tests
+      : t === "Console"
+        ? !!result.logs
+        : t !== "Cookies" || !result.grpc;
   const view: Tab = has(tab) ? tab : "Body";
 
   return (
@@ -210,18 +222,15 @@ function HttpResponse() {
           <span
             className={cn(
               "tabular rounded-full px-2.5 py-0.5 font-semibold ring-1 ring-inset",
-              statusColor(result.status),
+              // A gRPC code of 0 is success, any other a failure.
+              statusColor(
+                result.grpc ? (result.status ? 500 : 200) : result.status,
+              ),
             )}
           >
             {result.status} {result.statusText}
           </span>
-          <span
-            className="tabular flex items-center gap-1 text-muted"
-            title="Response time"
-          >
-            <Clock className="h-3.5 w-3.5" />
-            {result.timeMs} ms
-          </span>
+          <ResponseTime result={result} />
           <span
             className="tabular flex items-center gap-1 text-muted"
             title="Response size"
@@ -229,8 +238,17 @@ function HttpResponse() {
             <HardDrive className="h-3.5 w-3.5" />
             {formatBytes(result.sizeBytes)}
           </span>
+          <button
+            onClick={() => useAppStore.getState().compareWith(CURRENT_RESPONSE)}
+            className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-fg-soft hover:bg-hover"
+            title="Compare this response with another one"
+          >
+            <GitCompareArrows className="h-3.5 w-3.5" />
+            Compare with…
+          </button>
           {!result.mock && result.bodyEncoding === "utf8" && (
             <button
+              hidden={result.grpc}
               onClick={() => setMockTarget(mockFromResponse(result))}
               className="flex items-center gap-1 rounded border border-line-strong px-1.5 py-0.5 text-fg-soft hover:bg-hover"
               title="Create a mock route that returns this response"
@@ -283,6 +301,66 @@ function HttpResponse() {
         )}
       </div>
     </div>
+  );
+}
+
+const PHASES = [
+  ["dnsMs", "DNS lookup", "bg-sky-500"],
+  ["connectMs", "TCP connect", "bg-emerald-500"],
+  ["tlsMs", "TLS handshake", "bg-violet-500"],
+  ["waitMs", "Waiting (TTFB)", "bg-amber-500"],
+  ["downloadMs", "Download", "bg-brand-500"],
+] as const;
+
+/** The total time; hovering or focusing it shows where it went (#94). */
+function ResponseTime({ result }: { result: ProxyResponse }) {
+  const t = result.timings;
+  // Each bar starts where the one before it ended.
+  const total = t
+    ? Math.max(
+        1,
+        PHASES.reduce((sum, [key]) => sum + t[key], 0),
+      )
+    : 1;
+  return (
+    <span
+      className="group tabular relative flex items-center gap-1 text-muted"
+      tabIndex={t ? 0 : undefined}
+      title={t ? undefined : "Response time"}
+      aria-describedby={t ? "response-timings" : undefined}
+    >
+      <Clock className="h-3.5 w-3.5" />
+      {result.timeMs} ms
+      {t && (
+        <span
+          id="response-timings"
+          role="tooltip"
+          className="invisible absolute top-full right-0 z-30 mt-1 w-72 rounded-md border border-line bg-raised p-2.5 text-xs text-fg-soft shadow-float group-hover:visible group-focus:visible"
+        >
+          {PHASES.map(([key, label, color], i) => {
+            const before = PHASES.slice(0, i).reduce(
+              (sum, [k]) => sum + t[k],
+              0,
+            );
+            return (
+              <span key={key} className="flex items-center gap-2 py-0.5">
+                <span className="w-24 shrink-0">{label}</span>
+                <span className="relative h-2 flex-1 rounded-sm bg-hover">
+                  <span
+                    className={cn("absolute inset-y-0 rounded-sm", color)}
+                    style={{
+                      left: `${(before / total) * 100}%`,
+                      width: `${(t[key] / total) * 100}%`,
+                    }}
+                  />
+                </span>
+                <span className="w-14 shrink-0 text-right">{t[key]} ms</span>
+              </span>
+            );
+          })}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -353,6 +431,10 @@ function BodyView({ result }: { result: ProxyResponse }) {
   // null until the user expands or collapses something: then the default.
   const [collapsedByUser, setCollapsed] = useState<Set<string> | null>(null);
 
+  const requestId = useAppStore((s) => s.draft.savedId ?? s.draft.id);
+  const [filter, setFilter] = useState(() => recallFilter(requestId));
+  const [resultCopied, setResultCopied] = useState(false);
+
   const binary = result.bodyEncoding === "base64";
   const language = languageOf(result.contentType);
   const preview = previewKind(result.contentType);
@@ -373,14 +455,33 @@ function BodyView({ result }: { result: ProxyResponse }) {
     }
   }, [result.body, binary, wantPretty]);
 
+  // What the JSONPath filter picks out, or why it can't.
+  const filtered = useMemo<{ data?: Json[]; error?: string }>(() => {
+    const path = filter.trim();
+    if (!json.ok || !path) return {};
+    try {
+      return { data: queryJson(json.data, path) };
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+  }, [json, filter]);
+  /** The document the tree shows: the filter's matches, when it has any. */
+  const shownData: Json = json.ok ? (filtered.data ?? json.data) : null;
+
+  const changeFilter = (value: string) => {
+    setFilter(value);
+    setCollapsed(null);
+    rememberFilter(requestId, value);
+  };
+
   // A big tree starts with everything below the top level collapsed.
   const defaultCollapsed = useMemo(() => {
     if (!json.ok) return new Set<string>();
-    const paths = containerPaths(json.data);
+    const paths = containerPaths(shownData);
     return paths.length > AUTO_COLLAPSE_NODES
       ? new Set(paths.filter((p) => p !== "$"))
       : new Set<string>();
-  }, [json]);
+  }, [json, shownData]);
   const collapsed = collapsedByUser ?? defaultCollapsed;
 
   const pretty = useMemo(() => {
@@ -393,8 +494,8 @@ function BodyView({ result }: { result: ProxyResponse }) {
   }, [wantPretty, json, language, result.body]);
 
   const matchCount = useMemo(
-    () => (json.ok && search ? matchingPaths(json.data, search).count : 0),
-    [json, search],
+    () => (json.ok && search ? matchingPaths(shownData, search).count : 0),
+    [json, shownData, search],
   );
 
   const iconButton = "rounded p-1 text-muted hover:bg-hover hover:text-fg";
@@ -459,8 +560,49 @@ function BodyView({ result }: { result: ProxyResponse }) {
 
   const showTree = view === "pretty" && json.ok;
 
+  const copyResult = async () => {
+    await navigator.clipboard.writeText(stringifyJson(filtered.data!));
+    setResultCopied(true);
+    setTimeout(() => setResultCopied(false), 1500);
+  };
+
   return (
     <div className="flex h-full flex-col">
+      {showTree && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line-faint px-3 py-1.5 text-xs">
+          <label className="flex min-w-48 flex-1 items-center gap-1.5 rounded-md border border-line px-2 py-0.5 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
+            <Filter className="h-3.5 w-3.5 shrink-0 text-subtle" />
+            <input
+              value={filter}
+              onChange={(e) => changeFilter(e.target.value)}
+              placeholder="Filter with JSONPath, e.g. $.items[?(@.active)].id"
+              aria-label="Filter response with JSONPath"
+              aria-invalid={!!filtered.error}
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent font-mono outline-none"
+            />
+          </label>
+          {filtered.error && (
+            <span role="alert" className="text-rose-600 dark:text-rose-400">
+              {filtered.error}
+            </span>
+          )}
+          {filtered.data && (
+            <>
+              <span className="text-muted" aria-live="polite">
+                {filtered.data.length}{" "}
+                {filtered.data.length === 1 ? "result" : "results"}
+              </span>
+              <button
+                onClick={copyResult}
+                className="rounded border border-line-strong px-1.5 py-0.5 text-fg-soft hover:bg-hover"
+              >
+                {resultCopied ? "Copied" : "Copy result"}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div className="flex items-center gap-2 border-b border-line-faint px-3 py-1.5">
         <div className="flex rounded-md bg-hover p-0.5 text-xs">
           {views.map((v) => (
@@ -508,11 +650,7 @@ function BodyView({ result }: { result: ProxyResponse }) {
             <button
               onClick={() =>
                 setCollapsed(
-                  new Set(
-                    json.ok
-                      ? containerPaths(json.data).filter((p) => p !== "$")
-                      : [],
-                  ),
+                  new Set(containerPaths(shownData).filter((p) => p !== "$")),
                 )
               }
               className={iconButton}
@@ -555,7 +693,7 @@ function BodyView({ result }: { result: ProxyResponse }) {
         ) : showTree ? (
           <div className="p-3">
             <JsonTree
-              data={json.data}
+              data={shownData}
               search={search}
               collapsed={collapsed}
               onToggle={toggle}

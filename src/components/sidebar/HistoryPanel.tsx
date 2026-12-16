@@ -3,9 +3,9 @@
 import EmptyState from "@/components/ui/EmptyState";
 import FilterInput from "@/components/ui/FilterInput";
 import { useState } from "react";
-import { Download, History, Trash2 } from "lucide-react";
+import { Download, GitCompareArrows, History, Trash2 } from "lucide-react";
 import type { HistoryEntry } from "@/lib/types";
-import { cn, METHOD_COLORS } from "@/lib/utils";
+import { cn, methodBadge } from "@/lib/utils";
 import { downloadJson } from "@/lib/download";
 import { harFilename, toHar } from "@/lib/formats/har";
 import { layeredVariableMap, variableLayers } from "@/lib/variables";
@@ -28,6 +28,9 @@ function dayLabel(iso: string, now = new Date()): string {
 
 function statusClass(e: HistoryEntry): string {
   if (e.error || e.status === undefined) return "text-rose-500";
+  // A gRPC code: 0 is success.
+  if (e.request.kind === "grpc")
+    return e.status ? "text-rose-500" : "text-emerald-500";
   if (e.status >= 500) return "text-rose-500";
   if (e.status >= 400) return "text-orange-500";
   if (e.status >= 300) return "text-sky-500";
@@ -153,10 +156,10 @@ export default function HistoryPanel() {
                     <span
                       className={cn(
                         "w-12 shrink-0 font-mono text-[10px] font-bold",
-                        METHOD_COLORS[h.request.method],
+                        methodBadge(h.request).color,
                       )}
                     >
-                      {h.request.method === "DELETE" ? "DEL" : h.request.method}
+                      {methodBadge(h.request).label}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-mono">
@@ -187,6 +190,19 @@ export default function HistoryPanel() {
                         </time>
                       </span>
                     </span>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useAppStore.getState().compareWith(h.id);
+                        useAppStore.getState().setSidebarDrawerOpen(false);
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                      aria-label="Compare with…"
+                      title="Compare with…"
+                      className="shrink-0 rounded p-0.5 text-subtle opacity-0 group-hover:opacity-100 hover:text-fg focus:opacity-100"
+                    >
+                      <GitCompareArrows className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();

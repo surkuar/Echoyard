@@ -22,6 +22,8 @@ import ResponsePane from "@/components/response/ResponsePane";
 import FolderSettingsDialog from "@/components/sidebar/FolderSettingsDialog";
 import CookieJarDialog from "@/components/cookies/CookieJarDialog";
 import CollectionRunner from "@/components/runner/CollectionRunner";
+import Shortcuts from "./Shortcuts";
+import CompareDialog from "@/components/response/CompareDialog";
 
 /** The 3-pane workspace: sidebar | (request builder / response viewer). */
 export default function Workspace() {
@@ -194,6 +196,8 @@ export default function Workspace() {
       <FolderSettingsDialog />
       <CookieJarDialog />
       <CollectionRunner />
+      <CompareDialog />
+      <Shortcuts />
     </div>
   );
 }

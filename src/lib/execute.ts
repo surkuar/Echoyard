@@ -2,6 +2,7 @@ import { fetch as undiciFetch } from "undici";
 import { createConnections, SettingsError } from "./connections";
 import { changesConnections } from "./networkSettings";
 import { loadSettings } from "./settingsStore";
+import { newTimingRecord, timed, timings } from "./timing";
 import {
   DEFAULT_MAX_RESPONSE_BYTES,
   DEFAULT_TIMEOUT_MS,
@@ -113,7 +114,7 @@ function failureReason(err: unknown, timeoutMs: number): string {
 }
 
 /** The size limit: ECHOYARD_MAX_RESPONSE_MB, else the default. */
-function maxResponseBytes(): number {
+export function maxResponseBytes(): number {
   const mb = Number(process.env.ECHOYARD_MAX_RESPONSE_MB);
   return Number.isFinite(mb) && mb > 0
     ? Math.floor(mb * 1024 * 1024)
@@ -303,6 +304,7 @@ async function forward(
   let method: HttpMethod = input.method;
 
   const sendStarted = performance.now();
+  const phases = newTimingRecord();
   let upstream: Response;
   // Cleared once a redirect leaves the original origin.
   let authHere = auth;
@@ -359,7 +361,7 @@ async function forward(
   // of each 3xx response aren't lost.
   for (;;) {
     try {
-      upstream = await sendWithAuth();
+      upstream = await timed(phases, sendWithAuth);
     } catch (err) {
       if (err instanceof SettingsError) return fail(err.message, sendStarted);
       return fail(
@@ -443,7 +445,8 @@ async function forward(
     );
   }
   const buf = read.bytes;
-  const timeMs = Math.round(performance.now() - sendStarted);
+  const ended = performance.now();
+  const timeMs = Math.round(ended - sendStarted);
 
   const contentType = upstream.headers.get("content-type") ?? "";
   const textual = isTextual(contentType);
@@ -473,6 +476,7 @@ async function forward(
         }
       : {}),
     timeMs,
+    timings: timings(phases, sendStarted, ended),
     url: url.href,
     ...(redirects.length ? { redirects } : {}),
     ...(url.origin === insecureOrigin ? { insecure: true } : {}),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Check,
   Code2,
@@ -22,9 +22,12 @@ import { cn, METHOD_COLORS, methodBadge } from "@/lib/utils";
 import { useVariables } from "@/components/ui/useVariables";
 import { MAX_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import { selectSending, useAppStore } from "@/store/useAppStore";
+import DocsEditor from "@/components/ui/DocsEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import { useSocketStore } from "@/store/useSocketStore";
 import MessageEditor from "./MessageEditor";
+import GrpcEditor from "./GrpcEditor";
+import { isStreaming } from "@/lib/grpc/request";
 import VariableInput from "@/components/ui/VariableInput";
 import AuthEditor from "./AuthEditor";
 import AssertionsEditor from "./AssertionsEditor";
@@ -45,14 +48,17 @@ const TABS = [
   "Assertions",
   "Scripts",
   "Settings",
+  "Docs",
 ] as const;
 type Tab = (typeof TABS)[number];
 
-/** The method selector's entry for a WebSocket. */
+/** The method selector's entries for a WebSocket and gRPC. */
 const SOCKET = "WEBSOCKET";
+const GRPC = "GRPC";
 /** Tabs that only one kind of request has. */
 const HTTP_ONLY: Tab[] = ["Body", "Assertions", "Scripts"];
 const SOCKET_ONLY: Tab[] = ["Message"];
+const NOT_GRPC: Tab[] = ["Params", "Body", "Scripts"];
 
 export default function RequestPane() {
   const draft = useAppStore((s) => s.draft);
@@ -66,11 +72,19 @@ export default function RequestPane() {
   const sending = useAppStore(selectSending);
   const [chosenTab, setTab] = useState<Tab>("Params");
   const socket = draft.kind === "websocket";
-  const hidden = socket ? HTTP_ONLY : SOCKET_ONLY;
+  const grpc = draft.kind === "grpc";
+  const streaming = isStreaming(draft);
+  /** Held open with a message log, rather than sent once. */
+  const live = socket || streaming;
+  const hidden: Tab[] = socket
+    ? HTTP_ONLY
+    : grpc
+      ? [...NOT_GRPC, ...(streaming ? (["Assertions"] as const) : [])]
+      : SOCKET_ONLY;
   // A tab the other kind of request had gives way to this kind's own.
   const tab = !hidden.includes(chosenTab)
     ? chosenTab
-    : socket
+    : socket || grpc
       ? "Message"
       : "Body";
   const socketStatus = useSocketStore((s) => s.sessions[draft.id]?.status);
@@ -114,6 +128,25 @@ export default function RequestPane() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Ctrl/Cmd+Enter sends from anywhere in the request pane. It listens in the
+  // capture phase, so the editors don't get to add a line first.
+  const paneRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      // In a WebSocket's message editor it already sends the message.
+      if (live || document.querySelector("dialog[open]")) return;
+      const target = e.target as Node;
+      if (target !== document.body && !paneRef.current?.contains(target))
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat && draft.url.trim() && !sending) void send();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const vars = useVariables();
 
   const badge = (t: Tab): string | number | null => {
@@ -135,6 +168,7 @@ export default function RequestPane() {
         null
       );
     if (t === "Scripts") return draft.scripts ? "•" : null;
+    if (t === "Docs") return draft.docs ? "•" : null;
     if (t === "Settings")
       return draft.followRedirects === false ||
         draft.timeoutMs ||
@@ -146,7 +180,7 @@ export default function RequestPane() {
   };
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={paneRef} className="flex h-full flex-col">
       <RequestTabs />
       <div className="flex items-center gap-2 px-3 pt-2 text-sm">
         <input
@@ -181,19 +215,33 @@ export default function RequestPane() {
         className="flex gap-2 px-3 pt-1.5 pb-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!socket) void send();
+          if (!live) void send();
           else if (connected) disconnect(draft.id);
           else void connect(draft);
         }}
       >
         <div className="flex min-w-0 flex-1 rounded-md border border-line-strong focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20">
           <select
-            value={socket ? SOCKET : draft.method}
+            value={socket ? SOCKET : grpc ? GRPC : draft.method}
             onChange={(e) =>
               updateDraft(
                 e.target.value === SOCKET
                   ? { kind: "websocket", method: "GET" }
-                  : { kind: undefined, method: e.target.value as HttpMethod },
+                  : e.target.value === GRPC
+                    ? {
+                        kind: "grpc",
+                        method: "POST",
+                        grpc: draft.grpc ?? {
+                          protoFile: "",
+                          service: "",
+                          method: "",
+                          methodType: "unary",
+                        },
+                      }
+                    : {
+                        kind: undefined,
+                        method: e.target.value as HttpMethod,
+                      },
               )
             }
             aria-label="HTTP method"
@@ -210,6 +258,9 @@ export default function RequestPane() {
             <option value={SOCKET} className="text-indigo-600">
               WebSocket
             </option>
+            <option value={GRPC} className="text-cyan-600">
+              gRPC
+            </option>
           </select>
           <VariableInput
             value={draft.url}
@@ -219,7 +270,7 @@ export default function RequestPane() {
             aria-label="Request URL"
           />
         </div>
-        {socket ? (
+        {live ? (
           <button
             type="submit"
             disabled={!draft.url.trim()}
@@ -235,7 +286,13 @@ export default function RequestPane() {
             ) : (
               <Plug className="h-4 w-4" />
             )}
-            {connected ? "Disconnect" : "Connect"}
+            {connected
+              ? grpc
+                ? "Cancel"
+                : "Disconnect"
+              : grpc
+                ? "Start"
+                : "Connect"}
           </button>
         ) : sending ? (
           <button
@@ -252,6 +309,7 @@ export default function RequestPane() {
           <button
             type="submit"
             disabled={!draft.url.trim()}
+            title="Send (Ctrl/⌘+Enter)"
             className="flex w-[5.75rem] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
           >
             <Send className="h-4 w-4" />
@@ -275,7 +333,7 @@ export default function RequestPane() {
             {savedFlash ? "Saved" : "Save"}
           </span>
         </button>
-        {!socket && (
+        {!socket && !grpc && (
           <button
             type="button"
             onClick={() => setCodeOpen((o) => !o)}
@@ -296,7 +354,7 @@ export default function RequestPane() {
       {saving && <SaveDialog open onClose={() => setSaving(false)} />}
       <UnsavedChangesDialog />
       <CodeDrawer
-        open={codeOpen && !socket}
+        open={codeOpen && !socket && !grpc}
         onClose={() => setCodeOpen(false)}
       />
 
@@ -320,7 +378,7 @@ export default function RequestPane() {
                   : "text-muted hover:text-fg",
               )}
             >
-              {t}
+              {grpc && t === "Headers" ? "Metadata" : t}
               {b !== null && (
                 <span
                   className={cn(
@@ -355,7 +413,7 @@ export default function RequestPane() {
         {tab === "Headers" && (
           <KeyValueEditor
             variables={vars}
-            label="Headers"
+            label={grpc ? "Metadata" : "Headers"}
             rows={draft.headers}
             onChange={(headers) => updateDraft({ headers })}
             keyPlaceholder="Header"
@@ -364,7 +422,12 @@ export default function RequestPane() {
           />
         )}
         {tab === "Body" && <BodyEditor />}
-        {tab === "Message" && <MessageEditor variables={vars} />}
+        {tab === "Message" &&
+          (grpc ? (
+            <GrpcEditor variables={vars} />
+          ) : (
+            <MessageEditor variables={vars} />
+          ))}
         {tab === "Variables" && (
           <div className="flex flex-col gap-2">
             <KeyValueEditor
@@ -404,43 +467,54 @@ export default function RequestPane() {
             }
           />
         )}
+        {tab === "Docs" && (
+          <DocsEditor
+            key={draft.id}
+            value={draft.docs ?? ""}
+            onChange={(docs) => updateDraft({ docs: docs || undefined })}
+          />
+        )}
         {tab === "Settings" && (
           <div className="flex max-w-xl flex-col gap-1 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.followRedirects !== false}
-                onChange={(e) =>
-                  updateDraft({
-                    followRedirects: e.target.checked ? undefined : false,
-                  })
-                }
-                className="accent-brand-500"
-              />
-              Follow redirects
-            </label>
-            <p className="pl-6 text-xs text-muted">
-              When off, a 3xx response is shown as is, with its Location and
-              cookies. When on, cookies set along the way are still listed.
-            </p>
-            <label className="mt-4 flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={draft.sendCookies !== false}
-                onChange={(e) =>
-                  updateDraft({
-                    sendCookies: e.target.checked ? undefined : false,
-                  })
-                }
-                className="accent-brand-500"
-              />
-              Send cookies from the cookie jar
-            </label>
-            <p className="pl-6 text-xs text-muted">
-              Cookies that earlier responses set for this domain and path are
-              added as a Cookie header, unless this request sets its own.
-              Cookies this response sets are always kept.
-            </p>
+            {!grpc && (
+              <>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draft.followRedirects !== false}
+                    onChange={(e) =>
+                      updateDraft({
+                        followRedirects: e.target.checked ? undefined : false,
+                      })
+                    }
+                    className="accent-brand-500"
+                  />
+                  Follow redirects
+                </label>
+                <p className="pl-6 text-xs text-muted">
+                  When off, a 3xx response is shown as is, with its Location and
+                  cookies. When on, cookies set along the way are still listed.
+                </p>
+                <label className="mt-4 flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={draft.sendCookies !== false}
+                    onChange={(e) =>
+                      updateDraft({
+                        sendCookies: e.target.checked ? undefined : false,
+                      })
+                    }
+                    className="accent-brand-500"
+                  />
+                  Send cookies from the cookie jar
+                </label>
+                <p className="pl-6 text-xs text-muted">
+                  Cookies that earlier responses set for this domain and path
+                  are added as a Cookie header, unless this request sets its
+                  own. Cookies this response sets are always kept.
+                </p>
+              </>
+            )}
             <label className="mt-4 flex items-center gap-2">
               <input
                 type="checkbox"

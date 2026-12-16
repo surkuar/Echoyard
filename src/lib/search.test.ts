@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { filterHistory, matchesQuery, visibleNodeIds } from "./search";
+import {
+  filterHistory,
+  matchesQuery,
+  visibleNodeIds,
+  fuzzyScore,
+} from "./search";
 import type { CollectionNode, HistoryEntry } from "./types";
 import { newRequest } from "./utils";
 
@@ -74,5 +79,20 @@ describe("visibleNodeIds", () => {
 
   it("is null without a query", () => {
     expect(visibleNodeIds(tree, " ")).toBeNull();
+  });
+});
+
+describe("fuzzyScore", () => {
+  it("matches every word, as text or as letters in order", () => {
+    expect(fuzzyScore("Get user", "user get")).not.toBeNull();
+    expect(fuzzyScore("Get user", "gu")).not.toBeNull();
+    expect(fuzzyScore("Get user", "ug")).toBeNull();
+    expect(fuzzyScore("Get user", "")).toBe(0);
+  });
+
+  it("ranks whole words above scattered letters", () => {
+    const exact = fuzzyScore("List orders", "order")!;
+    const scattered = fuzzyScore("Open reader", "order")!;
+    expect(exact).toBeGreaterThan(scattered);
   });
 });

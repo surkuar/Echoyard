@@ -3,6 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3100;
 export const ECHO_PORT = 4600;
 export const SOCKET_PORT = 4601;
+export const GRPC_PORT = 4602;
 /** A second Echoyard that keeps its data in a workspace folder (#51). */
 export const WORKSPACE_PORT = 3101;
 export const WORKSPACE_DIR = "test-results/workspace";
@@ -19,6 +20,11 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: [
+    {
+      command: `node e2e/grpc-server.mjs ${GRPC_PORT}`,
+      port: GRPC_PORT,
+      reuseExistingServer: !process.env.CI,
+    },
     {
       command: `node e2e/socket-server.mjs ${SOCKET_PORT}`,
       port: SOCKET_PORT,

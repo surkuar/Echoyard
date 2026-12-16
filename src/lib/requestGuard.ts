@@ -7,7 +7,7 @@
  *
  * - Host: only loopback names (plus ECHOYARD_ALLOWED_HOSTS) are served. This
  *   stops DNS rebinding, where an attacker's domain is pointed at 127.0.0.1.
- * - Origin: the proxy, /api/ws, /api/mocks, /api/settings and /api/workspace
+ * - Origin: the proxy, /api/ws, /api/grpc, /api/mocks, /api/settings and /api/workspace
  *   only answer pages from Echoyard's own origin. Mock servers themselves stay
  *   callable from any origin.
  *
@@ -65,6 +65,8 @@ function isControlRoute(pathname: string): boolean {
     pathname === "/api/settings" ||
     pathname === "/api/ws" ||
     pathname.startsWith("/api/ws/") ||
+    pathname === "/api/grpc" ||
+    pathname.startsWith("/api/grpc/") ||
     pathname === "/api/workspace" ||
     pathname.startsWith("/api/workspace/") ||
     pathname.startsWith("/api/mocks/")
@@ -102,7 +104,7 @@ export function checkApiRequest(input: GuardInput): GuardRejection | null {
   const method = input.method.toUpperCase();
   if (
     ((input.pathname === "/api/proxy" && method === "POST") ||
-      (/^\/api\/ws(\/|$)/.test(input.pathname) && method === "POST") ||
+      (/^\/api\/(ws|grpc)(\/|$)/.test(input.pathname) && method === "POST") ||
       ((input.pathname === "/api/settings" ||
         input.pathname === "/api/workspace") &&
         method === "PUT")) &&

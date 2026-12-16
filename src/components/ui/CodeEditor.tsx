@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
+import { markdown } from "@codemirror/lang-markdown";
 import { xml } from "@codemirror/lang-xml";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
@@ -12,7 +13,8 @@ import type { VariableMap } from "@/lib/variables";
 import { graphqlLanguage } from "./graphqlLanguage";
 import { variableExtensions } from "./variableHighlight";
 
-export type CodeLanguage = "json" | "xml" | "graphql" | "javascript" | "text";
+export type CodeLanguage =
+  "json" | "xml" | "graphql" | "javascript" | "markdown" | "text";
 
 interface Props {
   value: string;
@@ -31,7 +33,7 @@ interface Props {
  * Syntax colours come from CSS variables (see globals.css), so one style
  * serves both Light and Dark without re-creating the editor on theme change.
  */
-const highlight = syntaxHighlighting(
+export const codeHighlight = syntaxHighlighting(
   HighlightStyle.define([
     { tag: t.propertyName, color: "var(--ey-syn-key)" },
     { tag: t.keyword, color: "var(--ey-syn-bool)" },
@@ -68,11 +70,12 @@ export default function CodeEditor({
   const extensions = useMemo(() => {
     const ext = [
       EditorView.lineWrapping,
-      highlight,
+      codeHighlight,
       EditorView.contentAttributes.of({ "aria-label": label }),
     ];
     if (language === "json") ext.push(json());
     if (language === "javascript") ext.push(javascript());
+    if (language === "markdown") ext.push(markdown());
     if (language === "xml") ext.push(xml());
     if (language === "graphql") ext.push(graphqlLanguage);
     if (variables) ext.push(variableExtensions(variables));

@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { SocketEvent, SocketRequest } from "@/lib/socketTypes";
+import type { SocketEvent } from "@/lib/socketTypes";
 import type { RequestDraft } from "@/lib/types";
 import { uid } from "@/lib/utils";
 import { interpolate } from "@/lib/variables";
@@ -30,6 +30,10 @@ export interface SocketSession {
   log: LogEntry[];
   /** The server's id for the connection, while open. */
   serverId?: string;
+  /** Where its messages go: the WebSocket relay or a gRPC call's. */
+  base?: string;
+  /** A gRPC call that has been told no more messages are coming. */
+  finished?: boolean;
 }
 
 /** Older entries are dropped from a log beyond this. */
@@ -41,6 +45,8 @@ interface SocketState {
   disconnect: (draftId: string) => void;
   /** Send `draft`'s message, with {{variables}} filled in. */
   send: (draft: RequestDraft) => Promise<void>;
+  /** Tell a gRPC call that no more messages are coming. */
+  finish: (draft: RequestDraft) => Promise<void>;
   clear: (draftId: string) => void;
 }
 
@@ -132,13 +138,33 @@ export const useSocketStore = create<SocketState>()((set, get) => {
       if (connections.has(id)) return;
       const controller = new AbortController();
       connections.set(id, controller);
-      update(id, (s) => ({ ...s, status: "connecting" }));
+      const grpc = draft.kind === "grpc";
+      const base = grpc ? "/api/grpc/stream" : "/api/ws";
+      update(id, (s) => ({
+        ...s,
+        status: "connecting",
+        base,
+        finished: false,
+      }));
       try {
-        const request: SocketRequest = useAppStore
-          .getState()
-          .socketRequest(draft);
-        log(id, { kind: "info", text: `Connecting to ${request.url}` });
-        const res = await fetch("/api/ws", {
+        const app = useAppStore.getState();
+        const request = grpc
+          ? app.grpcRequest(draft)
+          : app.socketRequest(draft);
+        log(id, {
+          kind: "info",
+          text:
+            "service" in request
+              ? `Calling ${request.service}/${request.method} at ${request.url}`
+              : `Connecting to ${request.url}`,
+        });
+        // A server stream's one message goes with the call.
+        if (
+          "message" in request &&
+          draft.grpc?.methodType === "server-streaming"
+        )
+          log(id, { kind: "sent", text: request.message || "{}" });
+        const res = await fetch(base, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(request),
@@ -177,7 +203,7 @@ export const useSocketStore = create<SocketState>()((set, get) => {
         useAppStore.getState().socketVariables(draft),
       );
       try {
-        const res = await fetch(`/api/ws/${session.serverId}`, {
+        const res = await fetch(`${session.base}/${session.serverId}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ data: text }),
@@ -190,6 +216,23 @@ export const useSocketStore = create<SocketState>()((set, get) => {
           text: `Not sent. ${(err as Error).message}`,
         });
       }
+    },
+
+    finish: async (draft) => {
+      const session = get().sessions[draft.id];
+      if (session?.status !== "open") return;
+      update(draft.id, (s) => ({ ...s, finished: true }));
+      const res = await fetch(`${session.base}/${session.serverId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ end: true }),
+      });
+      log(
+        draft.id,
+        res.ok
+          ? { kind: "info", text: "Finished sending" }
+          : { kind: "error", text: (await res.json()).error as string },
+      );
     },
 
     clear: (draftId) => update(draftId, (s) => ({ ...s, log: [] })),

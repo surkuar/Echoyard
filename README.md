@@ -72,7 +72,13 @@ Dependabot opens weekly update PRs for npm packages and GitHub Actions.
 - **Cookie jar:** cookies that responses set (including during redirects) are kept per domain and path, following Domain, Path, Expires/Max-Age and Secure, and sent with later requests that match, unless the request has its own `Cookie` header or turns **Send cookies from the cookie jar** off in its Settings tab. The cookie button in the header opens a dialog to view, edit, add and delete them. The jar is kept in `localStorage` across reloads, and isn't included in backups.
 - **Proxy and certificates:** the network button in the header sets how the server reaches APIs: an HTTP or HTTPS proxy (with a login and a no-proxy list, or taken from `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`), client certificates per host (PEM certificate and key, or PFX, with a passphrase) and an extra CA file. Paths are read on the server. A request's Settings tab can **skip the certificate check**; it is off by default, applies to that request's own origin only, and the response says so. cURL snippets then include `--insecure`.
 - **WebSockets:** pick **WebSocket** as the method, or type a `ws://` or `wss://` URL, then **Connect**. Headers, auth (bearer, basic and API key), cookies, `{{variables}}` and the network settings apply to the handshake. The Message tab sends text or JSON (Ctrl/⌘+Enter), and the log shows what was sent and received with timestamps; click a message to see it formatted. The local server holds the connection, because a browser can't set headers on a WebSocket. Requests save to collections; the collection runner skips them, and they aren't added to History.
+- **gRPC:** pick **gRPC** as the method, or type a `grpc://` or `grpcs://` URL (host and port only). **Load methods** asks the server by reflection, or reads the `.proto` file whose path you give; the path is read on the machine running Echoyard. Pick a method and the Message tab starts from a JSON template of its request. **Send** makes a unary call, answered like a response: the status is the gRPC code, the headers are the metadata returned, assertions apply and it goes into History. **Start** opens a server, client or bidirectional stream as a message log, with **Finish sending** to close your side; streams aren't added to History. Metadata, auth (bearer, basic and API key in a header), `{{variables}}`, the timeout (unary calls) and the network settings apply; a proxy must be `http://`. Digest and AWS auth, scripts and the cookie jar don't apply. Requests save to collections, but the collection runner and command line skip them, and Postman, OpenAPI and HAR exports leave them out. Insomnia imports bring gRPC requests in.
 - **Response viewer:** status, time and size; a collapsible, searchable JSON tree; raw and pretty views with Ctrl/⌘+F search; copy to clipboard; response headers and parsed cookies. Images, PDFs, audio and video are previewed, and HTML can be previewed in a sandboxed frame with scripts off. **Save** downloads any response body, named from `Content-Disposition` or the URL. Bodies over 1 MB open in Raw, and big JSON trees start collapsed. The proxy reads at most 20 MB of a body (`ECHOYARD_MAX_RESPONSE_MB` changes it) and says when it cut one.
+- **JSONPath filter:** type a path such as `$.items[?(@.active)].id` above a JSON body to see only the matches, with their count and **Copy result**. It covers most of [RFC 9535](https://www.rfc-editor.org/rfc/rfc9535) (wildcards, `..`, slices and filters), plus `=~` for regular expressions and `.length`, and is remembered for each request.
+- **Compare responses:** **Compare with…** on a response, or the same button on a History entry, shows two responses side by side: status, headers and body, with differences marked. It starts from the previous response to the same method and URL, and either side can be any response in History. JSON is pretty-printed with keys sorted first, so order and spacing don't count as differences.
+- **Timing breakdown:** hover or focus a response's time to see DNS lookup, TCP connect, TLS handshake, waiting (time to first byte) and download. History, HAR exports and the command line's JSON report keep these timings.
+- **Documentation:** write Markdown in a request's **Docs** tab, or **Docs…** in a collection's or folder's menu, with a preview. Raw HTML isn't rendered, and images show as links. **Export docs (HTML)** downloads a collection as one page with its folders, requests and docs; it includes URLs and the names of params and headers, but not their values. Workspace files, and Postman and OpenAPI import and export, keep descriptions; Insomnia imports bring them in.
+- **Keyboard shortcuts:** Ctrl/⌘+K opens a command palette that finds requests, environments and actions as you type. Ctrl/⌘+Enter sends, Ctrl/⌘+L goes to the URL bar, and Ctrl/⌘+/ lists every shortcut (inside a code editor it toggles a comment instead). Browsers keep Ctrl/⌘+T, Ctrl/⌘+W and tab switching for themselves, so use Alt+T, Alt+W and Alt+PageDown/PageUp there.
 
 ## Request scripts
 
@@ -120,7 +126,7 @@ collections/
     opencollection.yml      # the collection's name, auth and variables
     Users/
       folder.yml
-      List users.yml        # one request, HTTP or WebSocket
+      List users.yml        # one request: HTTP, WebSocket or gRPC
 environments/
   Local.yml
 ```
@@ -130,7 +136,7 @@ environments/
 - If both changed, the files win. What the browser had is kept, and a banner lets you download it and restore it. The same happens the first time a browser with its own data opens a folder that already has some; an empty folder is filled from the browser instead.
 - **Secrets are not written.** Values of secret variables, auth passwords, tokens and keys, and headers such as `Authorization`, `Cookie` or `X-API-Key` are written empty, unless they only refer to a `{{variable}}`. Each person's browser keeps their own values. **URLs, query params and request bodies are written exactly as typed**, so put a `{{secret variable}}` in them rather than the secret itself.
 - Only the body mode in use is saved. File attachments are saved by name, not contents.
-- A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Before-request and after-response [scripts](#request-scripts) are saved. Keys Echoyard doesn't use (`docs`, `tags`, test scripts) are kept, but comments are lost from a file it has to rewrite.
+- A file Echoyard can't read is reported and left alone, as are other files and symbolic links. Before-request and after-response [scripts](#request-scripts) are saved. Keys Echoyard doesn't use (`tags`, test scripts) are kept, but comments are lost from a file it has to rewrite.
 - History, cookies, global variables and mock servers stay where they were.
 
 ## Command line
@@ -154,7 +160,7 @@ node bin/echoyard.mjs run ../my-api/echoyard --env Local --var token="$API_TOKEN
 | `--timeout ms`, `--insecure`   | Default timeout; don't check TLS certificates             |
 | `--no-mock`                    | Send to the real API although the environment uses a mock |
 
-The exit status is 0 when everything passed, 1 when a request couldn't be sent or an assertion failed, and 2 when the run couldn't start. A request with no assertions passes whatever status it gets. Requests are sent as in the app (inherited auth, variables, cookies, network settings from `.echoyard/settings.json`), including [scripts](#request-scripts), except that files can't be attached, WebSocket requests are skipped and mock servers aren't run. Secrets aren't in workspace files or backups, so pass them with `--var` and refer to them as `{{token}}`.
+The exit status is 0 when everything passed, 1 when a request couldn't be sent or an assertion failed, and 2 when the run couldn't start. A request with no assertions passes whatever status it gets. Requests are sent as in the app (inherited auth, variables, cookies, network settings from `.echoyard/settings.json`), including [scripts](#request-scripts), except that files can't be attached, WebSocket and gRPC requests are skipped and mock servers aren't run. Secrets aren't in workspace files or backups, so pass them with `--var` and refer to them as `{{token}}`.
 
 In GitHub Actions, with a workspace folder `echoyard/` in your repository:
 
@@ -183,6 +189,7 @@ jobs:
 ## How it works
 
 - **`/api/proxy`** is the way into the server-side execution engine (`src/lib/execute.ts`), which the command line uses too. The browser POSTs a description of the request; the server performs it (so browser CORS rules don't apply) and returns status, headers, parsed cookies, body, response time and size.
+- **`/api/grpc`** makes gRPC calls (`src/lib/grpc/`): the server speaks HTTP/2 to the API, which a browser can't do for gRPC.
 - **`/api/mock/<server>/...`** serves mock servers to Echoyard and to any other HTTP client (with CORS headers). Mock servers are managed through `/api/mocks` and saved in `.echoyard/mocks.json` (set `ECHOYARD_DATA_DIR` to store them elsewhere).
 - **State** lives in a Zustand store (`src/store/useAppStore.ts`) persisted to `localStorage`. With a workspace folder, `src/store/workspaceSync.ts` keeps it and the files in step through `/api/workspace`.
 - **UI** is a 3-pane workspace: sidebar, request builder, and response viewer with a draggable split and a dark/light toggle.
@@ -192,7 +199,7 @@ jobs:
 The proxy will call any URL you give it, so Echoyard is built to stay on your own machine:
 
 - `npm run dev` and `npm start` listen on `127.0.0.1` only, so other devices on your network can't reach them.
-- `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy`, `/api/ws`, `/api/mocks`, `/api/settings` and `/api/workspace` also refuse calls from other websites, and require a JSON body to send or save. Mock servers stay callable from any origin.
+- `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy`, `/api/ws`, `/api/grpc`, `/api/mocks`, `/api/settings` and `/api/workspace` also refuse calls from other websites, and require a JSON body to send or save. Mock servers stay callable from any origin.
 - Mock responses are sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so an HTML mock can't run script with access to Echoyard's saved data.
 - Network settings are saved in `.echoyard/settings.json` (or under `ECHOYARD_DATA_DIR`), including the proxy password and certificate passphrases **in plain text**. The browser is never sent them back, but anyone who can read that file, or who can reach Echoyard's pages, can use them.
 - When a redirect goes to another origin, the proxy drops `Authorization`, `Cookie` and an API key header, like curl.

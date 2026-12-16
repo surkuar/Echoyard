@@ -1,0 +1,122 @@
+import { expect, test } from "@playwright/test";
+import { ECHO_PORT } from "../playwright.config";
+import { clickSend } from "./send";
+
+const ECHO = `http://localhost:${ECHO_PORT}`;
+
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByLabel("Request URL")).toBeVisible();
+});
+
+test("filters a response with JSONPath and shows timings", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/filter?a=1`);
+  await clickSend(page);
+  const filter = page.getByLabel("Filter response with JSONPath");
+  await filter.fill("$.query.a");
+  await expect(page.getByText("1 result", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tree")).not.toContainText("headers");
+  await filter.fill("$.query[");
+  await expect(page.getByText(/Expected an index or a name/)).toBeVisible();
+
+  await page.locator("[aria-describedby=response-timings]").hover();
+  await expect(page.getByRole("tooltip")).toContainText("Waiting (TTFB)");
+
+  // The filter is remembered for the request.
+  await filter.fill("$.path");
+  await clickSend(page);
+  await expect(filter).toHaveValue("$.path");
+});
+
+test("sends, switches tabs and runs commands from the keyboard", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/keys`);
+  await page.getByRole("tab", { name: "Body" }).click();
+  await page.getByRole("radio", { name: "raw" }).check();
+  await page.getByRole("textbox", { name: "Raw body" }).click();
+  const reply = page.waitForResponse("**/api/proxy");
+  await page.keyboard.press("Control+Enter");
+  await reply;
+
+  const tabs = page.getByRole("tablist", { name: "Open requests" });
+  await page.keyboard.press("Alt+t");
+  await expect(tabs.getByRole("tab")).toHaveCount(2);
+  await page.keyboard.press("Alt+w");
+  await expect(tabs.getByRole("tab")).toHaveCount(1);
+  await page.keyboard.press("Control+l");
+  await expect(page.getByLabel("Request URL")).toBeFocused();
+
+  await page.keyboard.press("Control+/");
+  await expect(
+    page.getByRole("dialog", { name: "Keyboard shortcuts" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await page.keyboard.press("Control+k");
+  const palette = page.getByRole("dialog", { name: "Command palette" });
+  await page.keyboard.type("theme dark");
+  await page.keyboard.press("Enter");
+  await expect(palette).toBeHidden();
+  await expect(page.locator("html")).toHaveClass(/dark/);
+});
+
+test("writes and previews a request's docs", async ({ page }) => {
+  await page.getByRole("tab", { name: "Docs" }).click();
+  await page.getByRole("textbox", { name: "Docs" }).click();
+  await page.keyboard.insertText("# Heading\n\n<img src=x> **bold**");
+  await page.getByRole("button", { name: "preview" }).click();
+  const preview = page.getByLabel("Docs preview");
+  await expect(preview.getByRole("heading", { name: "Heading" })).toBeVisible();
+  await expect(preview.locator("strong")).toHaveText("bold");
+  await expect(preview.locator("img")).toHaveCount(0);
+});
+
+test("compares two responses", async ({ page }) => {
+  const url = page.getByLabel("Request URL");
+  await url.fill(`${ECHO}/compare?a=1`);
+  // The first send sets cookies that the later two both carry.
+  await clickSend(page);
+  await clickSend(page);
+  await clickSend(page);
+
+  // The same request's earlier response is picked for the left side.
+  await page.getByRole("button", { name: "Compare with…" }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Compare responses" });
+  await expect(dialog.getByRole("region", { name: "Status" })).toContainText(
+    "the same",
+  );
+  await expect(dialog.getByRole("region", { name: "Body" })).toContainText(
+    "the same",
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await url.fill(`${ECHO}/compare?a=2&status=201`);
+  await clickSend(page);
+  await page.getByRole("button", { name: "Compare with…" }).first().click();
+  // Nothing earlier matches this URL, so the left side is chosen by hand.
+  const left = dialog.getByLabel("Left response");
+  await expect(left).toHaveValue("");
+  await left.selectOption({ index: 3 });
+  await expect(dialog.getByRole("region", { name: "Status" })).toContainText(
+    "different",
+  );
+  await expect(
+    dialog.getByRole("textbox", { name: "Left body" }),
+  ).toContainText('"a": "1"');
+  await expect(
+    dialog.getByRole("textbox", { name: "Right body" }),
+  ).toContainText('"a": "2"');
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  // And from a History entry, against the one before it.
+  await page.getByRole("tab", { name: "History" }).click();
+  const history = page.getByLabel("History", { exact: true });
+  await history
+    .getByRole("button", { name: "Compare with…", exact: true })
+    .nth(1)
+    .click();
+  await expect(dialog.getByRole("region", { name: "Body" })).toContainText(
+    "the same",
+  );
+});

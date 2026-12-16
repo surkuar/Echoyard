@@ -307,6 +307,8 @@ export function toHar(
 ): Har {
   const entries = [...history]
     .sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+    // HAR describes HTTP, so gRPC calls are left out.
+    .filter((h) => h.request.kind !== "grpc")
     .map((h): HarEntry & Obj => {
       const r = buildProxyRequest(
         h.request,
@@ -376,7 +378,17 @@ export function toHar(
           ...(h.error ? { _error: h.error } : {}),
         },
         cache: {},
-        timings: { send: 0, wait: time, receive: 0 },
+        timings: h.timings
+          ? {
+              dns: h.timings.dnsMs,
+              // HAR counts the TLS handshake as part of connecting.
+              connect: h.timings.connectMs + h.timings.tlsMs,
+              ssl: h.timings.tlsMs,
+              send: 0,
+              wait: h.timings.waitMs,
+              receive: h.timings.downloadMs,
+            }
+          : { send: 0, wait: time, receive: 0 },
         ...(h.mocked
           ? { comment: "Answered by an Echoyard mock server." }
           : {}),

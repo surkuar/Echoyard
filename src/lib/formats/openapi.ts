@@ -619,6 +619,7 @@ function buildOperation(
       headers,
       auth,
       body,
+      ...docsFrom(op.description),
     }),
     tag: tags[0],
     pathVars,
@@ -662,7 +663,11 @@ export function fromOpenApi(json: unknown): OpenApiImport {
   // Folders follow the order of the top-level tags list, then first use.
   if (Array.isArray(doc.tags))
     for (const t of doc.tags)
-      if (isObj(t) && t.name) folders.set(str(t.name), newFolder(str(t.name)));
+      if (isObj(t) && t.name)
+        folders.set(str(t.name), {
+          ...newFolder(str(t.name)),
+          ...docsFrom(t.description),
+        });
   const pathVars = new Map<string, string>();
   const authVars = new Set<string>();
 
@@ -722,12 +727,18 @@ export function fromOpenApi(json: unknown): OpenApiImport {
       id: uid(),
       type: "folder",
       name: title,
+      ...docsFrom(info.description ?? info.summary),
       children: [...usedFolders, ...root],
     },
     environment: { name: title, variables },
     version,
     warnings,
   };
+}
+
+function docsFrom(description: unknown): { docs?: string } {
+  const docs = str(description).trim();
+  return docs ? { docs } : {};
 }
 
 function newFolder(name: string): CollectionFolder {
@@ -872,12 +883,15 @@ export function toOpenApi(
 ): OpenApiExport {
   const warnings: string[] = [];
   const requests: { request: RequestDraft; tag?: string }[] = [];
+  const tagDocs = new Map<string, string>();
   const walk = (nodes: CollectionNode[], tag?: string) => {
     for (const n of nodes) {
-      if (n.type === "folder") walk(n.children, n.name);
-      else if (n.request.kind === "websocket")
+      if (n.type === "folder") {
+        if (n.docs) tagDocs.set(n.name, n.docs);
+        walk(n.children, n.name);
+      } else if (n.request.kind)
         warnings.push(
-          `"${n.request.name}" was left out: OpenAPI can't describe WebSockets.`,
+          `"${n.request.name}" was left out: OpenAPI can't describe ${n.request.kind === "grpc" ? "gRPC" : "WebSockets"}.`,
         );
       // Requests set to Inherit export the auth they would send with.
       else
@@ -965,6 +979,7 @@ export function toOpenApi(
     const op: Obj = {
       operationId: opId,
       summary: request.name,
+      ...(request.docs ? { description: request.docs } : {}),
       ...(tag ? { tags: [tag] } : {}),
       ...(parameters.length ? { parameters } : {}),
       responses: { "200": { description: "OK" } },
@@ -990,9 +1005,20 @@ export function toOpenApi(
 
   const doc: Obj = {
     openapi: "3.0.3",
-    info: { title: collection.name || "API", version: "1.0.0" },
+    info: {
+      title: collection.name || "API",
+      ...(collection.docs ? { description: collection.docs } : {}),
+      version: "1.0.0",
+    },
     servers: [serverObject(main, variables)],
-    ...(tags.length ? { tags: tags.map((name) => ({ name })) } : {}),
+    ...(tags.length
+      ? {
+          tags: tags.map((name) => {
+            const description = tagDocs.get(name);
+            return description ? { name, description } : { name };
+          }),
+        }
+      : {}),
     paths,
     ...(Object.keys(securitySchemes).length
       ? { components: { securitySchemes } }

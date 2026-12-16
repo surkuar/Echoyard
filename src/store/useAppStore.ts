@@ -21,6 +21,10 @@ import {
 } from "@/lib/oauth2";
 import { signIn } from "@/lib/oauthPopup";
 import { sendDraft } from "@/lib/sendDraft";
+import { previousEntry } from "@/lib/compare";
+import { runAssertions } from "@/lib/assertions";
+import { grpcCall } from "@/lib/grpc/request";
+import type { GrpcCall } from "@/lib/grpc/types";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type { SchemaHandle } from "@/lib/graphqlSchema";
 import type {
@@ -62,7 +66,7 @@ import {
   saveResponse,
 } from "@/lib/responseStore";
 import { paramsFromUrl, urlWithParams } from "@/lib/url";
-import { isSocketUrl, newRequest, uid } from "@/lib/utils";
+import { isGrpcUrl, isSocketUrl, newRequest, uid } from "@/lib/utils";
 import type { SocketRequest } from "@/lib/socketTypes";
 import {
   layeredVariableMap,
@@ -75,12 +79,21 @@ import { FileError, attachFileData } from "@/lib/fileStore";
 import { DEFAULT_TIMEOUT_MS, clampTimeout } from "@/lib/timeout";
 import type { SnippetLanguage } from "@/lib/codegen";
 
-export type FolderSettingsTab = "auth" | "variables" | "scripts";
+export type FolderSettingsTab = "auth" | "variables" | "scripts" | "docs";
 
 /** "system" follows the OS colour scheme. */
 export type Theme = "light" | "dark" | "system";
 
 export const STORAGE_KEY = "echoyard";
+
+/** The side of a comparison that is the open tab's response (#96). */
+export const CURRENT_RESPONSE = "current";
+
+/** Two responses being compared: history ids, CURRENT_RESPONSE or "". */
+export interface Comparison {
+  left: string;
+  right: string;
+}
 /** Where data was saved before the app was renamed to Echoyard. */
 export const LEGACY_STORAGE_KEY = "api-tester";
 
@@ -270,6 +283,8 @@ export interface AppState {
   setFolderVariables: (id: string, variables: KeyValue[]) => void;
   /** Set the auth that a folder's or collection's Inherit requests use. */
   setFolderAuth: (id: string, auth: AuthConfig) => void;
+  /** Set a folder's or collection's Markdown docs (#93). */
+  setFolderDocs: (id: string, docs: string) => void;
   /** Add an empty request to a folder and open it. Returns its id. */
   addRequest: (folderId: string, name?: string) => string;
   renameItem: (id: string, name: string) => void;
@@ -301,6 +316,15 @@ export interface AppState {
   setGlobals: (globals: KeyValue[]) => void;
 
   restoreBackup: (backup: Backup) => RestoreResult["added"];
+
+  /** The compare dialog's choices; null while it's closed. Not persisted. */
+  compare: Comparison | null;
+  setCompare: (compare: Comparison | null) => void;
+  /**
+   * Compare `id` with an earlier response to the same request, if History has
+   * one; the dialog lets either side be changed.
+   */
+  compareWith: (id: string) => void;
 
   history: HistoryEntry[];
   openHistory: (id: string) => void;
@@ -346,6 +370,7 @@ export interface AppState {
   folderSettingsTab: FolderSettingsTab;
   editFolderAuth: (id: string | null) => void;
   editFolderVariables: (id: string) => void;
+  editFolderDocs: (id: string) => void;
   /** Cookies kept from responses and sent with later requests (#25). */
   cookieJar: StoredCookie[];
   setCookieJar: (jar: StoredCookie[]) => void;
@@ -372,6 +397,8 @@ export interface AppState {
    * cookie jar applied. Throws when it can't be (#57).
    */
   socketRequest: (draft: RequestDraft) => SocketRequest;
+  /** The same for a gRPC draft (#98). */
+  grpcRequest: (draft: RequestDraft) => GrpcCall;
   /** Stop the open draft's request in flight, if any. */
   cancelSend: () => void;
   /**
@@ -472,13 +499,19 @@ export function addToHistory(
   // Big bodies would fill localStorage quickly (#17), so leave them out.
   const bodyDropped = request.body.raw.length > HISTORY_BODY_LIMIT;
   if (bodyDropped) request.body.raw = "";
+  // Long docs would too, and the saved request still has them.
+  if ((request.docs?.length ?? 0) > HISTORY_BODY_LIMIT) delete request.docs;
   const entry: HistoryEntry = {
     id: uid(),
     sentAt: new Date().toISOString(),
     request,
     ...(bodyDropped ? { bodyDropped: true } : {}),
     ...(result.ok
-      ? { status: result.status, timeMs: result.timeMs }
+      ? {
+          status: result.status,
+          timeMs: result.timeMs,
+          ...(result.timings ? { timings: result.timings } : {}),
+        }
       : { error: result.error, timeMs: result.timeMs }),
     ...mocked,
     ...(result.ok && result.tests?.length
@@ -725,6 +758,7 @@ export const useAppStore = create<AppState>()(
         signal?: AbortSignal,
         runScripts = true,
       ): Promise<ProxyResult> => {
+        if (sent.kind === "grpc") return executeGrpc(sent, env, extra, signal);
         // Read again each time: scripts change variables while sending.
         const current = () => get().environments.find((e) => e.id === env?.id);
         return sendDraft(
@@ -788,6 +822,36 @@ export const useAppStore = create<AppState>()(
             },
           },
         );
+      };
+
+      /** A unary gRPC call: assertions apply, scripts and cookies don't. */
+      const executeGrpc = async (
+        sent: RequestDraft,
+        env: Environment | undefined,
+        extra: Record<string, string>,
+        signal?: AbortSignal,
+      ): Promise<ProxyResult> => {
+        const variables = withDynamicVariables({
+          ...layeredVariableMap(variableLayers(scope(sent, env))),
+          ...extra,
+          ...get().runtimeVariables,
+        });
+        let call: GrpcCall;
+        try {
+          call = grpcCall(sent, variables, get().defaultTimeoutMs);
+        } catch (err) {
+          return { ok: false, error: (err as Error).message, timeMs: 0 };
+        }
+        const res = await fetch("/api/grpc", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(call),
+          signal,
+        });
+        const result = (await res.json()) as ProxyResult;
+        if (!result.ok) return result;
+        const tests = runAssertions(sent.assertions ?? [], result, variables);
+        return { ...result, ...(tests.length ? { tests } : {}) };
       };
 
       /** Apply `fn` to every open tab's draft, the active one included. */
@@ -878,6 +942,18 @@ export const useAppStore = create<AppState>()(
               params: paramsFromUrl(url, s.draft.params),
               // A ws:// URL can only be a WebSocket.
               ...(isSocketUrl(url) ? { kind: "websocket" as const } : {}),
+              ...(isGrpcUrl(url)
+                ? {
+                    kind: "grpc" as const,
+                    method: "POST" as const,
+                    grpc: s.draft.grpc ?? {
+                      protoFile: "",
+                      service: "",
+                      method: "",
+                      methodType: "unary" as const,
+                    },
+                  }
+                : {}),
             },
           })),
         setParams: (params) =>
@@ -954,6 +1030,12 @@ export const useAppStore = create<AppState>()(
               n.type === "folder"
                 ? { ...n, variables: variables.length ? variables : undefined }
                 : n,
+            ),
+          })),
+        setFolderDocs: (id, docs) =>
+          set((s) => ({
+            collections: updateNode(s.collections, id, (n) =>
+              n.type === "folder" ? { ...n, docs: docs || undefined } : n,
             ),
           })),
         setFolderAuth: (id, auth) =>
@@ -1103,6 +1185,25 @@ export const useAppStore = create<AppState>()(
           return result.added;
         },
 
+        compare: null,
+        setCompare: (compare) => set({ compare }),
+        compareWith: (id) => {
+          const { history, draft, result } = get();
+          const current = id === CURRENT_RESPONSE;
+          const request = current
+            ? draft
+            : history.find((h) => h.id === id)?.request;
+          if (!request) return;
+          const other = previousEntry(
+            history,
+            request,
+            current
+              ? { savedAt: result?.ok ? result.savedAt : undefined }
+              : { id },
+          );
+          set({ compare: { left: other?.id ?? "", right: id } });
+        },
+
         history: [],
         openHistory: (id) => {
           const entry = get().history.find((h) => h.id === id);
@@ -1237,6 +1338,8 @@ export const useAppStore = create<AppState>()(
           set({ folderAuthId: id, folderSettingsTab: "auth" }),
         editFolderVariables: (id) =>
           set({ folderAuthId: id, folderSettingsTab: "variables" }),
+        editFolderDocs: (id) =>
+          set({ folderAuthId: id, folderSettingsTab: "docs" }),
         cookieJar: [],
         setCookieJar: (jar) => set({ cookieJar: jar }),
         oauthTokens: {},
@@ -1309,6 +1412,12 @@ export const useAppStore = create<AppState>()(
             ...(request.insecure ? { insecure: true } : {}),
           };
         },
+        grpcRequest: (draft) =>
+          grpcCall(
+            withEffectiveAuth(draft, get().collections),
+            get().socketVariables(draft),
+            get().defaultTimeoutMs,
+          ),
         send: async () => {
           // Record what was sent, even if the user switches requests or keeps
           // editing while it's in flight (#13).

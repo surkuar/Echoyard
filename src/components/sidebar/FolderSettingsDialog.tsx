@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 import AuthFields from "@/components/request/AuthFields";
 import ScriptsEditor from "@/components/request/ScriptsEditor";
+import DocsEditor from "@/components/ui/DocsEditor";
 import KeyValueEditor from "@/components/ui/KeyValueEditor";
 import { useVariables } from "@/components/ui/useVariables";
 
@@ -20,6 +21,7 @@ const TABS = [
   { id: "auth", label: "Auth" },
   { id: "variables", label: "Variables" },
   { id: "scripts", label: "Scripts" },
+  { id: "docs", label: "Docs" },
 ] as const;
 
 /**
@@ -63,6 +65,8 @@ function Dialog({
   const inScope = useVariables(folder.id);
   const setFolderScripts = useAppStore((s) => s.setFolderScripts);
   const [scripts, setScripts] = useState<Scripts>(() => folder.scripts ?? {});
+  const setFolderDocs = useAppStore((s) => s.setFolderDocs);
+  const [docs, setDocs] = useState(folder.docs ?? "");
   const ref = useRef<HTMLDialogElement>(null);
   const [auth, setAuth] = useState<AuthConfig>(
     () =>
@@ -92,6 +96,7 @@ function Dialog({
           setFolderAuth(folder.id, auth);
           setFolderVariables(folder.id, variables);
           setFolderScripts(folder.id, scripts);
+          setFolderDocs(folder.id, docs);
           onClose();
         }}
       >
@@ -194,6 +199,10 @@ function Dialog({
               />
             </div>
           </>
+        ) : tab === "docs" ? (
+          <div className="h-[45vh]">
+            <DocsEditor value={docs} onChange={setDocs} />
+          </div>
         ) : (
           <>
             <p className="text-sm text-muted">

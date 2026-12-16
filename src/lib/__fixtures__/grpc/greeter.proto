@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package greet;
+
+enum Mood {
+  NEUTRAL = 0;
+  HAPPY = 1;
+}
+
+message Friend {
+  string name = 1;
+}
+
+message HelloRequest {
+  string name = 1;
+  int64 big = 2;
+  map<string, int32> tags = 3;
+  Mood mood = 4;
+  repeated Friend friends = 5;
+}
+
+message HelloReply {
+  string message = 1;
+  int64 big = 2;
+  map<string, int32> tags = 3;
+}
+
+service Greeter {
+  rpc SayHello(HelloRequest) returns (HelloReply);
+  rpc Count(HelloRequest) returns (stream HelloReply);
+  rpc Collect(stream HelloRequest) returns (HelloReply);
+  rpc Chat(stream HelloRequest) returns (stream HelloReply);
+}

@@ -29,12 +29,14 @@ export function newRequest(partial: Partial<RequestDraft> = {}): RequestDraft {
       urlencoded: [],
     },
     ...partial,
-    ...(partial.kind || isSocketUrl(partial.url) ? { kind: "websocket" } : {}),
+    ...(!partial.kind && isSocketUrl(partial.url) ? { kind: "websocket" } : {}),
   };
 }
 
 /** Whether a URL can only be a WebSocket one. */
 export const isSocketUrl = (url = ""): boolean => /^\s*wss?:\/\//i.test(url);
+
+export const isGrpcUrl = (url = ""): boolean => /^\s*grpcs?:\/\//i.test(url);
 
 /** Tailwind classes for a method badge (text colour). */
 export const METHOD_COLORS: Record<HttpMethod, string> = {
@@ -47,11 +49,13 @@ export const METHOD_COLORS: Record<HttpMethod, string> = {
   OPTIONS: "text-fuchsia-600 dark:text-fuchsia-400",
 };
 
-/** A request's badge: its method, or WS for a WebSocket. */
+/** A request's badge: its method, WS for a WebSocket, or gRPC. */
 export function methodBadge({
   method,
   kind,
 }: Pick<RequestDraft, "method" | "kind">) {
+  if (kind === "grpc")
+    return { label: "gRPC", color: "text-cyan-600 dark:text-cyan-400" };
   if (kind === "websocket")
     return { label: "WS", color: "text-indigo-600 dark:text-indigo-400" };
   return {

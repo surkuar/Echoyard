@@ -189,6 +189,18 @@ interface RequestLike {
   parameters?: unknown;
   body?: unknown;
   authentication?: unknown;
+  description?: unknown;
+  meta?: unknown;
+  protoMethodName?: unknown;
+  metadata?: unknown;
+}
+
+/** v4 keeps a description on the item, v5 under its `meta`. */
+function docsOf(item: Obj): { docs?: string } {
+  const text = str(
+    item.description || (isObj(item.meta) ? item.meta.description : ""),
+  );
+  return text ? { docs: text } : {};
 }
 
 function importRequest(r: RequestLike, ctx: Context): CollectionNode {
@@ -231,6 +243,41 @@ function importRequest(r: RequestLike, ctx: Context): CollectionNode {
         auth: importAuth(r.authentication, ctx, name),
         body,
       }),
+      ...docsOf(r as Obj),
+      savedId: id,
+    },
+  };
+}
+
+/** An Insomnia gRPC request (#98). Its .proto file isn't in a usable place. */
+function importGrpc(r: RequestLike, ctx: Context): CollectionNode {
+  const full = str(r.protoMethodName).replace(/^\//, "");
+  const slash = full.lastIndexOf("/");
+  const body = isObj(r.body) ? r.body : {};
+  const message = template(body.text, ctx);
+  const id = uid();
+  ctx.warn(
+    "gRPC requests ask the server for its methods (reflection). If yours doesn't support that, set the path of the .proto file, and press Load methods to check each request's method type.",
+  );
+  return {
+    id,
+    type: "request",
+    request: {
+      ...newRequest({
+        name: str(r.name) || "Untitled request",
+        kind: "grpc",
+        method: "POST",
+        url: template(r.url, ctx),
+        headers: pairs(r.metadata, ctx),
+        grpc: {
+          protoFile: "",
+          service: slash > 0 ? full.slice(0, slash) : "",
+          method: full.slice(slash + 1),
+          methodType: "unary",
+        },
+        ...(message ? { message } : {}),
+      }),
+      ...docsOf(r as Obj),
       savedId: id,
     },
   };
@@ -305,13 +352,16 @@ function fromV4(data: Obj, ctx: Context): InsomniaImport {
             id: uid(),
             type: "folder",
             name: str(r.name) || "Folder",
+            ...docsOf(r),
             children: build(str(r._id)),
           },
         ];
       }
       if (r._type === "request" || r._type === "graphql_request")
         return [importRequest(r as RequestLike, ctx)];
-      if (["grpc_request", "websocket_request"].includes(str(r._type))) other++;
+      if (r._type === "grpc_request")
+        return [importGrpc(r as RequestLike, ctx)];
+      if (r._type === "websocket_request") other++;
       return [];
     });
 
@@ -331,6 +381,7 @@ function fromV4(data: Obj, ctx: Context): InsomniaImport {
         id: uid(),
         type: "folder",
         name: str(ws.name) || "Insomnia import",
+        ...docsOf(ws),
         children: nodes,
       });
     const base = resources.find(
@@ -350,7 +401,7 @@ function fromV4(data: Obj, ctx: Context): InsomniaImport {
   }
   if (other)
     ctx.warn(
-      `${other} gRPC or WebSocket request(s) were skipped, because they aren't supported.`,
+      `${other} WebSocket request(s) were skipped, because they aren't supported.`,
     );
   if (folderEnvs)
     ctx.warn(
@@ -380,9 +431,13 @@ function fromV5(data: Obj, ctx: Context): InsomniaImport {
               id: uid(),
               type: "folder",
               name: str(item.name) || "Folder",
+              ...docsOf(item),
               children: build(item.children),
             },
           ];
+        const meta = isObj(item.meta) ? item.meta : {};
+        if ("protoMethodName" in item || str(meta.id).startsWith("greq_"))
+          return [importGrpc(item as RequestLike, ctx)];
         if (typeof item.url === "string")
           return [importRequest(item as RequestLike, ctx)];
         other++;
@@ -399,7 +454,9 @@ function fromV5(data: Obj, ctx: Context): InsomniaImport {
         .map((s) => ({ name: s.name, data: s.data }))
     : [];
   return {
-    collections: [{ id: uid(), type: "folder", name, children }],
+    collections: [
+      { id: uid(), type: "folder", name, ...docsOf(data), children },
+    ],
     environments: env ? environmentsFrom(name, env.data, subs, ctx) : [],
     warnings: [],
   };

@@ -23,6 +23,37 @@ const withCa = (extra: Buffer): (string | Buffer)[] => [
 ];
 
 /**
+ * The TLS options the settings give `url`: extra authorities, its client
+ * certificate, and no certificate check when `insecure`.
+ */
+export async function tlsOptions(
+  url: URL,
+  settings: NetworkSettings,
+  insecure: boolean,
+) {
+  const connect: tls.ConnectionOptions = {};
+  let ca: (string | Buffer)[] | undefined;
+  if (settings.caFile)
+    ca = withCa(await read(settings.caFile, "CA certificate"));
+  if (ca) connect.ca = ca;
+
+  const cert =
+    url.protocol === "https:"
+      ? settings.clientCerts.find((c) => c.enabled && matchesHost(url, c.host))
+      : undefined;
+  if (cert) {
+    if (cert.type === "pfx") connect.pfx = await read(cert.pfxFile, "PFX");
+    else {
+      connect.cert = await read(cert.certFile, "client certificate");
+      connect.key = await read(cert.keyFile, "client key");
+    }
+    if (cert.passphrase) connect.passphrase = cert.passphrase;
+  }
+  if (insecure) connect.rejectUnauthorized = false;
+  return { connect, ca };
+}
+
+/**
  * The connections for one request and its redirects. Each URL gets only what
  * applies to its host, so a client certificate isn't offered to another, and
  * the certificate check is only skipped for `insecureOrigin`.
@@ -43,27 +74,11 @@ export function createConnections(
     } catch (err) {
       throw new SettingsError((err as Error).message);
     }
-    const connect: tls.ConnectionOptions = {};
-    let ca: (string | Buffer)[] | undefined;
-    if (settings.caFile)
-      ca = withCa(await read(settings.caFile, "CA certificate"));
-    if (ca) connect.ca = ca;
-
-    const cert =
-      url.protocol === "https:"
-        ? settings.clientCerts.find(
-            (c) => c.enabled && matchesHost(url, c.host),
-          )
-        : undefined;
-    if (cert) {
-      if (cert.type === "pfx") connect.pfx = await read(cert.pfxFile, "PFX");
-      else {
-        connect.cert = await read(cert.certFile, "client certificate");
-        connect.key = await read(cert.keyFile, "client key");
-      }
-      if (cert.passphrase) connect.passphrase = cert.passphrase;
-    }
-    if (url.origin === insecureOrigin) connect.rejectUnauthorized = false;
+    const { connect, ca } = await tlsOptions(
+      url,
+      settings,
+      url.origin === insecureOrigin,
+    );
 
     const custom = Object.keys(connect).length > 0;
     if (proxy)

@@ -76,6 +76,7 @@ function Entry({ entry }: { entry: LogEntry }) {
 /** Everything that happened on the open request's WebSocket. */
 export default function SocketLog() {
   const id = useAppStore((s) => s.draft.id);
+  const grpc = useAppStore((s) => s.draft.kind === "grpc");
   const session = useSocketStore((s) => s.sessions[id]);
   const clear = useSocketStore((s) => s.clear);
   const end = useRef<HTMLDivElement>(null);
@@ -90,9 +91,11 @@ export default function SocketLog() {
     return (
       <div className="flex h-full">
         <EmptyState icon={Plug} title="No messages yet">
-          Enter a ws:// or wss:// URL and hit{" "}
-          <strong className="text-fg-soft">Connect</strong>. What you send and
-          receive shows up here.
+          {grpc
+            ? "Choose a method and hit "
+            : "Enter a ws:// or wss:// URL and hit "}
+          <strong className="text-fg-soft">{grpc ? "Start" : "Connect"}</strong>
+          . What you send and receive shows up here.
         </EmptyState>
       </div>
     );

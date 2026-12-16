@@ -1,6 +1,7 @@
 import { parse, stringify } from "yaml";
 import {
   ASSERT_OPERATORS,
+  GRPC_METHOD_TYPES,
   HTTP_METHODS,
   type Assertion,
   type AssertOperator,
@@ -9,6 +10,8 @@ import {
   type CollectionFolder,
   type Environment,
   type FileRef,
+  type GrpcConfig,
+  type GrpcMethodType,
   type HttpMethod,
   type KeyValue,
   type RequestDraft,
@@ -324,6 +327,23 @@ const putAuth = (o: Doc, auth: AuthConfig | undefined): Doc => {
   return put(o, "auth", value);
 };
 
+// Docs.
+
+/** OpenCollection's `docs` is text, or `{ content, type }`. */
+const docsText = (value: unknown): string =>
+  typeof value === "string" ? value : str(obj(value).content);
+
+function putDocs(o: Doc, docs: string | undefined): Doc {
+  // A shape Echoyard doesn't read stays where it is.
+  if (!docs) return o.docs && !docsText(o.docs) ? o : put(o, "docs", undefined);
+  return put(o, "docs", isObj(o.docs) ? { ...o.docs, content: docs } : docs);
+}
+
+const docsFrom = (value: unknown): { docs?: string } => {
+  const docs = docsText(value);
+  return docs ? { docs } : {};
+};
+
 // Bodies.
 
 interface FileMeta {
@@ -543,11 +563,11 @@ const assertionsFrom = (value: unknown, owner: string): Assertion[] =>
 
 /** Whether a file describes a request Echoyard can show. */
 export const isRequestDoc = (doc: Doc): boolean =>
-  isObj(doc.http) || isObj(doc.graphql) || isObj(doc.websocket);
+  [doc.http, doc.graphql, doc.websocket, doc.grpc].some(isObj);
 
 /** The part of a file that describes the request itself. */
 export const requestSection = (doc: Doc): Doc =>
-  obj(doc.http ?? doc.graphql ?? doc.websocket);
+  obj(doc.http ?? doc.graphql ?? doc.websocket ?? doc.grpc);
 
 /** A WebSocket's message (#57), keeping its type while the text is the same. */
 function putMessage(section: Doc, message: string | undefined): Doc {
@@ -564,12 +584,134 @@ function putMessage(section: Doc, message: string | undefined): Doc {
   });
 }
 
+// gRPC (#98).
+
+/** A gRPC message is text, or a list of named ones with one selected. */
+function grpcMessage(value: unknown): string {
+  if (typeof value === "string") return value;
+  const all = list(value);
+  return str((all.find((m) => m.selected === true) ?? all[0])?.message);
+}
+
+function putGrpcMessage(o: Doc, message: string | undefined): Doc {
+  if (!Array.isArray(o.message)) return put(o, "message", message || undefined);
+  const all = list(o.message);
+  if (grpcMessage(all) === (message ?? "")) return o;
+  const chosen = Math.max(
+    all.findIndex((m) => m.selected === true),
+    0,
+  );
+  return put(
+    o,
+    "message",
+    all.map((m, i) => (i === chosen ? { ...m, message: message ?? "" } : m)),
+  );
+}
+
+function grpcToContent(
+  id: string,
+  request: RequestDraft,
+  seq: number | undefined,
+  existing: Doc,
+): FileContent {
+  // OpenCollection has no settings for gRPC, so they go in the comment.
+  const meta: Meta = {
+    id,
+    ...(request.skipTlsVerify ? { skipTlsVerify: true } : {}),
+    ...(request.timeoutMs ? { timeout: request.timeoutMs } : {}),
+  };
+  let info = put(obj(existing.info), "name", request.name);
+  info = put(info, "type", "grpc");
+  info = put(info, "seq", seq);
+
+  const config = request.grpc;
+  let call: Doc = { ...obj(existing.grpc), url: request.url };
+  call = put(
+    call,
+    "method",
+    config?.method ? `${config.service}/${config.method}` : undefined,
+  );
+  call = put(call, "methodType", config?.methodType);
+  call = put(call, "protoFilePath", config?.protoFile || undefined);
+  const metadata = filled(request.headers).map(headerToDoc);
+  call = put(call, "metadata", metadata.length ? metadata : undefined);
+  call = putGrpcMessage(call, request.message);
+  call = putAuth(call, request.auth);
+
+  let runtime = obj(existing.runtime);
+  const variables = filled(request.variables ?? []).map(variableToDoc);
+  runtime = put(runtime, "variables", variables.length ? variables : undefined);
+  const assertions = (request.assertions ?? []).map(assertionToDoc);
+  runtime = put(
+    runtime,
+    "assertions",
+    assertions.length ? assertions : undefined,
+  );
+
+  const rest = { ...existing };
+  delete rest.http;
+  delete rest.graphql;
+  delete rest.websocket;
+  delete rest.grpc;
+  delete rest.info;
+  let doc: Doc = { info, grpc: call, ...rest };
+  doc = section(doc, "runtime", runtime);
+  doc = putDocs(doc, request.docs);
+  return { meta, doc };
+}
+
+function grpcFromContent(
+  id: string,
+  { meta, doc }: FileContent,
+  fallbackName: string,
+): RequestDraft {
+  const call = obj(doc.grpc);
+  const runtime = obj(doc.runtime);
+  const full = str(call.method).replace(/^\//, "");
+  const slash = full.includes("/")
+    ? full.lastIndexOf("/")
+    : full.lastIndexOf(".");
+  const config: GrpcConfig = {
+    protoFile: str(call.protoFilePath),
+    service: slash > 0 ? full.slice(0, slash) : "",
+    method: full.slice(slash + 1),
+    methodType: GRPC_METHOD_TYPES.includes(call.methodType as GrpcMethodType)
+      ? (call.methodType as GrpcMethodType)
+      : "unary",
+  };
+  const message = grpcMessage(call.message);
+  const variables = variablesFrom(runtime.variables, id);
+  const assertions = assertionsFrom(runtime.assertions, id);
+  return {
+    id: `${id}:r`,
+    name: str(obj(doc.info).name) || fallbackName,
+    method: "POST",
+    kind: "grpc",
+    grpc: config,
+    ...(message ? { message } : {}),
+    url: str(call.url),
+    params: [],
+    headers: list(call.metadata).map((h, i) => rowFrom(h, `${id}:h:${i}`)),
+    auth: authFrom(call.auth) ?? { type: "none" },
+    body: bodyFrom(undefined, meta, id),
+    ...(typeof meta.timeout === "number" && meta.timeout > 0
+      ? { timeoutMs: meta.timeout }
+      : {}),
+    ...(meta.skipTlsVerify === true ? { skipTlsVerify: true } : {}),
+    ...(assertions.length ? { assertions } : {}),
+    ...(variables.length ? { variables } : {}),
+    ...docsFrom(doc.docs),
+    savedId: id,
+  };
+}
+
 export function requestToContent(
   id: string,
   request: RequestDraft,
   seq: number | undefined,
   existing: Doc = {},
 ): FileContent {
+  if (request.kind === "grpc") return grpcToContent(id, request, seq, existing);
   const socket = request.kind === "websocket";
   const graphql = !socket && request.body.mode === "graphql";
   const key = socket ? "websocket" : graphql ? "graphql" : "http";
@@ -652,9 +794,11 @@ export function requestToContent(
   delete doc.http;
   delete doc.graphql;
   delete doc.websocket;
+  delete doc.grpc;
   doc = { info, [key]: http, ...doc };
   doc = section(doc, "runtime", runtime);
   doc = section(doc, "settings", settings);
+  doc = putDocs(doc, request.docs);
   return { meta, doc };
 }
 
@@ -663,6 +807,8 @@ export function requestFromContent(
   { meta, doc }: FileContent,
   fallbackName: string,
 ): RequestDraft {
+  if (isObj(doc.grpc) && !doc.http && !doc.graphql && !doc.websocket)
+    return grpcFromContent(id, { meta, doc }, fallbackName);
   const http = requestSection(doc);
   const socket = isObj(doc.websocket) && !doc.http && !doc.graphql;
   const method = str(
@@ -736,6 +882,7 @@ export function requestFromContent(
     ...(assertions.length ? { assertions } : {}),
     ...(variables.length ? { variables } : {}),
     ...scriptsFrom(runtime.scripts),
+    ...docsFrom(doc.docs),
     savedId: id,
   };
 }
@@ -745,7 +892,7 @@ export function requestFromContent(
 /** A folder's own settings; its children are files of their own. */
 export type FolderSettings = Pick<
   CollectionFolder,
-  "name" | "auth" | "variables" | "scripts"
+  "name" | "auth" | "variables" | "scripts" | "docs"
 >;
 
 export function folderToContent(
@@ -780,6 +927,7 @@ export function folderToContent(
         }
       : { ...existing, info };
   doc = section(doc, "request", request);
+  doc = putDocs(doc, folder.docs);
   return { meta, doc };
 }
 
@@ -797,6 +945,7 @@ export function folderFromContent(
     ...(auth ? { auth } : {}),
     ...(variables.length ? { variables } : {}),
     ...scriptsFrom(request.scripts),
+    ...docsFrom(doc.docs),
   };
 }
 
