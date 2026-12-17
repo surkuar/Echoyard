@@ -229,8 +229,13 @@ test("backs up all data and restores it without replacing anything", async ({
   expect(parsed.data.history).toHaveLength(1);
   expect(parsed.data.environments).toHaveLength(3);
 
-  // Restore into a fresh browser profile.
-  await page.evaluate(() => localStorage.clear());
+  // Restore into a fresh browser profile. Clear storage as the page goes
+  // away, after the app has saved its pending changes, or they come back.
+  await page.evaluate(() => {
+    const clear = () => localStorage.clear();
+    window.addEventListener("pagehide", clear);
+    document.addEventListener("visibilitychange", clear);
+  });
   await page.reload();
   await expect(page.getByText("No collections yet")).toBeVisible();
 

@@ -4,9 +4,31 @@
 
 **Echoyard** is a web-based API testing client (in the spirit of Postman) built with **Next.js 16, React 19, TypeScript, Tailwind CSS 4, Zustand and Lucide icons**.
 
-![Workspace](docs/screenshot.png)
+![Workspace](https://raw.githubusercontent.com/surkuar/Echoyard/main/docs/screenshot.png)
 
 ## Getting started
+
+Run it with Node.js 22 or later and open http://localhost:3000:
+
+```bash
+npx echoyard
+```
+
+Or install it once with `npm install -g echoyard` and run `echoyard`. Options: `--port 4000`, and `--host 0.0.0.0` to listen beyond this machine (it listens on 127.0.0.1 by default). Mock servers and settings are saved in `.echoyard` in the folder you start it from.
+
+Or run it with Docker:
+
+```bash
+docker run --rm -p 127.0.0.1:3000:3000 -v echoyard-data:/data ghcr.io/surkuar/echoyard
+```
+
+- Mock servers and settings are kept in the `/data` volume.
+- `localhost` inside the container is the container itself. To test an API running on your machine, use `http://host.docker.internal:<port>` (on Linux, add `--add-host=host.docker.internal:host-gateway`).
+- Echoyard only answers requests addressed to `localhost`. To open it by another name or IP (another machine, a Compose service name), add `-e ECHOYARD_ALLOWED_HOSTS=myhost`.
+- Files the server reads (client certificates, CA files, `.proto` files, a [workspace folder](#workspace-folder)) must be mounted, for example `-v "$PWD/my-api:/workspace" -e ECHOYARD_WORKSPACE_DIR=/workspace`.
+- `docker build -t echoyard .` builds the image from a checkout.
+
+### Development
 
 ```bash
 npm install
@@ -20,7 +42,7 @@ npm run dev
 | --------------------------------- | ------------------------------------------------------------------------ |
 | `npm run dev`                     | Start the dev server                                                     |
 | `npm run watch`                   | Re-run type checks and Vitest unit tests as you edit (Ctrl+C stops both) |
-| `npm run build` / `npm start`     | Production build and server                                              |
+| `npm run build` / `npm start`     | Production build (the server and the CLI, as published) and server       |
 | `npm run lint`                    | ESLint (fails on warnings)                                               |
 | `npm run typecheck`               | Generate Next.js route types, then `tsc --noEmit`                        |
 | `npm run format` / `format:check` | Prettier (with Tailwind class sorting)                                   |
@@ -35,6 +57,7 @@ Every push and pull request runs these GitHub Actions checks:
 - **Unit tests:** Vitest with coverage (report uploaded as an artifact)
 - **Build and end-to-end tests:** production build, then Playwright against a local echo server
 - **Dependency audit:** `npm audit` on production dependencies
+- **npm package and Docker image:** packs the package, checks it holds no source, installs it and starts it; builds and starts the image
 - **CodeQL:** security analysis on `main`, pull requests and weekly
 
 Dependabot opens weekly update PRs for npm packages and GitHub Actions.
@@ -150,10 +173,10 @@ environments/
 Run a collection's requests and assertions without the browser, for example in CI:
 
 ```bash
-node bin/echoyard.mjs run ../my-api/echoyard --env Local --var token="$API_TOKEN"
+npx echoyard run ../my-api/echoyard --env Local --var token="$API_TOKEN"
 ```
 
-(`npm run echoyard -- run ...` does the same.) The collection is a workspace folder, an Echoyard backup, or a Postman, OpenAPI, Insomnia or HAR file. `--env` takes a Postman or workspace environment file, or the name of an environment in the collection.
+(In a checkout, `npm run echoyard -- run ...` does the same.) The collection is a workspace folder, an Echoyard backup, or a Postman, OpenAPI, Insomnia or HAR file. `--env` takes a Postman or workspace environment file, or the name of an environment in the collection.
 
 | Option                         | What it does                                              |
 | ------------------------------ | --------------------------------------------------------- |
@@ -177,17 +200,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/checkout@v7
-        with:
-          repository: surkuar/Echoyard
-          path: .echoyard-cli
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - run: npm ci --omit=dev
-        working-directory: .echoyard-cli
       - run: >
-          node .echoyard-cli/bin/echoyard.mjs run echoyard --env CI
+          npx --yes echoyard run echoyard --env CI
           --var token="$API_TOKEN" --reporter junit -o report.xml
         env:
           API_TOKEN: ${{ secrets.API_TOKEN }}
@@ -205,13 +222,13 @@ jobs:
 
 The proxy will call any URL you give it, so Echoyard is built to stay on your own machine:
 
-- `npm run dev` and `npm start` listen on `127.0.0.1` only, so other devices on your network can't reach them.
+- `npx echoyard`, `npm run dev` and `npm start` listen on `127.0.0.1` only, so other devices on your network can't reach them.
 - `src/proxy.ts` refuses API requests whose `Host` isn't `localhost`, `127.0.0.1` or `[::1]` (this blocks DNS rebinding). `/api/proxy`, `/api/ws`, `/api/grpc`, `/api/mocks`, `/api/settings` and `/api/workspace` also refuse calls from other websites, and require a JSON body to send or save. Mock servers stay callable from any origin.
 - Mock responses are sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so an HTML mock can't run script with access to Echoyard's saved data.
 - Network settings are saved in `.echoyard/settings.json` (or under `ECHOYARD_DATA_DIR`), including the proxy password and certificate passphrases **in plain text**. The browser is never sent them back, but anyone who can read that file, or who can reach Echoyard's pages, can use them.
 - When a redirect goes to another origin, the proxy drops `Authorization`, `Cookie` and an API key header, like curl.
 
-To serve Echoyard on another host name (for example on your LAN), start it with `-H 0.0.0.0` and list the names in `ECHOYARD_ALLOWED_HOSTS` (comma-separated). Add real auth before deploying it anywhere public.
+To serve Echoyard on another host name (for example on your LAN), start it with `--host 0.0.0.0` (`-H 0.0.0.0` for `npm run dev`) and list the names in `ECHOYARD_ALLOWED_HOSTS` (comma-separated). The Docker image listens on all interfaces inside the container, so publish its port on `127.0.0.1` as shown above. Add real auth before deploying it anywhere public.
 
 ## Roadmap
 
@@ -219,3 +236,11 @@ To serve Echoyard on another host name (for example on your LAN), start it with 
 - [x] **Step 2:** Params (synced with the URL), Auth, Headers, Body editors; environments and `{{variable}}` interpolation; response viewer with JSON tree, search, copy, headers, cookies
 - [x] **Step 3:** Collections, history, cURL / fetch / Python snippets, Postman collection import/export
 - [x] **Step 4:** API virtualization: mock endpoints served by the app, switchable per environment
+
+## Releasing
+
+Bump `version` in `package.json`, merge, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow publishes the npm package (it needs an `NPM_TOKEN` repository secret) and pushes the Docker image to `ghcr.io/surkuar/echoyard` for amd64 and arm64. The package holds only the compiled server and CLI, without source maps.
+
+## License
+
+[MIT](LICENSE)

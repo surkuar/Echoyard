@@ -47,3 +47,6 @@ next-env.d.ts
 
 # mock servers saved by /api/mocks
 /.echoyard/
+
+# compiled command-line runner (npm run build)
+/dist/

@@ -1,14 +1,48 @@
 {
   "name": "echoyard",
   "version": "0.1.0",
-  "private": true,
+  "description": "A local API testing client: requests, collections, environments, mock servers and a command-line runner, in your browser.",
+  "keywords": [
+    "api",
+    "http",
+    "rest",
+    "graphql",
+    "grpc",
+    "websocket",
+    "mock-server",
+    "api-testing",
+    "postman-alternative"
+  ],
+  "license": "MIT",
+  "author": "surkuar",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/surkuar/Echoyard.git"
+  },
+  "homepage": "https://github.com/surkuar/Echoyard#readme",
+  "bugs": {
+    "url": "https://github.com/surkuar/Echoyard/issues"
+  },
   "bin": {
     "echoyard": "bin/echoyard.mjs"
   },
+  "files": [
+    "bin/",
+    "dist/",
+    ".next/standalone/",
+    "!.next/standalone/node_modules/",
+    "!**/*.map"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
-    "build": "next build",
-    "start": "next start -H 127.0.0.1",
+    "build": "next build && node scripts/package.mjs",
+    "start": "node bin/echoyard.mjs start",
     "echoyard": "node bin/echoyard.mjs",
     "lint": "eslint --max-warnings=0",
     "typecheck": "next typegen && tsc --noEmit",
@@ -18,9 +52,16 @@
     "test:watch": "vitest",
     "watch": "next typegen && concurrently -k -n types,test -c blue,green \"tsc --noEmit --watch --preserveWatchOutput\" \"vitest watch\"",
     "test:coverage": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "prepack": "npm run build"
   },
   "dependencies": {
+    "@grpc/grpc-js": "^1.14.7",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
     "@cfworker/json-schema": "^4.1.8",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/lang-javascript": "^6.2.5",
@@ -32,41 +73,36 @@
     "@codemirror/search": "^6.7.3",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.3",
-    "@grpc/grpc-js": "^1.14.7",
-    "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
-    "@lezer/highlight": "^1.2.5",
-    "@uiw/react-codemirror": "^4.25.14",
-    "graphql": "^16.15.0",
-    "graphql-language-service": "^6.0.2",
-    "lucide-react": "^1.89.0",
-    "markdown-it": "^15.1.0",
-    "next": "16.5.1",
-    "protobufjs": "^7.6.6",
-    "quickjs-emscripten-core": "^0.32.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "tsx": "^4.23.16",
-    "undici": "^7.30.5",
-    "yaml": "^2.9.1",
-    "zustand": "^5.1.0"
-  },
-  "devDependencies": {
     "@grpc/proto-loader": "^0.8.1",
     "@grpc/reflection": "^1.0.4",
+    "@jitl/quickjs-singlefile-browser-release-sync": "^0.32.0",
+    "@lezer/highlight": "^1.2.5",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.5",
     "@types/markdown-it": "^14.2.0",
     "@types/node": "^22.20.8",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@uiw/react-codemirror": "^4.25.14",
     "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^10.1.0",
+    "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "graphql": "^16.15.0",
+    "graphql-language-service": "^6.0.2",
+    "lucide-react": "^1.89.0",
+    "markdown-it": "^15.1.0",
     "prettier": "^3.10.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "protobufjs": "^7.6.6",
+    "quickjs-emscripten-core": "^0.32.0",
     "tailwindcss": "4.3.5",
+    "tsx": "^4.23.16",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "undici": "^7.30.5",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1",
+    "zustand": "^5.1.0"
   }
 }

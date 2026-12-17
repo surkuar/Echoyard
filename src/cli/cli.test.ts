@@ -442,11 +442,16 @@ describe("echoyard run (#50)", () => {
   });
 
   it("starts from the bin script", async () => {
-    const { stdout } = await promisify(execFile)(process.execPath, [
-      path.join(__dirname, "../../bin/echoyard.mjs"),
-      "--help",
-    ]);
+    const bin = path.join(__dirname, "../../bin/echoyard.mjs");
+    const run = promisify(execFile);
+    const { stdout } = await run(process.execPath, [bin, "run", "--help"]);
     expect(stdout).toContain("Usage: echoyard run");
+    const help = await run(process.execPath, [bin, "--help"]);
+    expect(help.stdout).toContain("echoyard [start] [options]");
+    await expect(run(process.execPath, [bin, "serve"])).rejects.toMatchObject({
+      code: 2,
+      stderr: expect.stringContaining('Unknown command "serve"'),
+    });
   }, 30_000);
 
   it("runs scripts from the bin script (#47)", async () => {

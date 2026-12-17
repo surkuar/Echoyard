@@ -94,3 +94,39 @@ jobs:
           node-version: 22
       - name: npm audit (production deps, high and above)
         run: npm audit --omit=dev --audit-level=high
+
+  package:
+    name: npm package and Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pack (runs the build)
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Only compiled files are packed
+        run: |
+          list=$(tar -tzf "$RUNNER_TEMP"/echoyard-*.tgz)
+          if echo "$list" | grep -E '^package/(src|e2e)/|\.map$|/node_modules/'; then
+            echo "The package holds source, source maps or node_modules." && exit 1
+          fi
+      - name: Install the package and use it
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir smoke && cd smoke && npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/echoyard-*.tgz
+          npx echoyard --version
+          npx echoyard run --help > /dev/null
+          npx echoyard --port 3200 & sleep 5
+          curl -fsS -o /dev/null http://localhost:3200/
+      - name: Docker image
+        run: |
+          docker build -t echoyard:ci .
+          docker run -d --name echoyard -p 127.0.0.1:3201:3000 echoyard:ci
+          sleep 5
+          curl -fsS -o /dev/null http://localhost:3201/
+          docker exec echoyard sh -c '! find /app -name "*.map" -not -path "*/node_modules/*" | grep .'
