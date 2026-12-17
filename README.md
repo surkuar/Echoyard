@@ -239,7 +239,7 @@ To serve Echoyard on another host name (for example on your LAN), start it with 
 
 ## Releasing
 
-Bump `version` in `package.json`, merge, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow publishes the npm package (it needs an `NPM_TOKEN` repository secret) and pushes the Docker image to `ghcr.io/surkuar/echoyard` for amd64 and arm64. The package holds only the compiled server and CLI, without source maps.
+Bump `version` in `package.json`, merge, then push a matching tag (`git tag v0.2.0 && git push origin v0.2.0`). The Release workflow publishes the npm package through [trusted publishing](https://docs.npmjs.com/trusted-publishers/) (on npmjs.com, the package's Trusted Publisher is GitHub Actions, `surkuar/Echoyard`, `release.yml`; no token is stored) and pushes the Docker image to `ghcr.io/surkuar/echoyard` for amd64 and arm64. The package holds only the compiled server and CLI, without source maps.
 
 ## License
 

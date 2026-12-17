@@ -1,8 +1,9 @@
 name: Release
 
 # Push a tag such as v0.1.0 (matching package.json's version) to publish the
-# npm package and the Docker image. Needs the NPM_TOKEN secret: an npm
-# automation token allowed to publish "echoyard".
+# npm package and the Docker image. npm accepts this workflow through trusted
+# publishing (GitHub's OIDC identity), set up on npmjs.com under the package's
+# Settings > Trusted Publisher, so no npm token is stored here.
 on:
   push:
     tags: ["v*"]
@@ -18,6 +19,10 @@ jobs:
     name: Publish to npm
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # Trusted publishing: npm checks this job's OIDC token.
+      id-token: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,13 +30,13 @@ jobs:
           node-version: 22
           cache: npm
           registry-url: https://registry.npmjs.org
+      - name: npm 11.5.1 or later (needed for trusted publishing)
+        run: npm install -g npm@latest
       - run: npm ci
       - name: The tag matches package.json
         run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-      - name: Publish (prepack builds it)
+      - name: Publish (prepack builds it; provenance is added automatically)
         run: npm publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   docker:
     name: Publish to GitHub Container Registry
