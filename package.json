@@ -89,7 +89,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
-    "graphql": "^16.15.0",
+    "graphql": "^17.1.0",
     "graphql-language-service": "^6.0.2",
     "lucide-react": "^1.89.0",
     "markdown-it": "^15.1.0",
