@@ -7,6 +7,7 @@ import {
   withJarCookies,
 } from "./cookieJar";
 import { variablesError } from "./graphql";
+import { withDefaultScheme } from "./url";
 import {
   currentToken,
   OAuthError,
@@ -185,7 +186,8 @@ const scriptSend =
   async ({ method, url, headers, body }) => {
     const request: ProxyRequest = {
       method: method as ProxyRequest["method"],
-      url,
+      // As in the URL bar, a bare host gets https:// (#106).
+      url: withDefaultScheme(url),
       headers,
       ...(body !== undefined ? { body: { type: "text", text: body } } : {}),
       ...(draft.timeoutMs ? { timeoutMs: draft.timeoutMs } : {}),

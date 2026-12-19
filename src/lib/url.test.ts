@@ -74,6 +74,26 @@ describe("paramsFromUrl", () => {
     const url = "{{baseUrl}}/search?q={{term}}&page=2";
     expect(urlWithParams(url, paramsFromUrl(url, []))).toBe(url);
   });
+
+  it("keeps # and & typed into a row inside that row (#103)", () => {
+    let url = "https://a.test/s";
+    let params: KeyValue[] = [];
+    // Typed one character at a time, as the Params table does.
+    for (const value of ["a", "a#", "a#b", "a#bc"]) {
+      params = [p("q", value)];
+      url = urlWithParams(url, params);
+    }
+    expect(url).toBe("https://a.test/s?q=a%23bc");
+    url = urlWithParams(url, [p("q", "AT&T"), p("a=b", "1")]);
+    expect(url).toBe("https://a.test/s?q=AT%26T&a%3Db=1");
+    expect(parseQuery(splitUrl(url).query)).toHaveLength(2);
+    // Read back from the URL, the rows show what was typed.
+    expect(paramsFromUrl(url, []).map((r) => [r.key, r.value])).toEqual([
+      ["q", "AT&T"],
+      ["a=b", "1"],
+    ]);
+    expect(urlWithParams(url, paramsFromUrl(url, []))).toBe(url);
+  });
 });
 
 describe("interpolateUrl", () => {

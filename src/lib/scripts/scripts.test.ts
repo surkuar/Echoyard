@@ -284,6 +284,16 @@ describe("sending with scripts (#47)", () => {
     ]);
   });
 
+  it("adds https:// to a bare host in sendRequest, like the URL bar (#106)", async () => {
+    const { sent } = await send([
+      { name: "C", pre: 'await sendRequest({ url: "localhost:9/a" })' },
+    ]);
+    expect(sent.map((r) => r.url)).toEqual([
+      "https://localhost:9/a",
+      "https://x.test/login",
+    ]);
+  });
+
   it("sends nothing when a before-request script fails", async () => {
     const { result, sent } = await send([
       { name: "C", pre: 'console.log("hi"); boom()' },

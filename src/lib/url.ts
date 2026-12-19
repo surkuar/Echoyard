@@ -25,6 +25,23 @@ export function splitUrl(url: string): {
   return { base: rest.slice(0, q), query: rest.slice(q + 1), hash };
 }
 
+/**
+ * The few characters that would change the query's structure if a Params row
+ * held them as is: `&` starts a new param, `#` starts the fragment, and `=` in
+ * a key ends it. Only these are escaped (#103); everything else stays as typed
+ * so {{variables}} and hand-written encoding survive.
+ */
+const KEY_SPECIALS = /[&#=]/g;
+const VALUE_SPECIALS = /[&#]/g;
+const escapeKey = (k: string) => k.replace(KEY_SPECIALS, encodeURIComponent);
+const escapeValue = (v: string) =>
+  v.replace(VALUE_SPECIALS, encodeURIComponent);
+const unescapeKey = (k: string) =>
+  k.replace(/%(?:26|23|3d)/gi, decodeURIComponent);
+const unescapeValue = (v: string) =>
+  v.replace(/%(?:26|23)/gi, decodeURIComponent);
+
+/** Split a raw query into its pairs, as written in the URL. */
 export function parseQuery(query: string): { key: string; value: string }[] {
   if (!query) return [];
   return query.split("&").map((pair) => {
@@ -39,7 +56,9 @@ function serialize(params: KeyValue[]): string {
   return params
     .filter((p) => p.enabled && (p.key || p.value))
     .map((p) =>
-      p.value === "" && !p.key.includes("=") ? p.key : `${p.key}=${p.value}`,
+      p.value === ""
+        ? escapeKey(p.key)
+        : `${escapeKey(p.key)}=${escapeValue(p.value)}`,
     )
     .join("&");
 }
@@ -57,18 +76,30 @@ export function urlWithParams(url: string, params: KeyValue[]): string {
  * which never appear in the URL, are kept.
  */
 export function paramsFromUrl(url: string, previous: KeyValue[]): KeyValue[] {
+  // Rows show `&`, `#` and `=` as typed, though the URL holds them escaped.
   const parsed = parseQuery(splitUrl(url).query);
   const enabledPrev = previous.filter((p) => p.enabled);
   const fromUrl: KeyValue[] = parsed.map((p, i) => ({
     id: enabledPrev[i]?.id ?? uid(),
-    key: p.key,
-    value: p.value,
+    key: unescapeKey(p.key),
+    value: unescapeValue(p.value),
     enabled: true,
     description: enabledPrev[i]?.description,
   }));
   const disabled = previous.filter((p) => !p.enabled);
   return [...fromUrl, ...disabled];
 }
+
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+/**
+ * https:// for a bare host, as typed in the URL bar. An unresolved
+ * {{variable}} at the start is left alone: it may hold the scheme.
+ */
+export const withDefaultScheme = (url: string): string =>
+  url && !url.startsWith("{{") && !HAS_SCHEME.test(url)
+    ? `https://${url}`
+    : url;
 
 /** A {{variable}} at the very start of the URL, e.g. {{baseUrl}}. */
 const LEADING_VARIABLE = /^\{\{\s*[\w.$-]+\s*\}\}/;

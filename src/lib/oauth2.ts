@@ -9,6 +9,7 @@
  */
 import type { OAuth2Auth, ProxyRequest, ProxyResult } from "./types";
 import { interpolate, type VariableMap } from "./variables";
+import { withDefaultScheme } from "./url";
 
 export interface OAuthToken {
   accessToken: string;
@@ -37,9 +38,6 @@ export class OAuthError extends Error {}
 /** A token this close to its end is replaced rather than sent. */
 const EXPIRY_MARGIN_MS = 30_000;
 
-const withScheme = (url: string) =>
-  url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? `https://${url}` : url;
-
 /** The settings with {{variables}} filled in. */
 export function resolveOAuth(auth: OAuth2Auth, vars: VariableMap): OAuth2Auth {
   const I = (s: string) => interpolate(s, vars);
@@ -47,8 +45,8 @@ export function resolveOAuth(auth: OAuth2Auth, vars: VariableMap): OAuth2Auth {
     type: "oauth2",
     grant: auth.grant,
     clientAuth: auth.clientAuth,
-    tokenUrl: withScheme(I(auth.tokenUrl).trim()),
-    authUrl: withScheme(I(auth.authUrl).trim()),
+    tokenUrl: withDefaultScheme(I(auth.tokenUrl).trim()),
+    authUrl: withDefaultScheme(I(auth.authUrl).trim()),
     clientId: I(auth.clientId),
     clientSecret: I(auth.clientSecret),
     scope: I(auth.scope),

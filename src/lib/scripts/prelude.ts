@@ -86,6 +86,51 @@ export const PRELUDE = String.raw`
     },
   };
 
+  /** {{name}} replaced by its value, passed through encode first. */
+  const fill = (template, encode) =>
+    String(template).replace(/\{\{\s*([\w.$-]+)\s*\}\}/g, (whole, name) =>
+      own(input.vars, name) ? encode(input.vars[name]) : whole,
+    );
+  const same = (v) => v;
+  const encodePath = (v) => v.replace(/[?#\s]/g, encodeURIComponent);
+
+  /**
+   * The URL with {{variables}} filled in, each value encoded for where it is,
+   * the same way as Send does (lib/url.ts, interpolateUrl): query keys and
+   * values fully, the path so it can't end early, a leading {{baseUrl}} and a
+   * query item without "=" as they are.
+   */
+  const fillUrl = (raw) => {
+    let rest = String(raw);
+    let hash = "";
+    const h = rest.indexOf("#");
+    if (h !== -1) {
+      hash = rest.slice(h);
+      rest = rest.slice(0, h);
+    }
+    const q = rest.indexOf("?");
+    const base = q === -1 ? rest : rest.slice(0, q);
+    const lead = (/^\{\{\s*[\w.$-]+\s*\}\}/.exec(base) || [""])[0];
+    let url = fill(lead, same) + fill(base.slice(lead.length), encodePath);
+    if (q !== -1)
+      url +=
+        "?" +
+        rest
+          .slice(q + 1)
+          .split("&")
+          .map((pair) => {
+            const eq = pair.indexOf("=");
+            if (eq === -1) return fill(pair, same);
+            return (
+              fill(pair.slice(0, eq), encodeURIComponent) +
+              "=" +
+              fill(pair.slice(eq + 1), encodeURIComponent)
+            );
+          })
+          .join("&");
+    return url + fill(hash, same);
+  };
+
   const vars = {
     get(name) {
       return own(input.vars, name) ? input.vars[name] : undefined;
@@ -94,10 +139,7 @@ export const PRELUDE = String.raw`
       input.vars[name] = out.vars[name] = text(value);
     },
     interpolate(template) {
-      return String(template).replace(
-        /\{\{\s*([\w.$-]+)\s*\}\}/g,
-        (whole, name) => (own(input.vars, name) ? input.vars[name] : whole),
-      );
+      return fill(template, (v) => v);
     },
   };
 
@@ -142,19 +184,50 @@ export const PRELUDE = String.raw`
         .map((p) => p.map(encodeURIComponent).join("="))
         .join("&");
       type = "application/x-www-form-urlencoded";
+    } else if (body && body.mode === "formdata") {
+      const rows = (body.formdata || []).filter((f) => f && !f.disabled);
+      if (rows.some((f) => f.type === "file" || f.src !== undefined))
+        throw new Error(
+          "sendRequest can't send files in form-data; send text fields, or use a request instead.",
+        );
+      const boundary =
+        "----EchoyardScript" + Math.random().toString(36).slice(2, 12);
+      const quoted = (name) => name.replace(/["\r\n]/g, encodeURIComponent);
+      body = pairs(rows)
+        .map(
+          ([k, v]) =>
+            "--" + boundary + "\r\n" +
+            'Content-Disposition: form-data; name="' + quoted(k) + '"\r\n\r\n' +
+            v + "\r\n",
+        )
+        .join("") + "--" + boundary + "--\r\n";
+      type = "multipart/form-data; boundary=" + boundary;
+      // The boundary is ours, so a Content-Type given for it is replaced.
+      for (let i = headers.length; i--; )
+        if (lower(headers[i][0]) === "content-type") headers.splice(i, 1);
+      // Already filled in: values must not be interpolated twice.
+      return finish(s, headers, typed, type, body);
     } else if (body !== null && typeof body === "object") {
       body = JSON.stringify(body);
       type = "application/json";
     }
+    return finish(
+      s,
+      headers,
+      typed,
+      type,
+      body === undefined || body === null
+        ? undefined
+        : vars.interpolate(String(body)),
+    );
+  };
+  const finish = (s, headers, typed, type, body) => {
     if (type && !typed()) headers.push(["Content-Type", type]);
     return {
       method: String(s.method || "GET").toUpperCase(),
-      url: vars.interpolate(String(s.url || "")),
+      url: fillUrl(String(s.url || "").trim()),
       headers,
-      body:
-        body === undefined || body === null
-          ? undefined
-          : vars.interpolate(String(body)),
+      body,
     };
   };
   const sendRequest = (spec, callback) => {

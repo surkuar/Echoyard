@@ -6,7 +6,7 @@ import type {
   ProxyRequest,
   RequestDraft,
 } from "./types";
-import { interpolateUrl } from "./url";
+import { interpolateUrl, withDefaultScheme } from "./url";
 import { interpolate, interpolateRows, type VariableMap } from "./variables";
 
 const proxyFile = (name: string, f: FileRef): ProxyFile => ({
@@ -146,10 +146,7 @@ export function buildProxyRequest(
       ]);
   }
 
-  // Default to https:// for bare hosts, but not for unresolved {{variables}}.
-  if (url && !url.startsWith("{{") && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) {
-    url = `https://${url}`;
-  }
+  url = withDefaultScheme(url);
 
   return {
     method: draft.method,

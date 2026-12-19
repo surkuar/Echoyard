@@ -72,6 +72,48 @@ describe("sendRequest", () => {
     expect(seen[0].headers[0]).toEqual(["X-B", "2"]);
   });
 
+  it("encodes query variables like Send and sends form-data (#106)", async () => {
+    const { seen, send } = server();
+    const out = await runScript(
+      `vars.set("v", "a&admin=true");
+       vars.set("p", "x?y");
+       await sendRequest("{{base}}/{{p}}?q={{v}}#{{v}}");
+       await sendRequest({
+         url: "{{base}}/f", method: "POST",
+         header: [{ key: "Content-Type", value: "multipart/form-data" }],
+         body: { mode: "formdata", formdata: [
+           { key: "a", value: "{{p}}" },
+           { key: "off", value: "1", disabled: true },
+         ] },
+       });`,
+      input(),
+      send,
+    );
+    expect(out.error).toBeUndefined();
+    expect(seen[0].url).toBe(
+      "http://api/x%3Fy?q=a%26admin%3Dtrue#a&admin=true",
+    );
+    const type = seen[1].headers.find(([k]) => k === "Content-Type")![1];
+    const boundary = type.split("boundary=")[1];
+    expect(type).toMatch(/^multipart\/form-data; boundary=/);
+    expect(seen[1].headers).toHaveLength(1);
+    expect(seen[1].body).toBe(
+      `--${boundary}\r\nContent-Disposition: form-data; name="a"\r\n\r\nx?y\r\n--${boundary}--\r\n`,
+    );
+  });
+
+  it("refuses files in form-data with a clear error (#106)", async () => {
+    const { seen, send } = server();
+    const out = await runScript(
+      `await sendRequest({ url: "{{base}}", body: { mode: "formdata",
+         formdata: [{ key: "f", type: "file", src: "/tmp/a" }] } });`,
+      input(),
+      send,
+    );
+    expect(out.error).toContain("can't send files in form-data");
+    expect(seen).toEqual([]);
+  });
+
   it("reports failures, thrown or from a callback", async () => {
     const { send } = server();
     const thrown = await runScript(
