@@ -23,7 +23,7 @@ Build requests, organise them in collections, test them with assertions and scri
 - **No account, no cloud.** Collections, environments and history live in your browser, or as YAML files in your repository. Nothing is sent anywhere except the APIs you call.
 - **One tool from first request to CI.** Explore an API in the app, add assertions, then run the same collection with `npx echoyard run` in your pipeline.
 - **Git-friendly.** A [workspace folder](docs/workspace.md) stores each request as an [OpenCollection](https://www.opencollection.com/) YAML file you can review in pull requests. Secrets are never written to disk.
-- **Brings your existing work.** Imports Postman, OpenAPI / Swagger, Insomnia, HAR and cURL.
+- **Brings your existing work.** Imports collections and environments from other API clients, OpenAPI specs, HAR files and cURL commands.
 
 ## Quick start
 
@@ -74,20 +74,20 @@ See [Development](docs/development.md) for scripts, tests and CI.
 
 ## Features
 
-|                     |                                                                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **Requests**        | All HTTP methods, tabs, params synced with the URL, headers with autocomplete, JSON/XML/text, form-data, URL-encoded and binary bodies |
-| **Protocols**       | REST, GraphQL (schema-aware editor and docs), WebSocket, gRPC (reflection or `.proto`, unary and streaming), server-sent events        |
-| **Auth**            | Bearer, Basic, Digest, API key, AWS Signature v4 and OAuth 2.0 (with PKCE), inherited from collections and folders                     |
-| **Variables**       | Environments, global, collection, folder and request scopes, secret values, dynamic values such as `{{$guid}}`, set from responses     |
-| **Testing**         | No-code assertions, JSON Schema checks, JavaScript [scripts](docs/scripting.md) in a sandbox, a collection runner with data files      |
-| **Responses**       | JSON tree, JSONPath filter, search, image/PDF/HTML preview, side-by-side compare, timing breakdown, cookie jar                         |
-| **Mock servers**    | Route-based mocks with templated responses, switchable per environment, created from any response or saved example                     |
-| **Import / export** | Postman, OpenAPI 3 / Swagger 2, Insomnia, HAR and cURL in; Postman, OpenAPI, HAR, HTML docs and full backups out                       |
-| **Code generation** | cURL, fetch, axios, Python, Go, Java, C#, PHP, Ruby, Swift, Kotlin, Rust, HTTPie, wget, PowerShell and more                            |
-| **Command line**    | [`echoyard run`](docs/cli.md) with JUnit, JSON and HTML reports for CI                                                                 |
-| **Network**         | HTTP(S) proxies, client certificates, custom CA files                                                                                  |
-| **Interface**       | Light, dark and auto themes, command palette (Ctrl/⌘+K), keyboard shortcuts, resizable side-by-side layout                             |
+|                     |                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Requests**        | All HTTP methods, tabs, params synced with the URL, headers with autocomplete, JSON/XML/text, form-data, URL-encoded and binary bodies           |
+| **Protocols**       | REST, GraphQL (schema-aware editor and docs), WebSocket, gRPC (reflection or `.proto`, unary and streaming), server-sent events                  |
+| **Auth**            | Bearer, Basic, Digest, API key, AWS Signature v4 and OAuth 2.0 (with PKCE), inherited from collections and folders                               |
+| **Variables**       | Environments, global, collection, folder and request scopes, secret values, dynamic values such as `{{$guid}}`, set from responses               |
+| **Testing**         | No-code assertions, JSON Schema checks, JavaScript [scripts](docs/scripting.md) in a sandbox, a collection runner with data files                |
+| **Responses**       | JSON tree, JSONPath filter, search, image/PDF/HTML preview, side-by-side compare, timing breakdown, cookie jar                                   |
+| **Mock servers**    | Route-based mocks with templated responses, switchable per environment, created from any response or saved example                               |
+| **Import / export** | Collections and environments from other API clients, OpenAPI 3 and 2, HAR and cURL in; collections, OpenAPI, HAR, HTML docs and full backups out |
+| **Code generation** | cURL, fetch, axios, Python, Go, Java, C#, PHP, Ruby, Swift, Kotlin, Rust, HTTPie, wget, PowerShell and more                                      |
+| **Command line**    | [`echoyard run`](docs/cli.md) with JUnit, JSON and HTML reports for CI                                                                           |
+| **Network**         | HTTP(S) proxies, client certificates, custom CA files                                                                                            |
+| **Interface**       | Light, dark and auto themes, command palette (Ctrl/⌘+K), keyboard shortcuts, resizable side-by-side layout                                       |
 
 Every feature is described in detail in [docs/features.md](docs/features.md).
 
