@@ -8,7 +8,7 @@
 
 ## Getting started
 
-Run it with Node.js 22 or later and open http://localhost:3000:
+Run it with Node.js 22.19 or later and open http://localhost:3000:
 
 ```bash
 npx echoyard
