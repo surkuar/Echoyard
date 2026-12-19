@@ -844,7 +844,7 @@ export const useAppStore = create<AppState>()(
         if (sent.kind === "grpc") return executeGrpc(sent, env, extra, signal);
         // Read again each time: scripts change variables while sending.
         const current = () => get().environments.find((e) => e.id === env?.id);
-        return sendDraft(
+        const result = await sendDraft(
           sent,
           () => ({
             ...layeredVariableMap(variableLayers(scope(sent, current()))),
@@ -906,6 +906,11 @@ export const useAppStore = create<AppState>()(
             },
           },
         );
+        // A cancel while a script's sendRequest waited comes back as a script
+        // failure; it is a cancel like any other (#108). A cancelled stream
+        // is still a response, so it is kept.
+        if (!result.ok) signal?.throwIfAborted();
+        return result;
       };
 
       const tokenStore: TokenStore = {

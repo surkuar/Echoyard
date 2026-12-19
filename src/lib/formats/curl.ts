@@ -232,6 +232,8 @@ const FLAGS: Record<string, string> = {
   "-L": "location",
   "--location": "location",
   "--location-trusted": "location",
+  "-k": "insecure",
+  "--insecure": "insecure",
 };
 
 /** Flags without a value that only change how curl itself behaves. */
@@ -245,8 +247,6 @@ const QUIET_FLAGS = new Set([
   "--verbose",
   "-i",
   "--include",
-  "-k",
-  "--insecure",
   "-f",
   "--fail",
   "--fail-with-body",
@@ -386,6 +386,7 @@ export function parseCurl(input: string): CurlImport {
   let get = false;
   let head = false;
   let digest = false;
+  let insecure = false;
   let sigv4: string | undefined;
   const cookies: string[] = [];
 
@@ -411,6 +412,7 @@ export function parseCurl(input: string): CurlImport {
       if (FLAGS[arg] === "get") get = true;
       if (FLAGS[arg] === "head") head = true;
       if (FLAGS[arg] === "digest") digest = true;
+      if (FLAGS[arg] === "insecure") insecure = true;
       continue;
     }
     if (QUIET_FLAGS.has(arg)) continue;
@@ -646,6 +648,12 @@ export function parseCurl(input: string): CurlImport {
     headers: finalHeaders,
     auth,
     body,
+    ...(insecure ? { skipTlsVerify: true } : {}),
   });
+  // Pasted text turned the check off, so say so (#107).
+  if (insecure)
+    warn(
+      "The command uses -k, so this request skips the certificate check. Turn it back on in the request's settings if you don't need that.",
+    );
   return { request, warnings };
 }

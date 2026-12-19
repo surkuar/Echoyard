@@ -214,7 +214,7 @@ describe("parseCurl", () => {
 
   it("ignores harmless flags quietly and warns about the rest", () => {
     const { request, warnings } = parseCurl(
-      `curl --compressed -k -s -v -m 5 -w '%{http_code}' -o out.json --frobnicate -x http://proxy:8080 x.test`,
+      `curl --compressed -s -v -m 5 -w '%{http_code}' -o out.json --frobnicate -x http://proxy:8080 x.test`,
     );
     expect(request.url).toBe("http://x.test");
     expect(warnings).toEqual([
@@ -222,6 +222,23 @@ describe("parseCurl", () => {
       "Option --frobnicate isn't supported, so it was ignored.",
       "Option -x isn't supported, so it was ignored.",
     ]);
+  });
+
+  it("keeps -k / --insecure, with a notice (#107)", () => {
+    for (const cmd of [
+      "curl -k https://self-signed.test/",
+      "curl -sSk x.test",
+      "curl --insecure x.test",
+    ]) {
+      const { request, warnings } = parseCurl(cmd);
+      expect(request.skipTlsVerify).toBe(true);
+      expect(warnings).toEqual([
+        expect.stringContaining("skips the certificate check"),
+      ]);
+    }
+    const checked = parseCurl("curl https://x.test/");
+    expect(checked.request.skipTlsVerify).toBeUndefined();
+    expect(checked.warnings).toEqual([]);
   });
 
   it("handles headers without values", () => {
