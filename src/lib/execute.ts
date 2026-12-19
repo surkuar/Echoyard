@@ -88,6 +88,22 @@ function responseCookies(res: Response): ResponseCookie[] {
     .filter((c): c is ResponseCookie => c !== null);
 }
 
+/**
+ * A decoder for the charset in a Content-Type (#105), UTF-8 when there is
+ * none or it is unknown. Event streams don't come here: they are always
+ * UTF-8.
+ */
+export function textDecoder(contentType: string): TextDecoder {
+  const charset = /;\s*charset\s*=\s*"?([^";\s]+)/i.exec(contentType)?.[1];
+  if (charset)
+    try {
+      return new TextDecoder(charset);
+    } catch {
+      // An unknown label: fall back to UTF-8.
+    }
+  return new TextDecoder();
+}
+
 function isTextual(contentType: string): boolean {
   const ct = contentType.toLowerCase();
   return (
@@ -550,14 +566,15 @@ async function forward(
     );
   }
   const buf = read.bytes;
-  const textual = isTextual(contentType);
+  const decoder = isTextual(contentType) ? textDecoder(contentType) : null;
+  const base64 = () => Buffer.from(buf).toString("base64");
 
   const result: ProxyResponse = {
     ...head,
-    body: textual
-      ? new TextDecoder().decode(buf)
-      : Buffer.from(buf).toString("base64"),
-    bodyEncoding: textual ? "utf8" : "base64",
+    body: decoder ? decoder.decode(buf) : base64(),
+    bodyEncoding: decoder ? "utf8" : "base64",
+    // Saving writes the bytes as sent, not the text re-encoded as UTF-8.
+    ...(decoder && decoder.encoding !== "utf-8" ? { rawBody: base64() } : {}),
     ...measured(buf.byteLength, read.truncated ? "read" : "closed"),
   };
 

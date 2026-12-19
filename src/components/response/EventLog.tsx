@@ -58,7 +58,11 @@ function Row({ event, at }: { event: SseEvent; at?: number }) {
 
 /** A text/event-stream response, event by event (#92). */
 export default function EventLog({ result }: { result: ProxyResponse }) {
-  const events = useMemo(() => parseSse(result.body), [result.body]);
+  // A live stream comes parsed; a saved one is parsed once.
+  const live = result.stream?.events;
+  const body = live ? "" : result.body;
+  const parsed = useMemo(() => (body ? parseSse(body) : []), [body]);
+  const events = live ?? parsed;
   const ended = result.stream?.ended;
   const [raw, setRaw] = useState(false);
   const box = useRef<HTMLDivElement>(null);

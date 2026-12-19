@@ -329,6 +329,11 @@ export interface ProxyResponse {
   stream?: {
     /** When each event arrived, in ms from sending. */
     times: number[];
+    /**
+     * The events, parsed as they arrived, so the event log doesn't parse the
+     * whole body again at each redraw (#109). Only in memory: not saved.
+     */
+    events?: { event: string; id: string; data: string }[];
     /** Why it stopped; unset while it is still open. */
     ended?: StreamEnd;
   };
@@ -341,6 +346,11 @@ export interface ProxyResponse {
   cookies: ResponseCookie[];
   body: string;
   bodyEncoding: "utf8" | "base64";
+  /**
+   * The body's bytes as sent (base64), kept when a text body was decoded
+   * from a charset other than UTF-8, so saving it writes the same bytes.
+   */
+  rawBody?: string;
   contentType: string;
   sizeBytes: number;
   /**

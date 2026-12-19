@@ -3,6 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execute } from "./execute";
+import { responseBytes } from "./responseFile";
 import { parseSse, readLiveResponse, SseParser } from "./sse";
 import type { ProxyResponse, ProxyResult } from "./types";
 
@@ -79,6 +80,8 @@ describe("event streams", () => {
     expect(result.stream!.ended).toBe("closed");
     expect(result.sizeBytes).toBe(22);
     expect(seen).toContain(1);
+    // Parsed as they came, so the event log needn't parse the body (#109).
+    expect(result.stream!.events!.map((e) => e.data)).toEqual(["one", "two"]);
   });
 
   it("keeps the events when a live one is cancelled", async () => {
@@ -93,5 +96,55 @@ describe("event streams", () => {
     );
     expect(result.stream!.ended).toBe("cancelled");
     expect(parseSse(result.body)).toHaveLength(2);
+  });
+});
+
+describe("text charsets (#105)", () => {
+  let server: http.Server;
+  let url: string;
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const type =
+        req.url === "/latin1"
+          ? "text/plain; charset=ISO-8859-1"
+          : req.url === "/bogus"
+            ? "text/plain; charset=nope"
+            : "text/plain";
+      res.writeHead(200, { "Content-Type": type });
+      // "café" in Latin-1 for /latin1, in UTF-8 otherwise.
+      res.end(
+        req.url === "/latin1"
+          ? Buffer.from([0x63, 0x61, 0x66, 0xe9])
+          : Buffer.from("café"),
+      );
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => server.close());
+
+  const get = async (path: string) => {
+    const { result } = await execute({
+      method: "GET",
+      url: url + path,
+      headers: [],
+    });
+    if (!result.ok) throw new Error(result.error);
+    return result;
+  };
+
+  it("decodes the body with the charset the server named", async () => {
+    const latin1 = await get("/latin1");
+    expect(latin1.body).toBe("café");
+    // Saved as the server sent it, not re-encoded as UTF-8.
+    expect([...responseBytes(latin1)]).toEqual([0x63, 0x61, 0x66, 0xe9]);
+  });
+
+  it("uses UTF-8 without a charset or with an unknown one", async () => {
+    for (const path of ["/", "/bogus"]) {
+      const r = await get(path);
+      expect(r.body).toBe("café");
+      expect(r.rawBody).toBeUndefined();
+    }
   });
 });

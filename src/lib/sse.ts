@@ -78,6 +78,7 @@ export async function readLiveResponse(
   const decoder = new TextDecoder();
   const parser = new SseParser();
   const times: number[] = [];
+  const events: SseEvent[] = [];
   let buffered = "";
   let body = "";
   let result: ProxyResponse | undefined;
@@ -87,7 +88,11 @@ export async function readLiveResponse(
   const snapshot = (): ProxyResponse => ({
     ...result!,
     body,
-    stream: { times: [...times], ...(ended ? { ended } : {}) },
+    stream: {
+      times: times.slice(),
+      events: events.slice(),
+      ...(ended ? { ended } : {}),
+    },
   });
   const progress = () => {
     timer ??= setTimeout(() => {
@@ -102,7 +107,10 @@ export async function readLiveResponse(
       onProgress(snapshot());
     } else if (message.type === "chunk") {
       body += message.text;
-      parser.push(message.text).forEach(() => times.push(message.at));
+      for (const event of parser.push(message.text)) {
+        events.push(event);
+        times.push(message.at);
+      }
       result = { ...result!, timeMs: message.at };
       progress();
     } else {

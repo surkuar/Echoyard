@@ -37,6 +37,18 @@ describe("toSavedResponse", () => {
     expect(saved.cutForHistory).toBe(true);
   });
 
+  it("leaves out parsed events and raw bytes it can't keep whole", () => {
+    const events = [{ event: "message", id: "", data: "x" }];
+    const live = toSavedResponse(
+      response({ stream: { times: [1], events, ended: "closed" } }),
+    );
+    expect(live.stream).toEqual({ times: [1], ended: "closed" });
+    const big = toSavedResponse(
+      response({ body: "x".repeat(SAVED_BODY_LIMIT + 1), rawBody: "eA==" }),
+    );
+    expect(big.rawBody).toBeUndefined();
+  });
+
   it("drops a big binary body altogether", () => {
     const body = "A".repeat(SAVED_BODY_LIMIT + 4);
     const saved = toSavedResponse(response({ body, bodyEncoding: "base64" }));

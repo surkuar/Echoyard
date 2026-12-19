@@ -104,13 +104,13 @@ export function responseFilename(
   return name;
 }
 
-/** The response body as bytes, decoding base64 bodies. */
+/** The response body as bytes, as the server sent them. */
 export function responseBytes(
-  result: Pick<ProxyResponse, "body" | "bodyEncoding">,
+  result: Pick<ProxyResponse, "body" | "bodyEncoding" | "rawBody">,
 ): Uint8Array<ArrayBuffer> {
-  if (result.bodyEncoding === "utf8")
+  if (result.bodyEncoding === "utf8" && result.rawBody === undefined)
     return new TextEncoder().encode(result.body);
-  const bin = atob(result.body);
+  const bin = atob(result.rawBody ?? result.body);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   return bytes;
@@ -118,7 +118,10 @@ export function responseBytes(
 
 /** The response body as a Blob of its own content type. */
 export function responseBlob(
-  result: Pick<ProxyResponse, "body" | "bodyEncoding" | "contentType">,
+  result: Pick<
+    ProxyResponse,
+    "body" | "bodyEncoding" | "rawBody" | "contentType"
+  >,
 ): Blob {
   return new Blob([responseBytes(result)], {
     type: mimeOf(result.contentType) || "application/octet-stream",

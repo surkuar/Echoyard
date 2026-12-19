@@ -13,14 +13,24 @@ const STORE = "responses";
 
 /** What gets saved for `response`: the same, with a huge body cut down. */
 export function toSavedResponse(response: ProxyResponse): ProxyResponse {
-  if (response.body.length <= SAVED_BODY_LIMIT) return response;
+  const small = response.body.length <= SAVED_BODY_LIMIT;
+  if (small && !response.stream?.events) return response;
+  const saved = { ...response };
+  // Parsed events repeat the body; the event log parses it again when shown.
+  if (saved.stream?.events) {
+    saved.stream = { ...saved.stream };
+    delete saved.stream.events;
+  }
+  if (small) return saved;
+  // The raw bytes would be cut too, so a saved file couldn't match them.
+  delete saved.rawBody;
   return {
-    ...response,
+    ...saved,
     // Part of a binary file is no use, so leave all of it out.
     body:
-      response.bodyEncoding === "base64"
+      saved.bodyEncoding === "base64"
         ? ""
-        : response.body.slice(0, SAVED_BODY_LIMIT),
+        : saved.body.slice(0, SAVED_BODY_LIMIT),
     cutForHistory: true,
   };
 }
