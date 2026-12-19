@@ -408,6 +408,28 @@ describe("echoyard run (#50)", () => {
     expect(result.code).toBe(0);
   });
 
+  it("lets a data row override variables set while running (#104)", async () => {
+    const scripted: CollectionFolder = {
+      id: "c",
+      type: "folder",
+      name: "Rows",
+      children: [
+        request("stale", {
+          url: `${base}/stale`,
+          scripts: { post: 'vars.set("id", "stale");' },
+        }),
+        request("use", {
+          url: `${base}/x/{{id}}`,
+          assertions: [check("res.body.url", "/x/from-data-row")],
+        }),
+      ],
+    };
+    const data = await write("ids.csv", "id\nfrom-data-row\n");
+    const result = await cli("run", await backup([scripted]), "--data", data);
+    expect(result.out).toContain("0 failed");
+    expect(result.code).toBe(0);
+  });
+
   it("gets an OAuth token for the run (#52)", async () => {
     const auth = {
       type: "oauth2" as const,

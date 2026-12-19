@@ -217,21 +217,65 @@ function typeOf(v: Json): string {
   return typeof v;
 }
 
-/** Same value? Numbers compare as numbers, objects as JSON. */
+const INTEGER = /^-?\d+$/;
+
+/**
+ * Same number? Integers compare exactly (so 64-bit IDs that round to the same
+ * JS number stay different); other numbers compare by value, so 1.0 equals 1.
+ */
+function sameNumber(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (INTEGER.test(a) && INTEGER.test(b)) return BigInt(a) === BigInt(b);
+  const x = Number(a);
+  return !isNaN(x) && x === Number(b);
+}
+
+const numberText = (v: Json): string | null =>
+  typeof v === "number"
+    ? String(v)
+    : v instanceof LosslessNumber
+      ? v.source
+      : null;
+
+/** Deep equality by value: key order doesn't matter, numbers by value. */
+export function jsonEquals(a: Json, b: Json): boolean {
+  if (a === b) return true;
+  const na = numberText(a);
+  const nb = numberText(b);
+  if (na !== null || nb !== null)
+    return na !== null && nb !== null && sameNumber(na, nb);
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== "object" ||
+    typeof b !== "object"
+  )
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length)
+      return false;
+    return a.every((x, i) => jsonEquals(x, b[i]));
+  }
+  // Numbers (LosslessNumber included) were handled above.
+  const oa = a as Record<string, Json>;
+  const ob = b as Record<string, Json>;
+  const keys = Object.keys(oa);
+  if (keys.length !== Object.keys(ob).length) return false;
+  return keys.every((k) => Object.hasOwn(ob, k) && jsonEquals(oa[k], ob[k]));
+}
+
+/** Same value? Numbers compare as numbers, objects and arrays by value. */
 function equals(actual: Json, expected: string): boolean {
   if (typeof actual === "string") return actual === expected;
-  if (actual instanceof LosslessNumber) {
+  const n = numberText(actual);
+  if (n !== null) {
     const e = expected.trim();
-    return actual.source === e || Number(actual.source) === Number(e);
-  }
-  if (typeof actual === "number") {
-    const e = expected.trim();
-    return e !== "" && Number(e) === actual;
+    return e !== "" && sameNumber(n, e);
   }
   if (actual === null || typeof actual === "boolean")
     return String(actual) === expected.trim();
   try {
-    return show(parseJson(expected)) === show(actual);
+    return jsonEquals(actual, parseJson(expected));
   } catch {
     return false;
   }

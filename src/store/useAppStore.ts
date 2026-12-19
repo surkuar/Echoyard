@@ -848,8 +848,9 @@ export const useAppStore = create<AppState>()(
           sent,
           () => ({
             ...layeredVariableMap(variableLayers(scope(sent, current()))),
-            ...extra,
             ...get().runtimeVariables,
+            // A data row overrides every other scope, as documented (#104).
+            ...extra,
           }),
           {
             scripts: {
@@ -939,8 +940,8 @@ export const useAppStore = create<AppState>()(
       ): Promise<ProxyResult> => {
         const variables = withDynamicVariables({
           ...layeredVariableMap(variableLayers(scope(sent, env))),
-          ...extra,
           ...get().runtimeVariables,
+          ...extra,
         });
         let call: GrpcCall;
         try {

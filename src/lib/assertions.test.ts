@@ -87,6 +87,50 @@ describe("runAssertions", () => {
     expect(out.filter((t) => !t.passed)).toEqual([]);
   });
 
+  it("compares objects and arrays by their whole value (#102)", () => {
+    const long = "x".repeat(150);
+    const body = res({
+      body: `{"a": "${long}", "b": 999, "big": [12345678901234567891]}`,
+    });
+    const [differs, sameOtherOrder, keyMissing, bigOther, bigSame, notEq] = run(
+      [
+        {
+          target: "res.body",
+          operator: "eq",
+          expected: `{"a": "${long}", "b": 2}`,
+        },
+        {
+          target: "res.body",
+          operator: "eq",
+          expected: `{"big": [12345678901234567891.0], "b": 999.0, "a": "${long}"}`,
+        },
+        { target: "res.body", operator: "eq", expected: '{"a": 1}' },
+        {
+          target: "res.body.big",
+          operator: "eq",
+          expected: "[12345678901234567892]",
+        },
+        {
+          target: "res.body.big",
+          operator: "contains",
+          expected: "12345678901234567891",
+        },
+        {
+          target: "res.body",
+          operator: "neq",
+          expected: `{"a": "${long}", "b": 2}`,
+        },
+      ],
+      body,
+    );
+    expect(differs.passed).toBe(false);
+    expect(sameOtherOrder.passed).toBe(true);
+    expect(keyMissing.passed).toBe(false);
+    expect(bigOther.passed).toBe(false);
+    expect(bigSame.passed).toBe(true);
+    expect(notEq.passed).toBe(true);
+  });
+
   it("explains failures", () => {
     const out = run([
       { target: "res.body.name", operator: "eq", expected: "Bob" },

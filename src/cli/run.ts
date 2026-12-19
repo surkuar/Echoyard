@@ -144,8 +144,9 @@ export async function run(
         }),
       ),
       ...settings.variables,
-      ...row,
       ...runtime,
+      // A data row overrides every other scope, as documented (#104).
+      ...row,
     });
     return sendDraft(sent, variables, {
       scripts: {
