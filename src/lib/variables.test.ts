@@ -7,6 +7,8 @@ import {
   completeVariable,
   interpolate,
   interpolateRows,
+  layeredVariableMap,
+  MAX_VARIABLE_DEPTH,
   segmentVariables,
   unresolvedVariables,
   variableMap,
@@ -31,8 +33,66 @@ describe("interpolate", () => {
     expect(interpolate("a{{empty}}b", vars)).toBe("ab");
   });
 
-  it("does not recurse into substituted values", () => {
-    expect(interpolate("{{a}}", { a: "{{b}}", b: "x" })).toBe("{{b}}");
+  it("fills in variables inside variable values", () => {
+    const nested = { host: "api.test", baseUrl: "https://{{host}}/v1" };
+    expect(interpolate("{{baseUrl}}/users", nested)).toBe(
+      "https://api.test/v1/users",
+    );
+    expect(interpolate("{{a}}", { a: "{{b}}-{{b}}", b: "{{c}}", c: "x" })).toBe(
+      "x-x",
+    );
+  });
+
+  it("leaves an undefined variable inside a value as its placeholder", () => {
+    expect(interpolate("{{a}}", { a: "x{{nope}}y" })).toBe("x{{nope}}y");
+  });
+
+  it("stops at a variable that refers back to itself", () => {
+    expect(interpolate("{{a}}", { a: "<{{a}}>" })).toBe("<{{a}}>");
+    expect(interpolate("{{a}}", { a: "1{{b}}", b: "2{{a}}" })).toBe("12{{a}}");
+  });
+
+  it("stops after MAX_VARIABLE_DEPTH levels", () => {
+    const chain: Record<string, string> = { v20: "end" };
+    for (let i = 0; i < 20; i++) chain[`v${i}`] = `{{v${i + 1}}}`;
+    expect(interpolate("{{v0}}", chain)).toBe(`{{v${MAX_VARIABLE_DEPTH}}}`);
+    expect(interpolate("{{v15}}", chain)).toBe("end");
+  });
+
+  it("encodes the resolved value once", () => {
+    expect(
+      interpolate("q={{a}}", { a: "{{b}} c", b: "x&y" }, encodeURIComponent),
+    ).toBe("q=x%26y%20c");
+  });
+
+  it("fills in dynamic variables inside values when sending", () => {
+    const out = interpolate(
+      "{{id}}",
+      withDynamicVariables({ id: "user-{{$randomInt}}" }),
+    );
+    expect(out).toMatch(/^user-\d+$/);
+  });
+
+  it("keeps a nested secret out when secrets are omitted", () => {
+    const map = layeredVariableMap(
+      [
+        {
+          scope: "environment",
+          variables: [
+            {
+              id: "1",
+              key: "token",
+              value: "s3cret",
+              enabled: true,
+              secret: true,
+            },
+            { id: "2", key: "auth", value: "Bearer {{token}}", enabled: true },
+          ],
+        },
+      ],
+      "omit",
+    );
+    expect(interpolate("{{auth}}", map)).toBe("Bearer {{token}}");
   });
 
   it("ignores inherited object keys", () => {
@@ -77,6 +137,14 @@ describe("interpolateRows", () => {
 });
 
 describe("segmentVariables", () => {
+  it("shows the resolved value of a nested variable", () => {
+    const [seg] = segmentVariables("{{baseUrl}}", {
+      host: "api.test",
+      baseUrl: "https://{{host}}",
+    });
+    expect(seg.variable?.value).toBe("https://api.test");
+  });
+
   it("splits text into plain and variable segments", () => {
     expect(segmentVariables("{{baseUrl}}/u/{{x}}", vars)).toEqual([
       {

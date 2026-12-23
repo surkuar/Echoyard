@@ -195,11 +195,36 @@ export function withoutSecretValues(env: Environment): Environment {
   return { ...env, variables: blankSecretRows(env.variables) };
 }
 
+/** How many levels of {{variables}} inside variable values are filled in. */
+export const MAX_VARIABLE_DEPTH = 10;
+
+/**
+ * The value of `name` with any {{variables}} inside it filled in too, e.g.
+ * `baseUrl` = `https://{{host}}/v1`. A variable that refers back to itself,
+ * directly or through others, or nests deeper than MAX_VARIABLE_DEPTH, is left
+ * as its {{placeholder}} at that point. Undefined when `name` isn't defined.
+ */
+export function resolveVariable(
+  vars: VariableMap,
+  name: string,
+  seen: readonly string[] = [],
+): string | undefined {
+  const value = lookup(vars, name);
+  if (value === undefined || !value.includes("{{")) return value;
+  const chain = [...seen, name];
+  return value.replace(VARIABLE_PATTERN, (match, inner: string) => {
+    if (chain.includes(inner) || chain.length >= MAX_VARIABLE_DEPTH)
+      return match;
+    return resolveVariable(vars, inner, chain) ?? match;
+  });
+}
+
 /**
  * Replace {{name}} placeholders with values from `vars`. Unknown variables are
- * left untouched so the user can see what didn't resolve. Values are not
- * re-scanned, so a value containing {{x}} won't recurse. `encode` lets callers
- * escape substituted values for where they appear (e.g. a query string).
+ * left untouched so the user can see what didn't resolve. Variables inside a
+ * value are filled in as well (see resolveVariable). `encode` lets callers
+ * escape substituted values for where they appear (e.g. a query string); it
+ * is applied once, to the fully resolved value.
  */
 export function interpolate(
   input: string,
@@ -209,7 +234,7 @@ export function interpolate(
 ): string {
   if (!input.includes("{{")) return input;
   return input.replace(VARIABLE_PATTERN, (match, name: string) => {
-    const value = lookup(vars, name);
+    const value = resolveVariable(vars, name);
     return value === undefined ? match : encode(value);
   });
 }
@@ -260,7 +285,7 @@ export function segmentVariables(
       variable: {
         name,
         resolved: defined || dynamic !== undefined,
-        value: defined ? vars[name] : undefined,
+        value: defined ? resolveVariable(vars, name) : undefined,
         ...(dynamic ? { dynamic } : {}),
         ...(defined && variableSource(vars, name)
           ? { source: variableSource(vars, name) }

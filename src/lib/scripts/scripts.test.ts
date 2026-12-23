@@ -73,6 +73,21 @@ describe("the script sandbox (#47)", () => {
     ]);
   });
 
+  it("fills in variables inside variable values", async () => {
+    const out = await runScript(
+      `vars.set("host", "api.test");
+       vars.set("api", "https://{{host}}/v1");
+       vars.set("loop", "<{{loop}}>");
+       console.log(vars.interpolate("{{api}}/users {{loop}}"));
+       console.log(vars.get("api"));`,
+      input(),
+    );
+    expect(out.logs).toEqual([
+      { level: "log", text: "https://api.test/v1/users <{{loop}}>" },
+      { level: "log", text: "https://{{host}}/v1" },
+    ]);
+  });
+
   it("records test() results", async () => {
     const out = await runScript(
       `test("good", () => assert(1 === 1));

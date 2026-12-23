@@ -86,10 +86,28 @@ export const PRELUDE = String.raw`
     },
   };
 
-  /** {{name}} replaced by its value, passed through encode first. */
+  const VARIABLE = /\{\{\s*([\w.$-]+)\s*\}\}/g;
+  /**
+   * The value of a variable with {{variables}} inside it filled in, like
+   * resolveVariable in lib/variables.ts: a cycle, or more than 10 levels,
+   * stays as its {{placeholder}}.
+   */
+  const resolve = (name, seen) => {
+    const value = input.vars[name];
+    if (value.indexOf("{{") === -1) return value;
+    const chain = seen.concat(name);
+    return value.replace(VARIABLE, (whole, inner) =>
+      own(input.vars, inner) &&
+      chain.indexOf(inner) === -1 &&
+      chain.length < 10
+        ? resolve(inner, chain)
+        : whole,
+    );
+  };
+  /** {{name}} replaced by its resolved value, passed through encode first. */
   const fill = (template, encode) =>
-    String(template).replace(/\{\{\s*([\w.$-]+)\s*\}\}/g, (whole, name) =>
-      own(input.vars, name) ? encode(input.vars[name]) : whole,
+    String(template).replace(VARIABLE, (whole, name) =>
+      own(input.vars, name) ? encode(resolve(name, [])) : whole,
     );
   const same = (v) => v;
   const encodePath = (v) => v.replace(/[?#\s]/g, encodeURIComponent);
