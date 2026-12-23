@@ -1560,9 +1560,14 @@ export const useAppStore = create<AppState>()(
           ),
         socketRequest: (draft) => {
           const sent = withEffectiveAuth(draft, get().collections);
-          if (sent.auth.type === "digest" || sent.auth.type === "awsv4")
+          if (
+            sent.auth.type === "digest" ||
+            sent.auth.type === "awsv4" ||
+            sent.auth.type === "oauth1" ||
+            sent.auth.type === "ntlm"
+          )
             throw new Error(
-              "Digest and AWS auth aren't supported for WebSocket connections.",
+              "Digest, AWS, OAuth 1.0 and NTLM auth aren't supported for WebSocket connections.",
             );
           // The handshake is a GET, so it's built (and cookies matched) as one.
           const vars = get().socketVariables(sent);

@@ -39,6 +39,21 @@ export function defaultAuth(type: AuthType): AuthConfig {
         password: "",
         clientAuth: "basic",
       };
+    case "oauth1":
+      return {
+        type,
+        consumerKey: "",
+        consumerSecret: "",
+        token: "",
+        tokenSecret: "",
+        signatureMethod: "HMAC-SHA1",
+        callback: "",
+        verifier: "",
+        realm: "",
+        addTo: "header",
+      };
+    case "ntlm":
+      return { type, username: "", password: "", domain: "", workstation: "" };
     case "inherit":
       return { type };
     default:

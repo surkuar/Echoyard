@@ -56,6 +56,8 @@ const AUTH_SECRETS = {
   apikey: ["value"],
   awsv4: ["secretKey", "sessionToken"],
   oauth2: ["clientSecret", "password"],
+  oauth1: ["consumerSecret", "tokenSecret"],
+  ntlm: ["password"],
 } as const;
 
 function restoreAuth(auth: AuthConfig, previous?: AuthConfig): AuthConfig {

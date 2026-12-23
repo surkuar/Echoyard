@@ -24,6 +24,27 @@ test("signs a request with AWS Signature v4", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("signs a request with OAuth 1.0 (#142)", async ({ page }) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/oauth1?a=1`);
+  await page.getByRole("tab", { name: /Auth/ }).click();
+  await page.getByLabel("Auth type").selectOption("oauth1");
+  await page.getByLabel("Consumer key").fill("ck-example");
+  await page.getByLabel("Consumer secret").fill("not-a-real-secret");
+  await page.getByLabel("Signature method").selectOption("HMAC-SHA256");
+  await clickSend(page);
+  await expect(page.getByLabel("Response status")).toContainText("200");
+  await expect(
+    page.getByText(/OAuth oauth_consumer_key=\\?"ck-example/),
+  ).toBeVisible();
+});
+
+test("offers NTLM auth with its fields (#142)", async ({ page }) => {
+  await page.getByRole("tab", { name: /Auth/ }).click();
+  await page.getByLabel("Auth type").selectOption("ntlm");
+  for (const label of ["Username", "Password", "Domain", "Workstation"])
+    await expect(page.getByLabel(label, { exact: true })).toBeVisible();
+});
+
 test("offers Digest auth on a collection", async ({ page }) => {
   await page.getByRole("button", { name: "New collection" }).click();
   await page.getByRole("textbox", { name: "Name", exact: true }).press("Enter");

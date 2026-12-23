@@ -12,8 +12,15 @@ export function grpcCall(
   defaultTimeoutMs: number,
 ): GrpcCall {
   const { auth } = draft;
-  if (auth.type === "digest" || auth.type === "awsv4")
-    throw new Error("Digest and AWS auth aren't supported for gRPC.");
+  if (
+    auth.type === "digest" ||
+    auth.type === "awsv4" ||
+    auth.type === "oauth1" ||
+    auth.type === "ntlm"
+  )
+    throw new Error(
+      "Digest, AWS, OAuth 1.0 and NTLM auth aren't supported for gRPC.",
+    );
   if (auth.type === "apikey" && auth.addTo === "query")
     throw new Error("gRPC has no query string: send the API key in a header.");
   // Metadata is headers and auth, built as for an HTTP request.

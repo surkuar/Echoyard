@@ -33,6 +33,8 @@ export const AUTH_LABELS: Record<AuthConfig["type"], string> = {
   digest: "Digest auth",
   awsv4: "AWS Signature v4",
   oauth2: "OAuth 2.0",
+  oauth1: "OAuth 1.0",
+  ntlm: "NTLM",
 };
 
 const AWS_FIELDS = [
@@ -52,6 +54,49 @@ const AWS_FIELDS = [
   hidden?: boolean;
   placeholder?: string;
 }[];
+
+type OAuth1Text =
+  | "consumerKey"
+  | "consumerSecret"
+  | "token"
+  | "tokenSecret"
+  | "callback"
+  | "verifier"
+  | "realm";
+
+const OAUTH1_FIELDS: {
+  field: OAuth1Text;
+  label: string;
+  hidden?: boolean;
+  placeholder?: string;
+}[] = [
+  { field: "consumerKey", label: "Consumer key" },
+  { field: "consumerSecret", label: "Consumer secret", hidden: true },
+  { field: "token", label: "Access token", placeholder: "Optional" },
+  {
+    field: "tokenSecret",
+    label: "Token secret",
+    hidden: true,
+    placeholder: "Optional",
+  },
+  { field: "callback", label: "Callback URL", placeholder: "Optional" },
+  { field: "verifier", label: "Verifier", placeholder: "Optional" },
+  { field: "realm", label: "Realm", placeholder: "Optional" },
+];
+
+type NtlmText = "username" | "password" | "domain" | "workstation";
+
+const NTLM_FIELDS: {
+  field: NtlmText;
+  label: string;
+  hidden?: boolean;
+  placeholder?: string;
+}[] = [
+  { field: "username", label: "Username", placeholder: "user or DOMAIN\\user" },
+  { field: "password", label: "Password", hidden: true },
+  { field: "domain", label: "Domain", placeholder: "Optional" },
+  { field: "workstation", label: "Workstation", placeholder: "Optional" },
+];
 
 /**
  * Values typed for other auth types, per request or folder, so switching
@@ -238,6 +283,105 @@ export default function AuthFields({
             )}
           </Field>
         ))}
+
+      {auth.type === "oauth1" && (
+        <>
+          {OAUTH1_FIELDS.map(({ field, label, hidden, placeholder }) => (
+            <Field key={field} label={label}>
+              {hidden ? (
+                <input
+                  type="password"
+                  value={auth[field]}
+                  onChange={(e) => set({ ...auth, [field]: e.target.value })}
+                  placeholder={placeholder}
+                  aria-label={label}
+                  autoComplete="new-password"
+                  className={input}
+                />
+              ) : (
+                <VariableInput
+                  value={auth[field]}
+                  onChange={(value) => set({ ...auth, [field]: value })}
+                  variables={vars}
+                  placeholder={placeholder}
+                  aria-label={label}
+                  size="form"
+                  className={variableBox}
+                />
+              )}
+            </Field>
+          ))}
+          <Field label="Signature">
+            <select
+              value={auth.signatureMethod}
+              onChange={(e) =>
+                set({
+                  ...auth,
+                  signatureMethod: e.target
+                    .value as typeof auth.signatureMethod,
+                })
+              }
+              aria-label="Signature method"
+              className={input + " font-sans"}
+            >
+              <option value="HMAC-SHA1">HMAC-SHA1</option>
+              <option value="HMAC-SHA256">HMAC-SHA256</option>
+              <option value="PLAINTEXT">PLAINTEXT</option>
+            </select>
+          </Field>
+          <Field label="Add to">
+            <select
+              value={auth.addTo}
+              onChange={(e) =>
+                set({ ...auth, addTo: e.target.value as "header" | "query" })
+              }
+              aria-label="Add OAuth parameters to"
+              className={input + " font-sans"}
+            >
+              <option value="header">Authorization header</option>
+              <option value="query">Query parameters</option>
+            </select>
+          </Field>
+          <p className="text-xs text-muted">
+            Echoyard signs the request as it is sent, covering the URL, its
+            query and a form body, with a new nonce and timestamp each time.
+          </p>
+        </>
+      )}
+
+      {auth.type === "ntlm" && (
+        <>
+          {NTLM_FIELDS.map(({ field, label, hidden, placeholder }) => (
+            <Field key={field} label={label}>
+              {hidden ? (
+                <input
+                  type="password"
+                  value={auth[field]}
+                  onChange={(e) => set({ ...auth, [field]: e.target.value })}
+                  placeholder={placeholder}
+                  aria-label={label}
+                  autoComplete="new-password"
+                  className={input}
+                />
+              ) : (
+                <VariableInput
+                  value={auth[field]}
+                  onChange={(value) => set({ ...auth, [field]: value })}
+                  variables={vars}
+                  placeholder={placeholder}
+                  aria-label={label}
+                  size="form"
+                  className={variableBox}
+                />
+              )}
+            </Field>
+          ))}
+          <p className="text-xs text-muted">
+            Echoyard runs the NTLMv2 handshake on one connection and sends the
+            request with it.
+          </p>
+        </>
+      )}
 
       {auth.type !== "none" && auth.type !== "inherit" && (
         <p className="text-xs text-muted">

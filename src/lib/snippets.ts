@@ -136,13 +136,23 @@ function multipart(
   ];
 }
 
+/** The name of auth the proxy applies, for notes in snippets. */
+export function proxyAuthName(type: NonNullable<ProxyRequest["auth"]>["type"]) {
+  return {
+    digest: "Digest",
+    awsv4: "AWS Signature v4",
+    oauth1: "OAuth 1.0",
+    ntlm: "NTLM",
+  }[type];
+}
+
 /** A comment saying the request's auth couldn't be written, if it has any. */
 function authNote(r: Request, comment: string): string[] {
   if (!r.auth) return [];
-  const name = r.auth.type === "digest" ? "Digest" : "AWS Signature v4";
+  const name = proxyAuthName(r.auth.type);
   return [
     `${comment} ${name} auth isn't included in this snippet, so it's sent without it.`,
-    `${comment} The cURL and Python snippets include it.`,
+    `${comment} ${r.auth.type === "oauth1" ? "The Python snippet includes" : "The cURL and Python snippets include"} it.`,
   ];
 }
 
@@ -714,19 +724,23 @@ function httpie(r: Request): string {
       parts.push(sh(`${name(f.name)}@${f.filename};type=${f.contentType}`));
   }
   if (r.file) parts.push(`< ${sh(r.file.filename)}`);
-  const note = r.auth?.type === "awsv4" ? authNote(r, "#") : [];
+  const note = r.auth && r.auth.type !== "digest" ? authNote(r, "#") : [];
   return [...note, parts.join(" \\\n  ")].join("\n");
 }
 
 function wget(r: Request): string {
-  const notes = r.auth?.type === "awsv4" ? authNote(r, "#") : [];
+  const notes =
+    r.auth?.type === "awsv4" || r.auth?.type === "oauth1"
+      ? authNote(r, "#")
+      : [];
   const headers = merged(r.headers);
   const parts = ["wget -qO- --content-on-error"];
   parts.push(`--method=${r.method}`);
   if (!r.follow) parts.push("--max-redirect=0");
-  if (r.auth?.type === "digest")
+  // wget answers Digest and NTLM challenges itself.
+  if (r.auth?.type === "digest" || r.auth?.type === "ntlm")
     parts.push(
-      `--user=${sh(r.auth.username)}`,
+      `--user=${sh(r.auth.type === "ntlm" && r.auth.domain ? `${r.auth.domain}\\${r.auth.username}` : r.auth.username)}`,
       `--password=${sh(r.auth.password)}`,
     );
   let body = r.text;

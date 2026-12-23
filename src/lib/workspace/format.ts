@@ -149,6 +149,8 @@ const SUPPORTED_AUTH = [
   "apikey",
   "awsv4",
   "oauth2",
+  "oauth1",
+  "ntlm",
 ];
 
 const FLOWS = {
@@ -275,6 +277,27 @@ function authToDoc(
         ...opt("region", auth.region),
         ...opt("service", auth.service),
       };
+    case "oauth1":
+      return {
+        type: "oauth1",
+        consumerKey: auth.consumerKey,
+        consumerSecret: keptInFiles(auth.consumerSecret),
+        ...opt("accessToken", auth.token),
+        ...opt("tokenSecret", keptInFiles(auth.tokenSecret)),
+        signatureMethod: auth.signatureMethod,
+        ...opt("callbackUrl", auth.callback),
+        ...opt("verifier", auth.verifier),
+        ...opt("realm", auth.realm),
+        placement: auth.addTo,
+      };
+    case "ntlm":
+      return {
+        type: "ntlm",
+        username: auth.username,
+        password: keptInFiles(auth.password),
+        ...opt("domain", auth.domain),
+        ...opt("workstation", auth.workstation),
+      };
   }
 }
 
@@ -308,6 +331,32 @@ function authFrom(value: unknown): AuthConfig | undefined {
         sessionToken: str(a.sessionToken),
         region: str(a.region),
         service: str(a.service),
+      };
+    case "oauth1": {
+      const method = str(a.signatureMethod).toUpperCase();
+      return {
+        type: "oauth1",
+        consumerKey: str(a.consumerKey),
+        consumerSecret: str(a.consumerSecret),
+        token: str(a.accessToken),
+        tokenSecret: str(a.tokenSecret),
+        signatureMethod:
+          method === "HMAC-SHA256" || method === "PLAINTEXT"
+            ? method
+            : "HMAC-SHA1",
+        callback: str(a.callbackUrl),
+        verifier: str(a.verifier),
+        realm: str(a.realm),
+        addTo: a.placement === "query" ? "query" : "header",
+      };
+    }
+    case "ntlm":
+      return {
+        type: "ntlm",
+        username: str(a.username),
+        password: str(a.password),
+        domain: str(a.domain),
+        workstation: str(a.workstation),
       };
     default:
       return undefined;

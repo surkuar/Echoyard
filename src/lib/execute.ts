@@ -21,6 +21,13 @@ import {
   parseDigestChallenge,
 } from "./serverAuth";
 import {
+  formPairs,
+  ntlmAuthenticate,
+  ntlmNegotiate,
+  oauth1Sign,
+  parseNtlmChallenge,
+} from "./serverAuthExtra";
+import {
   HTTP_METHODS,
   type HttpMethod,
   type ProxyError,
@@ -288,9 +295,22 @@ async function forward(
     return fail((err as Error).message, started, 500);
   }
   const insecureOrigin = input.insecure === true ? target.origin : undefined;
-  const connections = createConnections(settings, insecureOrigin);
+  const ntlm = auth?.type === "ntlm";
+  const connections = createConnections(settings, insecureOrigin, {
+    single: ntlm,
+  });
   cleanup.push(connections.close);
-  const custom = changesConnections(settings) || !!insecureOrigin;
+  const custom = changesConnections(settings) || !!insecureOrigin || ntlm;
+  // OAuth 1.0 signs a form body's fields too.
+  const formFields: [string, string][] =
+    input.body?.type === "urlencoded"
+      ? input.body.fields
+      : input.body?.type === "text" &&
+          /^application\/x-www-form-urlencoded\b/i.test(
+            headers.get("content-type") ?? "",
+          )
+        ? formPairs(input.body.text)
+        : [];
 
   // A signature covers the body's bytes, so encode it now (a form-data body
   // gets its boundary here) and send exactly that. undici's own fetch, used
@@ -362,6 +382,34 @@ async function forward(
       const payload = body === undefined ? new Uint8Array() : bytes;
       for (const [k, v] of awsHeaders(authHere, method, url, sent, payload))
         sent.set(k, v);
+      return send(sent);
+    }
+    if (authHere?.type === "oauth1") {
+      const signed = oauth1Sign(
+        authHere,
+        method,
+        url,
+        body === undefined ? [] : formFields,
+      );
+      url = signed.url;
+      const sent = new Headers(headers);
+      if (signed.header) sent.set("authorization", signed.header);
+      return send(sent);
+    }
+    if (authHere?.type === "ntlm") {
+      // NEGOTIATE, then AUTHENTICATE on the same connection.
+      const first = new Headers(headers);
+      first.set("authorization", ntlmNegotiate());
+      const res = await send(first);
+      if (res.status !== 401) return res;
+      const challenge = parseNtlmChallenge(
+        res.headers.get("www-authenticate") ?? "",
+      );
+      if (!challenge) return res;
+      // Read the body so the connection stays open for the next message.
+      await res.arrayBuffer();
+      const sent = new Headers(headers);
+      sent.set("authorization", ntlmAuthenticate(authHere, challenge));
       return send(sent);
     }
     let res = await send(headers);

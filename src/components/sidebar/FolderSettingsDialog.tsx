@@ -153,6 +153,8 @@ function Dialog({
                       "digest",
                       "apikey",
                       "awsv4",
+                      "oauth1",
+                      "ntlm",
                       "oauth2",
                     ]
                   : [
@@ -163,6 +165,8 @@ function Dialog({
                       "digest",
                       "apikey",
                       "awsv4",
+                      "oauth1",
+                      "ntlm",
                       "oauth2",
                     ]
               }

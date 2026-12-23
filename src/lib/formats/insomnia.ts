@@ -108,6 +108,32 @@ function importAuth(auth: unknown, ctx: Context, name: string): AuthConfig {
         username: t(auth.username),
         password: t(auth.password),
       };
+    case "ntlm":
+      return {
+        type: "ntlm",
+        username: t(auth.username),
+        password: t(auth.password),
+        domain: "",
+        workstation: "",
+      };
+    case "oauth1": {
+      const method = t(auth.signatureMethod).toUpperCase();
+      return {
+        type: "oauth1",
+        consumerKey: t(auth.consumerKey),
+        consumerSecret: t(auth.consumerSecret),
+        token: t(auth.tokenKey),
+        tokenSecret: t(auth.tokenSecret),
+        signatureMethod:
+          method === "HMAC-SHA256" || method === "PLAINTEXT"
+            ? method
+            : "HMAC-SHA1",
+        callback: t(auth.callback),
+        verifier: t(auth.verifier),
+        realm: t(auth.realm),
+        addTo: "header",
+      };
+    }
     // Insomnia's name for AWS Signature v4.
     case "iam":
       return {

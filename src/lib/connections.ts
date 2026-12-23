@@ -56,11 +56,14 @@ export async function tlsOptions(
 /**
  * The connections for one request and its redirects. Each URL gets only what
  * applies to its host, so a client certificate isn't offered to another, and
- * the certificate check is only skipped for `insecureOrigin`.
+ * the certificate check is only skipped for `insecureOrigin`. With `single`,
+ * each origin gets one kept-alive connection, which NTLM needs: it
+ * authenticates the connection, not the request.
  */
 export function createConnections(
   settings: NetworkSettings,
   insecureOrigin?: string,
+  { single = false } = {},
 ) {
   const made = new Map<string, Dispatcher | undefined>();
 
@@ -90,7 +93,9 @@ export function createConnections(
         proxyTunnel: tunnel || url.protocol === "https:",
         ...(custom ? { requestTls: connect } : {}),
         ...(ca ? { proxyTls: { ca } } : {}),
+        ...(single ? { connections: 1 } : {}),
       });
+    if (single) return new Agent({ connect, connections: 1 });
     return custom ? new Agent({ connect }) : undefined;
   };
 

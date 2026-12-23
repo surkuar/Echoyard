@@ -173,6 +173,36 @@ function exportAuth(auth: AuthConfig): PmAuth {
           s("service", auth.service),
         ],
       };
+    case "oauth1":
+      return {
+        type: "oauth1",
+        oauth1: [
+          s("consumerKey", auth.consumerKey),
+          s("consumerSecret", auth.consumerSecret),
+          s("token", auth.token),
+          s("tokenSecret", auth.tokenSecret),
+          s("signatureMethod", auth.signatureMethod),
+          s("version", "1.0"),
+          s("realm", auth.realm),
+          s("callback", auth.callback),
+          s("verifier", auth.verifier),
+          {
+            key: "addParamsToHeader",
+            value: auth.addTo === "header",
+            type: "boolean",
+          },
+        ],
+      };
+    case "ntlm":
+      return {
+        type: "ntlm",
+        ntlm: [
+          s("username", auth.username),
+          s("password", auth.password),
+          s("domain", auth.domain),
+          s("workstation", auth.workstation),
+        ],
+      };
     case "oauth2": {
       // Settings only: tokens are never exported.
       const grant =
@@ -491,6 +521,40 @@ function importAuth(
     };
   }
   if (auth.type === "oauth2") return importOAuth(auth, warn);
+  if (auth.type === "oauth1") {
+    const p = authParams(auth, "oauth1");
+    const method = (p.signatureMethod ?? "").toUpperCase();
+    if (method && !["HMAC-SHA1", "HMAC-SHA256", "PLAINTEXT"].includes(method))
+      warn(
+        `OAuth 1.0 signature method ${method} isn't supported, so HMAC-SHA1 is used`,
+      );
+    return {
+      type: "oauth1",
+      consumerKey: p.consumerKey ?? "",
+      consumerSecret: p.consumerSecret ?? "",
+      token: p.token ?? "",
+      tokenSecret: p.tokenSecret ?? "",
+      signatureMethod:
+        method === "HMAC-SHA256" || method === "PLAINTEXT"
+          ? method
+          : "HMAC-SHA1",
+      callback: p.callback ?? "",
+      verifier: p.verifier ?? "",
+      realm: p.realm ?? "",
+      // Postman puts them in the header unless told otherwise.
+      addTo: p.addParamsToHeader === "false" ? "query" : "header",
+    };
+  }
+  if (auth.type === "ntlm") {
+    const p = authParams(auth, "ntlm");
+    return {
+      type: "ntlm",
+      username: p.username ?? "",
+      password: p.password ?? "",
+      domain: p.domain ?? "",
+      workstation: p.workstation ?? "",
+    };
+  }
   if (auth.type === "apikey") {
     const p = authParams(auth, "apikey");
     return {

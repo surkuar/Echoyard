@@ -1,4 +1,9 @@
-import { MORE_LANGUAGES, moreSnippet, type MoreLanguage } from "./snippets";
+import {
+  MORE_LANGUAGES,
+  moreSnippet,
+  proxyAuthName,
+  type MoreLanguage,
+} from "./snippets";
 import type { ProxyRequest } from "./types";
 
 /**
@@ -33,6 +38,10 @@ const hasBody = (r: ProxyRequest) =>
 const FILE_INPUT_NOTE =
   '// Files come from an <input type="file" id="files" multiple>.\nconst fileInput = document.getElementById("files");';
 
+/** NTLM's user as tools take it: DOMAIN\user when a domain is set. */
+const ntlmLogin = (a: { username: string; domain: string }) =>
+  a.domain ? `${a.domain}\\${a.username}` : a.username;
+
 export function toCurl(r: ProxyRequest): string {
   const parts: string[] = ["curl"];
   if (r.method === "HEAD") parts.push("--head");
@@ -43,6 +52,11 @@ export function toCurl(r: ProxyRequest): string {
     parts.push(
       "--digest",
       `-u ${shellQuote(`${r.auth.username}:${r.auth.password}`)}`,
+    );
+  if (r.auth?.type === "ntlm")
+    parts.push(
+      "--ntlm",
+      `-u ${shellQuote(`${ntlmLogin(r.auth)}:${r.auth.password}`)}`,
     );
   if (r.auth?.type === "awsv4") {
     const region = r.auth.region || "us-east-1";
@@ -128,7 +142,7 @@ export function toFetch(r: ProxyRequest): string {
     }
   }
   if (r.auth) {
-    const name = r.auth.type === "digest" ? "Digest" : "AWS Signature v4";
+    const name = proxyAuthName(r.auth.type);
     lines.push(`// fetch can't do ${name} auth, so it isn't included here.`);
   }
   if (r.followRedirects === false) options.push('  redirect: "manual",');
@@ -153,6 +167,28 @@ export function toPython(r: ProxyRequest): string {
     args.push(
       `auth=HTTPDigestAuth(${lit(r.auth.username)}, ${lit(r.auth.password)})`,
     );
+  }
+  if (r.auth?.type === "ntlm") {
+    lines.push("from requests_ntlm import HttpNtlmAuth");
+    args.push(
+      `auth=HttpNtlmAuth(${lit(ntlmLogin(r.auth))}, ${lit(r.auth.password)})`,
+    );
+  }
+  if (r.auth?.type === "oauth1") {
+    const a = r.auth;
+    const opts = [
+      lit(a.consumerKey),
+      `client_secret=${lit(a.consumerSecret)}`,
+      ...(a.token ? [`resource_owner_key=${lit(a.token)}`] : []),
+      ...(a.tokenSecret ? [`resource_owner_secret=${lit(a.tokenSecret)}`] : []),
+      `signature_method=${lit(a.signatureMethod)}`,
+      ...(a.addTo === "query" ? [`signature_type="query"`] : []),
+      ...(a.realm ? [`realm=${lit(a.realm)}`] : []),
+      ...(a.callback ? [`callback_uri=${lit(a.callback)}`] : []),
+      ...(a.verifier ? [`verifier=${lit(a.verifier)}`] : []),
+    ];
+    lines.push("from requests_oauthlib import OAuth1");
+    args.push(`auth=OAuth1(${opts.join(", ")})`);
   }
   if (r.auth?.type === "awsv4") {
     const { accessKey, secretKey, region, service, sessionToken } = r.auth;

@@ -225,6 +225,7 @@ const WITH_VALUE: Record<string, string> = {
 /** Flags without a value that change the request. */
 const FLAGS: Record<string, string> = {
   "--digest": "digest",
+  "--ntlm": "ntlm",
   "-G": "get",
   "--get": "get",
   "-I": "head",
@@ -386,6 +387,7 @@ export function parseCurl(input: string): CurlImport {
   let get = false;
   let head = false;
   let digest = false;
+  let ntlm = false;
   let insecure = false;
   let sigv4: string | undefined;
   const cookies: string[] = [];
@@ -412,6 +414,7 @@ export function parseCurl(input: string): CurlImport {
       if (FLAGS[arg] === "get") get = true;
       if (FLAGS[arg] === "head") head = true;
       if (FLAGS[arg] === "digest") digest = true;
+      if (FLAGS[arg] === "ntlm") ntlm = true;
       if (FLAGS[arg] === "insecure") insecure = true;
       continue;
     }
@@ -542,7 +545,7 @@ export function parseCurl(input: string): CurlImport {
     }
   }
 
-  // -u gives the user (or keys) that --digest and --aws-sigv4 then use.
+  // -u gives the user (or keys) that --digest, --ntlm and --aws-sigv4 then use.
   const login = auth as AuthConfig;
   if (login.type === "basic" && sigv4 !== undefined) {
     // "provider1:provider2:region:service"
@@ -561,6 +564,15 @@ export function parseCurl(input: string): CurlImport {
     };
   } else if (login.type === "basic" && digest) {
     auth = { ...login, type: "digest" };
+  } else if (login.type === "basic" && ntlm) {
+    // DOMAIN\user stays in the username; the domain field is for when it's apart.
+    auth = {
+      type: "ntlm",
+      username: login.username,
+      password: login.password,
+      domain: "",
+      workstation: "",
+    };
   }
 
   if (!url) throw new Error("The cURL command has no URL.");

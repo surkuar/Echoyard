@@ -277,3 +277,51 @@ describe("toCurl with the certificate check off (#59)", () => {
     );
   });
 });
+
+describe("OAuth 1.0 and NTLM snippets (#142)", () => {
+  const base = { method: "GET" as const, url: "https://a.test", headers: [] };
+  const ntlm = {
+    ...base,
+    auth: {
+      type: "ntlm" as const,
+      username: "ann",
+      password: "pw",
+      domain: "CORP",
+      workstation: "",
+    },
+  };
+  const oauth1 = {
+    ...base,
+    auth: {
+      type: "oauth1" as const,
+      consumerKey: "ck",
+      consumerSecret: "cs",
+      token: "tk",
+      tokenSecret: "ts",
+      signatureMethod: "HMAC-SHA1" as const,
+      callback: "",
+      verifier: "",
+      realm: "",
+      addTo: "query" as const,
+    },
+  };
+
+  it("uses each tool's own support", () => {
+    expect(toCurl(ntlm)).toContain("--ntlm \\\n  -u 'CORP\\ann:pw'");
+    expect(toPython(ntlm)).toContain('auth=HttpNtlmAuth("CORP\\\\ann", "pw")');
+    expect(toPython(oauth1)).toContain(
+      'auth=OAuth1("ck", client_secret="cs", resource_owner_key="tk", resource_owner_secret="ts", signature_method="HMAC-SHA1", signature_type="query")',
+    );
+    expect(toCurl(oauth1)).not.toContain("ck");
+    expect(toFetch(oauth1)).toContain("fetch can't do OAuth 1.0 auth");
+    expect(toFetch(ntlm)).toContain("fetch can't do NTLM auth");
+  });
+
+  it("round-trips NTLM through the cURL importer", () => {
+    expect(parseCurl(toCurl(ntlm)).request.auth).toEqual({
+      ...ntlm.auth,
+      username: "CORP\\ann",
+      domain: "",
+    });
+  });
+});

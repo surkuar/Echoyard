@@ -49,7 +49,37 @@ export type AuthConfig =
   | { type: "apikey"; key: string; value: string; addTo: "header" | "query" }
   | DigestAuth
   | AwsAuth
-  | OAuth2Auth;
+  | OAuth2Auth
+  | OAuth1Auth
+  | NtlmAuth;
+
+/** OAuth 1.0 (#142): the proxy signs the request as it is sent. */
+export interface OAuth1Auth {
+  type: "oauth1";
+  consumerKey: string;
+  consumerSecret: string;
+  /** The access token and its secret; "" for a request-token call. */
+  token: string;
+  tokenSecret: string;
+  signatureMethod: "HMAC-SHA1" | "HMAC-SHA256" | "PLAINTEXT";
+  /** Sent as oauth_callback / oauth_verifier when set. */
+  callback: string;
+  verifier: string;
+  /** Sent in the Authorization header only. */
+  realm: string;
+  /** Where the oauth_* parameters go. */
+  addTo: "header" | "query";
+}
+
+/** NTLM (#142): the proxy runs the NTLMv2 handshake on one connection. */
+export interface NtlmAuth {
+  type: "ntlm";
+  username: string;
+  password: string;
+  /** "" when the username is written DOMAIN\user, or none is needed. */
+  domain: string;
+  workstation: string;
+}
 
 /** OAuth 2.0 (#52): the settings; tokens are kept apart (see oauth2.ts). */
 export interface OAuth2Auth {
@@ -287,7 +317,7 @@ export interface ProxyRequest {
    */
   credentialHeaders?: string[];
   /** Auth the proxy applies itself, only on the request's own origin. */
-  auth?: DigestAuth | AwsAuth;
+  auth?: DigestAuth | AwsAuth | OAuth1Auth | NtlmAuth;
 }
 
 export interface ResponseCookie {

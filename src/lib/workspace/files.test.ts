@@ -573,6 +573,64 @@ describe("OAuth 2.0 in files (#52)", () => {
   });
 });
 
+describe("OAuth 1.0 and NTLM in files (#142)", () => {
+  const oauth1 = {
+    type: "oauth1" as const,
+    consumerKey: "ck",
+    consumerSecret: "cs-secret",
+    token: "tk",
+    tokenSecret: "ts-secret",
+    signatureMethod: "HMAC-SHA256" as const,
+    callback: "https://app.test/cb",
+    verifier: "",
+    realm: "Photos",
+    addTo: "query" as const,
+  };
+  const ntlm = {
+    type: "ntlm" as const,
+    username: "ann",
+    password: "nt-secret",
+    domain: "CORP",
+    workstation: "",
+  };
+
+  it("writes them without secrets and reads them back", async () => {
+    const data = {
+      collections: [
+        folder("c", "C", [
+          item("r1", "One", { auth: oauth1 }),
+          item("r2", "Two", { auth: ntlm }),
+        ]),
+      ],
+      environments: [],
+    };
+    await save(data);
+    const one = await text("collections/C/One.yml");
+    const two = await text("collections/C/Two.yml");
+    for (const secret of ["cs-secret", "ts-secret", "nt-secret"])
+      expect(one + two).not.toContain(secret);
+    expect(parse(one).http.auth).toMatchObject({
+      type: "oauth1",
+      consumerKey: "ck",
+      consumerSecret: "",
+      signatureMethod: "HMAC-SHA256",
+      placement: "query",
+    });
+    expect(parse(two).http.auth).toEqual({
+      type: "ntlm",
+      username: "ann",
+      password: "",
+      domain: "CORP",
+    });
+    const loaded = await readWorkspace(root);
+    const restored = restoreCollections(loaded.collections, data.collections);
+    const auths = (restored[0] as CollectionFolder).children.map(
+      (n) => n.type === "request" && n.request.auth,
+    );
+    expect(auths).toEqual([oauth1, ntlm]);
+  });
+});
+
 describe("files written by hand or by other tools", () => {
   const HAND = `# The list, as the docs describe it
 info:

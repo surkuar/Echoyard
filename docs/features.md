@@ -54,7 +54,12 @@ While a request runs, Send turns into Cancel, which also stops the upstream requ
 
 ### Auth
 
-No Auth, Bearer Token, Basic Auth, Digest Auth (MD5 and SHA-256), API Key (as a header or query param) or AWS Signature v4. The proxy handles Digest and AWS: it answers the server's challenge, or signs the request as sent, and drops the credentials if a redirect leaves the original origin. Set auth once on a collection or folder (**Auth…** in its menu) and requests set to **Inherit from parent** use the nearest folder's auth, else the collection's. New requests added to a collection inherit by default, and the Auth tab shows where the auth comes from. Postman import and export keep folder and collection auth where it was set.
+No Auth, Bearer Token, Basic Auth, Digest Auth (MD5 and SHA-256), API Key (as a header or query param), AWS Signature v4, OAuth 1.0 or NTLM. The proxy handles Digest, AWS, OAuth 1.0 and NTLM: it answers the server's challenge, or signs the request as sent, and drops the credentials if a redirect leaves the original origin.
+
+- **OAuth 1.0** signs with HMAC-SHA1, HMAC-SHA256 or PLAINTEXT, with a fresh nonce and timestamp on every send. The signature covers the URL, its query and an `x-www-form-urlencoded` body. The `oauth_*` parameters go in the Authorization header or the query. RSA-SHA1 isn't supported.
+- **NTLM** runs the NTLMv2 handshake on one kept-alive connection, then sends the request on it. Write the user as `DOMAIN\user`, or fill in Domain. Through an HTTP proxy, NTLM works for `https://` APIs (the connection is tunnelled); plain `http://` through a proxy may not keep the connection.
+
+Set auth once on a collection or folder (**Auth…** in its menu) and requests set to **Inherit from parent** use the nearest folder's auth, else the collection's. New requests added to a collection inherit by default, and the Auth tab shows where the auth comes from. Postman import and export keep folder and collection auth where it was set. Postman, Insomnia and cURL (`--ntlm`) imports bring OAuth 1.0 and NTLM in.
 
 ### OAuth 2.0
 
@@ -126,7 +131,7 @@ Pick **WebSocket** as the method, or type a `ws://` or `wss://` URL, then **Conn
 
 ### gRPC
 
-Pick **gRPC** as the method, or type a `grpc://` or `grpcs://` URL (host and port only). **Load methods** asks the server by reflection, or reads the `.proto` file whose path you give; the path is read on the machine running Echoyard. Pick a method and the Message tab starts from a JSON template of its request. **Send** makes a unary call, answered like a response: the status is the gRPC code, the headers are the metadata returned, assertions apply and it goes into History. **Start** opens a server, client or bidirectional stream as a message log, with **Finish sending** to close your side; streams aren't added to History. Metadata, auth (bearer, basic, OAuth 2.0 and API key in a header; a stream needs its OAuth token already), `{{variables}}`, the timeout (unary calls) and the network settings apply; a proxy must be `http://`. Digest and AWS auth, scripts and the cookie jar don't apply. Requests save to collections, but the collection runner and command line skip them, and Postman, OpenAPI and HAR exports leave them out. Insomnia imports bring gRPC requests in.
+Pick **gRPC** as the method, or type a `grpc://` or `grpcs://` URL (host and port only). **Load methods** asks the server by reflection, or reads the `.proto` file whose path you give; the path is read on the machine running Echoyard. Pick a method and the Message tab starts from a JSON template of its request. **Send** makes a unary call, answered like a response: the status is the gRPC code, the headers are the metadata returned, assertions apply and it goes into History. **Start** opens a server, client or bidirectional stream as a message log, with **Finish sending** to close your side; streams aren't added to History. Metadata, auth (bearer, basic, OAuth 2.0 and API key in a header; a stream needs its OAuth token already), `{{variables}}`, the timeout (unary calls) and the network settings apply; a proxy must be `http://`. Digest, AWS, OAuth 1.0 and NTLM auth, scripts and the cookie jar don't apply. Requests save to collections, but the collection runner and command line skip them, and Postman, OpenAPI and HAR exports leave them out. Insomnia imports bring gRPC requests in.
 
 ## Organising your work
 
@@ -174,7 +179,7 @@ Download everything (collections, environments, global variables, history and mo
 
 ### Code snippets
 
-A Code drawer that generates the current request as cURL, JavaScript (fetch), Python (requests), Node.js (axios, http), Go, Java (OkHttp, HttpClient), C#, PHP, Ruby, Swift, Kotlin, Rust, HTTPie, wget or PowerShell, with or without variables resolved. It remembers the last language you chose. File bodies are read from a file of the same name. Digest auth is included for cURL, Python, HTTPie and wget, and AWS Signature v4 for cURL and Python; other snippets say when auth is missing.
+A Code drawer that generates the current request as cURL, JavaScript (fetch), Python (requests), Node.js (axios, http), Go, Java (OkHttp, HttpClient), C#, PHP, Ruby, Swift, Kotlin, Rust, HTTPie, wget or PowerShell, with or without variables resolved. It remembers the last language you chose. File bodies are read from a file of the same name. Digest auth is included for cURL, Python, HTTPie and wget, NTLM for cURL, Python and wget, AWS Signature v4 for cURL and Python, and OAuth 1.0 for Python (`requests_oauthlib`); other snippets say when auth is missing.
 
 ## Mock servers
 

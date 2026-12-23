@@ -36,6 +36,8 @@ export default function AuthEditor() {
         "digest",
         "apikey",
         "awsv4",
+        "oauth1",
+        "ntlm",
         "oauth2",
       ]}
     >

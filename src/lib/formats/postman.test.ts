@@ -582,3 +582,72 @@ describe("Postman OAuth 2.0 (#52)", () => {
     expect(implicit.warnings[0]).toContain("implicit");
   });
 });
+
+describe("OAuth 1.0 and NTLM auth (#142)", () => {
+  const auths = [
+    {
+      type: "oauth1" as const,
+      consumerKey: "ck",
+      consumerSecret: "cs",
+      token: "tk",
+      tokenSecret: "ts",
+      signatureMethod: "HMAC-SHA256" as const,
+      callback: "https://app.test/cb",
+      verifier: "v",
+      realm: "R",
+      addTo: "query" as const,
+    },
+    {
+      type: "ntlm" as const,
+      username: "ann",
+      password: "pw",
+      domain: "CORP",
+      workstation: "PC1",
+    },
+  ];
+
+  it("round-trips through a Postman collection", () => {
+    for (const auth of auths) {
+      const pm = toPostman({
+        id: "c",
+        type: "folder",
+        name: "C",
+        auth,
+        children: [],
+      });
+      const { collection, warnings } = fromPostman(
+        JSON.parse(JSON.stringify(pm)),
+      );
+      expect(collection.auth).toEqual(auth);
+      expect(warnings).toEqual([]);
+    }
+  });
+
+  it("reads Postman's own OAuth 1.0 settings", () => {
+    const { collection, warnings } = fromPostman({
+      info: {
+        name: "C",
+        schema:
+          "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+      },
+      item: [],
+      auth: {
+        type: "oauth1",
+        oauth1: [
+          { key: "consumerKey", value: "ck" },
+          { key: "signatureMethod", value: "RSA-SHA1" },
+          { key: "addParamsToHeader", value: true },
+        ],
+      },
+    });
+    expect(collection.auth).toMatchObject({
+      type: "oauth1",
+      consumerKey: "ck",
+      signatureMethod: "HMAC-SHA1",
+      addTo: "header",
+    });
+    expect(warnings).toEqual([
+      "OAuth 1.0 signature method RSA-SHA1 isn't supported, so HMAC-SHA1 is used",
+    ]);
+  });
+});

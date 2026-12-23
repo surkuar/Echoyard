@@ -48,9 +48,15 @@ export function buildProxyRequest(
   // Auth
   const auth = draft.auth;
   const credentialHeaders: string[] = [];
-  // Digest and AWS need the final request, so the proxy applies them.
+  // Digest, AWS, OAuth 1.0 and NTLM need the final request (or connection),
+  // so the proxy applies them.
   let proxyAuth: ProxyRequest["auth"];
-  if (auth.type === "digest" || auth.type === "awsv4") {
+  if (
+    auth.type === "digest" ||
+    auth.type === "awsv4" ||
+    auth.type === "oauth1" ||
+    auth.type === "ntlm"
+  ) {
     if (!hasHeader(headers, "authorization")) {
       if (auth.type === "digest" && (auth.username || auth.password))
         proxyAuth = {
@@ -66,6 +72,27 @@ export function buildProxyRequest(
           sessionToken: I(auth.sessionToken),
           region: I(auth.region),
           service: I(auth.service),
+        };
+      if (auth.type === "oauth1" && auth.consumerKey)
+        proxyAuth = {
+          type: "oauth1",
+          consumerKey: I(auth.consumerKey),
+          consumerSecret: I(auth.consumerSecret),
+          token: I(auth.token),
+          tokenSecret: I(auth.tokenSecret),
+          signatureMethod: auth.signatureMethod,
+          callback: I(auth.callback),
+          verifier: I(auth.verifier),
+          realm: I(auth.realm),
+          addTo: auth.addTo,
+        };
+      if (auth.type === "ntlm" && auth.username)
+        proxyAuth = {
+          type: "ntlm",
+          username: I(auth.username),
+          password: I(auth.password),
+          domain: I(auth.domain),
+          workstation: I(auth.workstation),
         };
     }
   } else if (

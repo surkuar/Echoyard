@@ -2,7 +2,18 @@ import { createHash } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { ProxyError, ProxyRequest, ProxyResponse } from "@/lib/types";
+import type {
+  OAuth1Auth,
+  ProxyError,
+  ProxyRequest,
+  ProxyResponse,
+} from "@/lib/types";
+import {
+  oauth1Sign,
+  ntlmv2Responses,
+  ntowfv2,
+  type NtlmChallenge,
+} from "@/lib/serverAuthExtra";
 import { readLimited } from "@/lib/execute";
 import { POST } from "./route";
 
@@ -500,5 +511,194 @@ describe("Digest and AWS auth (#53)", () => {
     });
     expect(json.error).toContain("service name");
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("OAuth 1.0 and NTLM auth (#142)", () => {
+  let authServer: http.Server;
+  let at: string;
+  /** The NTLM challenge sent on each socket, to check the third message. */
+  const challenges = new WeakMap<object, NtlmChallenge>();
+  const sockets = new Set<object>();
+  const key = ntowfv2("ann", "pw", "CORP");
+
+  const type2 = (challenge: NtlmChallenge) => {
+    const msg = Buffer.alloc(48 + challenge.targetInfo.length);
+    msg.write("NTLMSSP\0", 0, "latin1");
+    msg.writeUInt32LE(2, 8);
+    msg.writeUInt32LE(challenge.flags, 20);
+    challenge.serverChallenge.copy(msg, 24);
+    msg.writeUInt16LE(challenge.targetInfo.length, 40);
+    msg.writeUInt16LE(challenge.targetInfo.length, 42);
+    msg.writeUInt32LE(48, 44);
+    challenge.targetInfo.copy(msg, 48);
+    return msg.toString("base64");
+  };
+
+  /** Whether an AUTHENTICATE message proves the password. */
+  const ntlmValid = (header: string, challenge: NtlmChallenge) => {
+    const msg = Buffer.from(header.slice(5), "base64");
+    if (msg.readUInt32LE(8) !== 3) return false;
+    const len = msg.readUInt16LE(20);
+    const off = msg.readUInt32LE(24);
+    const nt = msg.subarray(off, off + len);
+    const blob = nt.subarray(16);
+    const expected = ntlmv2Responses(
+      key,
+      challenge,
+      blob.subarray(16, 24),
+      blob.subarray(8, 16),
+    ).nt;
+    return nt.equals(expected);
+  };
+
+  const consumer: OAuth1Auth = {
+    type: "oauth1",
+    consumerKey: "ck",
+    consumerSecret: "cs",
+    token: "tk",
+    tokenSecret: "ts",
+    signatureMethod: "HMAC-SHA1",
+    callback: "",
+    verifier: "",
+    realm: "",
+    addTo: "header",
+  };
+
+  beforeAll(async () => {
+    authServer = http.createServer((req, res) => {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const auth = req.headers.authorization ?? "";
+        const url = new URL(req.url!, at);
+        if (url.pathname === "/ntlm") {
+          sockets.add(req.socket);
+          if (
+            /^NTLM /.test(auth) &&
+            Buffer.from(auth.slice(5), "base64").readUInt32LE(8) === 1
+          ) {
+            const challenge: NtlmChallenge = {
+              serverChallenge: Buffer.from("0123456789abcdef", "hex"),
+              flags: 0xe2888215,
+              targetInfo: Buffer.from("0000000000000000", "hex").subarray(0, 4),
+            };
+            challenges.set(req.socket, challenge);
+            res.statusCode = 401;
+            res.setHeader("WWW-Authenticate", `NTLM ${type2(challenge)}`);
+            return res.end("step 2");
+          }
+          const challenge = challenges.get(req.socket);
+          if (
+            !challenge ||
+            !/^NTLM /.test(auth) ||
+            !ntlmValid(auth, challenge)
+          ) {
+            res.statusCode = 401;
+            res.setHeader("WWW-Authenticate", "NTLM");
+            return res.end("denied");
+          }
+          return res.end(JSON.stringify({ body }));
+        }
+        if (url.pathname === "/oauth1") {
+          // Re-sign what arrived with the same nonce and timestamp.
+          const query = new URL(url);
+          const params = new Map([
+            ...[...auth.matchAll(/(oauth_\w+)="([^"]*)"/g)].map(
+              (m) => [m[1], decodeURIComponent(m[2])] as const,
+            ),
+            ...[...url.searchParams].filter(([k]) => k.startsWith("oauth_")),
+          ]);
+          for (const k of [...query.searchParams.keys()])
+            if (k.startsWith("oauth_")) query.searchParams.delete(k);
+          const form = req.headers["content-type"]?.startsWith(
+            "application/x-www-form-urlencoded",
+          )
+            ? [...new URLSearchParams(body)]
+            : [];
+          const again = oauth1Sign(
+            {
+              ...consumer,
+              signatureMethod: params.get(
+                "oauth_signature_method",
+              ) as OAuth1Auth["signatureMethod"],
+            },
+            req.method!,
+            new URL(query.href.replace(/\?$/, "")),
+            form,
+            params.get("oauth_nonce"),
+            params.get("oauth_timestamp"),
+          );
+          const expected = again.header
+            ? decodeURIComponent(
+                /oauth_signature="([^"]*)"/.exec(again.header)![1],
+              )
+            : undefined;
+          const ok = params.get("oauth_signature") === expected;
+          res.statusCode = ok ? 200 : 401;
+          return res.end(JSON.stringify({ ok, auth, query: url.search }));
+        }
+        res.end("?");
+      });
+    });
+    await new Promise<void>((r) => authServer.listen(0, r));
+    at = `http://127.0.0.1:${(authServer.address() as AddressInfo).port}`;
+  });
+  afterAll(() => new Promise<void>((r) => void authServer.close(() => r())));
+  beforeEach(() => sockets.clear());
+
+  const ntlm = (password: string) =>
+    ({
+      type: "ntlm",
+      username: "CORP\\ann",
+      password,
+      domain: "",
+      workstation: "",
+    }) as const;
+
+  it("runs the NTLM handshake on one connection and sends the body", async () => {
+    const { json } = await call({
+      method: "POST",
+      url: `${at}/ntlm`,
+      body: { type: "text", text: "hello" },
+      auth: ntlm("pw"),
+    });
+    expect(json.status).toBe(200);
+    expect(JSON.parse(json.body)).toEqual({ body: "hello" });
+    expect(sockets.size).toBe(1);
+  });
+
+  it("shows the 401 when the NTLM password is wrong", async () => {
+    const { json } = await call({
+      method: "GET",
+      url: `${at}/ntlm`,
+      auth: ntlm("nope"),
+    });
+    expect(json.status).toBe(401);
+  });
+
+  it("signs OAuth 1.0 in the header, covering a form body", async () => {
+    const { json } = await call({
+      method: "POST",
+      url: `${at}/oauth1?b=2&a=1`,
+      body: { type: "urlencoded", fields: [["status", "hi there!"]] },
+      auth: consumer,
+    });
+    expect(json.status).toBe(200);
+    expect(JSON.parse(json.body).auth).toMatch(
+      /^OAuth oauth_consumer_key="ck"/,
+    );
+  });
+
+  it("signs OAuth 1.0 in the query when asked", async () => {
+    const { json } = await call({
+      method: "GET",
+      url: `${at}/oauth1?a=1`,
+      auth: { ...consumer, addTo: "query", signatureMethod: "HMAC-SHA256" },
+    });
+    const sent = JSON.parse(json.body);
+    expect(sent.ok).toBe(true);
+    expect(sent.auth).toBe("");
+    expect(sent.query).toMatch(/^\?a=1&oauth_consumer_key=ck&/);
   });
 });

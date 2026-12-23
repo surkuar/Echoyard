@@ -248,6 +248,39 @@ describe("Digest and AWS auth (#53)", () => {
     return requests(result.collections[0].children).R.auth;
   };
 
+  it("maps oauth1 and ntlm (#142)", () => {
+    expect(
+      imported({
+        type: "oauth1",
+        consumerKey: "ck",
+        consumerSecret: "cs",
+        tokenKey: "tk",
+        tokenSecret: "ts",
+        signatureMethod: "HMAC-SHA256",
+      }),
+    ).toEqual({
+      type: "oauth1",
+      consumerKey: "ck",
+      consumerSecret: "cs",
+      token: "tk",
+      tokenSecret: "ts",
+      signatureMethod: "HMAC-SHA256",
+      callback: "",
+      verifier: "",
+      realm: "",
+      addTo: "header",
+    });
+    expect(imported({ type: "ntlm", username: "ann", password: "pw" })).toEqual(
+      {
+        type: "ntlm",
+        username: "ann",
+        password: "pw",
+        domain: "",
+        workstation: "",
+      },
+    );
+  });
+
   it("maps digest and iam", () => {
     expect(
       imported({ type: "digest", username: "ada", password: "pw" }),
