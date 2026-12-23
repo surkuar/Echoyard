@@ -604,9 +604,15 @@ describe("OAuth 1.0 and NTLM auth (#142)", () => {
           // Re-sign what arrived with the same nonce and timestamp.
           const query = new URL(url);
           const params = new Map([
-            ...[...auth.matchAll(/(oauth_\w+)="([^"]*)"/g)].map(
-              (m) => [m[1], decodeURIComponent(m[2])] as const,
-            ),
+            ...auth
+              .replace(/^OAuth /, "")
+              .split(", ")
+              .map((pair) => {
+                const at = pair.indexOf("=");
+                const value = pair.slice(at + 1).replace(/^"|"$/g, "");
+                return [pair.slice(0, at), decodeURIComponent(value)] as const;
+              })
+              .filter(([k]) => k.startsWith("oauth_")),
             ...[...url.searchParams].filter(([k]) => k.startsWith("oauth_")),
           ]);
           for (const k of [...query.searchParams.keys()])
