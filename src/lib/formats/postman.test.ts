@@ -536,53 +536,6 @@ describe("Digest and AWS auth (#53)", () => {
   });
 });
 
-describe("Postman OAuth 2.0 (#52)", () => {
-  const collection = (auth: object) => ({
-    info: { name: "c", schema: POSTMAN_SCHEMA },
-    auth,
-    item: [],
-  });
-  const oauth = (values: Record<string, string>) => ({
-    type: "oauth2",
-    oauth2: Object.entries(values).map(([key, value]) => ({ key, value })),
-  });
-
-  it("imports the settings and exports them without tokens", () => {
-    const { collection: c, warnings } = fromPostman(
-      collection(
-        oauth({
-          grant_type: "password_credentials",
-          accessTokenUrl: "https://id/token",
-          clientId: "a",
-          clientSecret: "s",
-          username: "u",
-          password: "p",
-          client_authentication: "body",
-          accessToken: "stale",
-        }),
-      ),
-    );
-    expect(warnings).toEqual([]);
-    expect(c.auth).toMatchObject({
-      type: "oauth2",
-      grant: "password",
-      tokenUrl: "https://id/token",
-      clientAuth: "body",
-    });
-    const out = JSON.stringify(toPostman(c));
-    expect(out).not.toContain("stale");
-    expect(fromPostman(JSON.parse(out)).collection.auth).toEqual(c.auth);
-  });
-
-  it("keeps a bare token as Bearer, and warns about the rest", () => {
-    const bare = fromPostman(collection(oauth({ accessToken: "T" })));
-    expect(bare.collection.auth).toEqual({ type: "bearer", token: "T" });
-    const implicit = fromPostman(collection(oauth({ grant_type: "implicit" })));
-    expect(implicit.collection.auth).toEqual({ type: "none" });
-    expect(implicit.warnings[0]).toContain("implicit");
-  });
-});
-
 describe("OAuth 1.0 and NTLM auth (#142)", () => {
   const auths = [
     {
@@ -649,5 +602,52 @@ describe("OAuth 1.0 and NTLM auth (#142)", () => {
     expect(warnings).toEqual([
       "OAuth 1.0 signature method RSA-SHA1 isn't supported, so HMAC-SHA1 is used",
     ]);
+  });
+});
+
+describe("Postman OAuth 2.0 (#52)", () => {
+  const collection = (auth: object) => ({
+    info: { name: "c", schema: POSTMAN_SCHEMA },
+    auth,
+    item: [],
+  });
+  const oauth = (values: Record<string, string>) => ({
+    type: "oauth2",
+    oauth2: Object.entries(values).map(([key, value]) => ({ key, value })),
+  });
+
+  it("imports the settings and exports them without tokens", () => {
+    const { collection: c, warnings } = fromPostman(
+      collection(
+        oauth({
+          grant_type: "password_credentials",
+          accessTokenUrl: "https://id/token",
+          clientId: "a",
+          clientSecret: "s",
+          username: "u",
+          password: "p",
+          client_authentication: "body",
+          accessToken: "stale",
+        }),
+      ),
+    );
+    expect(warnings).toEqual([]);
+    expect(c.auth).toMatchObject({
+      type: "oauth2",
+      grant: "password",
+      tokenUrl: "https://id/token",
+      clientAuth: "body",
+    });
+    const out = JSON.stringify(toPostman(c));
+    expect(out).not.toContain("stale");
+    expect(fromPostman(JSON.parse(out)).collection.auth).toEqual(c.auth);
+  });
+
+  it("keeps a bare token as Bearer, and warns about the rest", () => {
+    const bare = fromPostman(collection(oauth({ accessToken: "T" })));
+    expect(bare.collection.auth).toEqual({ type: "bearer", token: "T" });
+    const implicit = fromPostman(collection(oauth({ grant_type: "implicit" })));
+    expect(implicit.collection.auth).toEqual({ type: "none" });
+    expect(implicit.warnings[0]).toContain("implicit");
   });
 });
