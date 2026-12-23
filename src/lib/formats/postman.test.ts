@@ -582,3 +582,39 @@ describe("Postman OAuth 2.0 (#52)", () => {
     expect(implicit.warnings[0]).toContain("implicit");
   });
 });
+
+describe("dynamic variables on import (#141)", () => {
+  const collection = (raw: string) => ({
+    info: {
+      name: "Fake data",
+      schema:
+        "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    },
+    item: [
+      {
+        name: "Create user",
+        request: {
+          method: "POST",
+          url: "https://api.test/users",
+          body: { mode: "raw", raw },
+        },
+      },
+    ],
+  });
+
+  it("doesn't warn about built-in fake-data variables", () => {
+    const { warnings } = fromPostman(
+      collection('{"email":"{{$randomEmail}}","id":"{{$guid}}"}'),
+    );
+    expect(warnings).toEqual([]);
+  });
+
+  it("lists the ones Echoyard doesn't have", () => {
+    const { warnings } = fromPostman(
+      collection('{"a":"{{$randomCatsImage}}","b":"{{ $randomFoo }}"}'),
+    );
+    expect(warnings).toEqual([
+      "Dynamic variables Echoyard doesn't have are sent as text: {{$randomCatsImage}}, {{$randomFoo}}",
+    ]);
+  });
+});

@@ -16,6 +16,7 @@ import { fromPostmanScript, toPostmanScript } from "./postmanScripts";
 import { namedFileRef } from "../fileStore";
 import { paramsFromUrl } from "../url";
 import { newRequest, uid } from "../utils";
+import { isDynamicVariable } from "../dynamicVariables";
 
 /**
  * Convert collections to and from the Postman Collection v2.1 format.
@@ -700,6 +701,14 @@ function importItems(items: PmItem[], ctx: ImportContext): CollectionNode[] {
   });
 }
 
+/** `{{$name}}` placeholders in the collection that aren't built in. */
+function unknownDynamicVariables(data: unknown): string[] {
+  const names = new Set<string>();
+  for (const m of JSON.stringify(data).matchAll(/\{\{\s*(\$[\w.-]+)\s*\}\}/g))
+    if (!isDynamicVariable(m[1])) names.add(m[1]);
+  return [...names].sort();
+}
+
 export interface ImportResult {
   collection: CollectionFolder;
   warnings: string[];
@@ -738,6 +747,11 @@ export function fromPostman(json: unknown): ImportResult {
   if (disabled)
     warn(
       `${disabled} script(s) use Postman features Echoyard doesn't have, so they were commented out`,
+    );
+  const unknown = unknownDynamicVariables(data);
+  if (unknown.length)
+    warn(
+      `Dynamic variables Echoyard doesn't have are sent as text: ${unknown.map((n) => `{{${n}}}`).join(", ")}`,
     );
   return {
     collection: {

@@ -1,9 +1,11 @@
+import { FAKE_DATA } from "./fakeData";
 import { uid } from "./utils";
 
 /**
  * Built-in variables that get a fresh value every time they're used, like
  * Postman's `{{$guid}}`. They're filled in when a request is sent (and in
- * mock templates), never stored.
+ * mock templates), never stored. The `{{$random…}}` fake-data ones are in
+ * fakeData.ts.
  */
 export const DYNAMIC_VARIABLES: Record<
   string,
@@ -28,6 +30,12 @@ export const DYNAMIC_VARIABLES: Record<
     description: "A random whole number from 0 to 999",
     generate: () => String(Math.floor(Math.random() * 1000)),
   },
+  ...Object.fromEntries(
+    Object.entries(FAKE_DATA).map(([name, [description, generate]]) => [
+      name,
+      { description, generate },
+    ]),
+  ),
 };
 
 export function isDynamicVariable(name: string): boolean {
