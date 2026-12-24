@@ -95,7 +95,7 @@ export function matchPath(
     const g = got[i];
     if (g === undefined) return null;
     if (w.startsWith(":") && w.length > 1) params[w.slice(1)] = safeDecode(g);
-    else if (w !== g) return null;
+    else if (w !== g && w !== safeDecode(g)) return null;
   }
   return got.length === want.length ? params : null;
 }
