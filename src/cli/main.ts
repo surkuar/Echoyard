@@ -11,6 +11,7 @@ import {
 } from "@/lib/runner";
 import { loadEnvironment, loadSource, UsageError } from "./load";
 import { run } from "./run";
+import { sync } from "./sync";
 
 export const HELP = `Usage: echoyard run <collection> [options]
 
@@ -63,7 +64,7 @@ const OPTIONS = {
   help: { type: "boolean", short: "h" },
 } as const;
 
-function count(value: string | undefined, name: string, least: number) {
+export function count(value: string | undefined, name: string, least: number) {
   if (value === undefined) return undefined;
   const n = Number(value);
   if (!Number.isInteger(n) || n < least)
@@ -73,7 +74,7 @@ function count(value: string | undefined, name: string, least: number) {
   return n;
 }
 
-function variables(list: string[] = []): Record<string, string> {
+export function variables(list: string[] = []): Record<string, string> {
   return Object.fromEntries(
     list.map((item) => {
       const eq = item.indexOf("=");
@@ -97,7 +98,8 @@ const line = (r: RunResult): string => {
   ].join("\n");
 };
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+export const plural = (n: number, word: string) =>
+  `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const summary = ({ totals: t, stopped }: RunReport) =>
   `\n${plural(t.requests, "request")}, ${t.failed} failed. ${plural(t.assertions, "assertion")}, ${t.assertions - t.assertionsPassed} failed.${stopped ? " Stopped at the first failure." : ""}`;
@@ -105,6 +107,7 @@ const summary = ({ totals: t, stopped }: RunReport) =>
 /** Run the command line and return the exit status. */
 export async function main(argv: string[], io: Output): Promise<number> {
   try {
+    if (argv[0] === "sync") return await sync(argv.slice(1), io);
     let parsed;
     try {
       parsed = parseArgs({

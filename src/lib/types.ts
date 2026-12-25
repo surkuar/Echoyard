@@ -217,6 +217,8 @@ export interface RequestDraft {
   examples?: ResponseExample[];
   /** Markdown documentation (#93). */
   docs?: string;
+  /** What the OpenAPI spec said about this request when last synced (#144). */
+  spec?: SpecOperation;
   /** Variables for this request alone; they win over every other scope. */
   variables?: KeyValue[];
   /** Id of the collection item this draft was opened from or saved to. */
@@ -460,6 +462,43 @@ export interface MockServer {
   routes: MockRoute[];
 }
 
+/**
+ * An OpenAPI operation as a request was imported from it (#144). Comparing it
+ * with a newer spec tells the spec's changes from the user's own edits.
+ */
+export interface SpecOperation {
+  method: HttpMethod;
+  /** As in the spec, e.g. /users/{id} */
+  path: string;
+  operationId?: string;
+  /** Names of the query params and headers. */
+  query: string[];
+  headers: string[];
+  /** The kind of auth, e.g. "bearer" or "apikey:header:X-Key". */
+  auth: string;
+  /** The body's media type, and the fields its schema or example has. */
+  body?: { type: string; fields: string[] };
+  /** Hash of the response schema, when it became an assertion. */
+  schema?: string;
+}
+
+/** The OpenAPI document a collection was imported from (#144). */
+export interface SpecSource {
+  /** Where to read it again; may contain {{variables}}. */
+  url?: string;
+  /** The file's name, when it was a file. */
+  file?: string;
+  /** Hash of the document's text. */
+  hash: string;
+  /**
+   * The operations it had ("GET /users/{id}"), so one that was deleted from
+   * the collection isn't offered again as new.
+   */
+  operations: string[];
+  /** Whether responses are checked against their schemas. */
+  schemaAssertions?: boolean;
+}
+
 /** A saved request inside a collection. Its name is `request.name`. */
 export interface CollectionRequest {
   id: string;
@@ -484,6 +523,8 @@ export interface CollectionFolder {
   variables?: KeyValue[];
   /** Scripts run around every request inside, before the request's own. */
   scripts?: Scripts;
+  /** Collections only: the OpenAPI spec it is kept in sync with (#144). */
+  source?: SpecSource;
 }
 
 export type CollectionNode = CollectionFolder | CollectionRequest;

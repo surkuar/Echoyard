@@ -22,6 +22,7 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   Trash2,
   Upload,
   Server,
@@ -297,6 +298,13 @@ function TreeNode({
     },
     ...(isRoot
       ? [
+          {
+            label: "Sync with spec…",
+            title:
+              "Compare this collection with its OpenAPI spec and bring in what changed, keeping your own edits",
+            icon: <RefreshCw className="h-3.5 w-3.5" />,
+            onSelect: () => useAppStore.getState().syncWithSpec(node.id),
+          },
           {
             label: "Export collection",
             title:

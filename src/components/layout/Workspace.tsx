@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import RequestPane from "@/components/request/RequestPane";
 import ResponsePane from "@/components/response/ResponsePane";
 import FolderSettingsDialog from "@/components/sidebar/FolderSettingsDialog";
+import SpecSyncDialog from "@/components/import/SpecSyncDialog";
 import CookieJarDialog from "@/components/cookies/CookieJarDialog";
 import CollectionRunner from "@/components/runner/CollectionRunner";
 import Shortcuts from "./Shortcuts";
@@ -194,6 +195,7 @@ export default function Workspace() {
         </main>
       </div>
       <FolderSettingsDialog />
+      <SpecSyncDialog />
       <CookieJarDialog />
       <CollectionRunner />
       <CompareDialog />

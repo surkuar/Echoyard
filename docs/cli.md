@@ -39,3 +39,22 @@ jobs:
         env:
           API_TOKEN: ${{ secrets.API_TOKEN }}
 ```
+
+## Sync with OpenAPI specs
+
+```bash
+npx echoyard sync ../my-api/echoyard --dry-run
+```
+
+Updates the collections of a workspace folder from the OpenAPI specs they were imported from, as **Sync with spec** does in the app: new and changed operations are applied, and your own edits are kept. It prints each change; `--dry-run` writes nothing.
+
+| Option                       | What it does                                                 |
+| ---------------------------- | ------------------------------------------------------------ |
+| `--collection name`          | Sync only this collection                                    |
+| `--spec file-or-url`         | Read the spec from here, e.g. when it was imported as a file |
+| `--remove`                   | Also delete requests whose operation is gone from the spec   |
+| `--dry-run`                  | Show the changes without writing them                        |
+| `--var name=value`           | A variable used in the spec's URL (repeatable)               |
+| `--timeout ms`, `--insecure` | How long to wait; don't check TLS certificates               |
+
+The exit status is 0 when it worked and 2 when a spec or the workspace couldn't be read or written.

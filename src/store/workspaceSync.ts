@@ -2,18 +2,17 @@
 
 import { create } from "zustand";
 import { createBackup, type Backup } from "@/lib/formats/backup";
-import { findNode } from "@/lib/tree";
-import type { CollectionFolder, Environment, RequestDraft } from "@/lib/types";
+import type { CollectionFolder, Environment } from "@/lib/types";
+import { hashText } from "@/lib/utils";
 import {
   restoreCollections,
   restoreEnvironments,
 } from "@/lib/workspace/secrets";
 import {
   appStorage,
-  draftSnapshot,
+  followSaved,
   selectTabs,
   type AppState,
-  type RequestTab,
   useAppStore,
 } from "./useAppStore";
 
@@ -68,45 +67,11 @@ interface Marker {
   hash: string;
 }
 
-/** FNV-1a: enough to tell whether the data changed since it was saved. */
-function hashText(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++)
-    h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return `${text.length}:${(h >>> 0).toString(16)}`;
-}
-
 const dataText = (s: AppState): string =>
   JSON.stringify({
     collections: s.collections,
     environments: s.environments,
   });
-
-/**
- * A tab whose request has no unsaved edits follows the file; one with edits
- * keeps them. A request that is gone from the folder leaves its tab unsaved.
- */
-function followFiles(
-  tab: RequestTab,
-  before: CollectionFolder[],
-  after: CollectionFolder[],
-): RequestTab {
-  const savedId = tab.draft.savedId;
-  if (!savedId) return tab;
-  const old = findNode(before, savedId);
-  const clean =
-    old?.type === "request" &&
-    draftSnapshot(old.request) === draftSnapshot(tab.draft);
-  const node = findNode(after, savedId);
-  if (node?.type !== "request") {
-    const draft: RequestDraft = { ...tab.draft, savedId: undefined };
-    // Without a saved copy, an empty baseline marks it as unsaved.
-    return { ...tab, draft, draftBaseline: clean ? draftSnapshot(draft) : "" };
-  }
-  if (!clean) return tab;
-  const draft = { ...structuredClone(node.request), savedId };
-  return { ...tab, draft, draftBaseline: draftSnapshot(draft) };
-}
 
 /** Put what the folder holds into the app. */
 export function applyWorkspace(
@@ -119,7 +84,7 @@ export function applyWorkspace(
       s.environments,
     );
     const tabs = selectTabs(s).map((t) =>
-      followFiles(t, s.collections, collections),
+      followSaved(t, s.collections, collections),
     );
     const active = tabs.find((t) => t.id === s.activeTabId);
     return {

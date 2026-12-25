@@ -757,3 +757,48 @@ docs: Returns everything.
     expect(requestsOf(loaded).map((r) => r.id)).toContain("r2");
   });
 });
+
+it("keeps the OpenAPI spec a collection is synced with (#144)", async () => {
+  const spec: RequestDraft["spec"] = {
+    method: "POST",
+    path: "/users/{id}",
+    operationId: "addUser",
+    query: ["page"],
+    headers: ["X-Trace"],
+    auth: "bearer",
+    body: { type: "application/json", fields: ["/name", "/tags/[]/id"] },
+    schema: "2:ab",
+  };
+  const bare: RequestDraft["spec"] = {
+    method: "GET",
+    path: "/",
+    query: [],
+    headers: [],
+    auth: "none",
+  };
+  const source = {
+    url: "https://api.test/openapi.json?t={{t}}",
+    hash: "1:a",
+    operations: ["POST /users/{id}", "GET /"],
+    schemaAssertions: true,
+  };
+  const data: WorkspaceData = {
+    collections: [
+      folder(
+        "c",
+        "API",
+        [item("r", "Add", { spec }), item("s", "B", { spec: bare })],
+        {
+          source,
+        },
+      ),
+    ],
+    environments: [],
+  };
+  await writeWorkspace(root, data, (await readWorkspace(root)).version);
+  const [c] = (await readWorkspace(root)).collections;
+  expect(c.source).toEqual(source);
+  expect(c.children.map((n) => n.type === "request" && n.request.spec)).toEqual(
+    [spec, bare],
+  );
+});

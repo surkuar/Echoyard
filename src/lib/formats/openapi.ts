@@ -14,9 +14,10 @@ import type {
   RequestDraft,
   Assertion,
   ResponseExample,
+  SpecOperation,
 } from "../types";
 import { splitUrl, urlWithParams } from "../url";
-import { newRequest, uid } from "../utils";
+import { hashText, newRequest, uid } from "../utils";
 
 /**
  * Import OpenAPI 3.0/3.1 and Swagger 2.0 documents as a collection, and export
@@ -55,6 +56,11 @@ export interface OpenApiImport {
   /** "OpenAPI 3.1", "Swagger 2.0", ... */
   version: string;
   warnings: string[];
+  /**
+   * The whole JSON body of each request, by request id: its example, plus the
+   * schema's fields the example leaves out. For Sync with spec (#144).
+   */
+  bodies: Map<string, unknown>;
 }
 
 export interface OpenApiOptions {
@@ -250,17 +256,25 @@ function exampleFor(
   r: Resolver,
   seen: Set<string> = new Set(),
   depth = 0,
+  /** Every field of the schema, even if an object's own example has fewer. */
+  full = false,
 ): unknown {
   if (depth > MAX_DEPTH) return undefined;
   const refs = r.refsOf(schema, seen);
   const s = r.deref(schema, seen);
   if (!isObj(s)) return undefined;
-  if (s.example !== undefined) return s.example;
-  if (Array.isArray(s.examples) && s.examples.length) return s.examples[0];
-  if (s.default !== undefined) return s.default;
+  const composite =
+    isObj(s.properties) ||
+    isObj(s.items) ||
+    [s.allOf, s.oneOf, s.anyOf].some(Array.isArray);
+  if (!full || !composite) {
+    if (s.example !== undefined) return s.example;
+    if (Array.isArray(s.examples) && s.examples.length) return s.examples[0];
+    if (s.default !== undefined) return s.default;
+  }
   if (s.const !== undefined) return s.const;
   if (Array.isArray(s.enum) && s.enum.length) return s.enum[0];
-  const next = (x: unknown) => exampleFor(x, r, refs, depth + 1);
+  const next = (x: unknown) => exampleFor(x, r, refs, depth + 1, full);
 
   if (Array.isArray(s.allOf)) {
     const merged: Obj = {};
@@ -317,6 +331,42 @@ function exampleFor(
     );
   }
   return undefined;
+}
+
+/** `over` on top of `base`; a list becomes one item with every item's fields. */
+function overlay(base: unknown, over: unknown): unknown {
+  if (over === undefined) return base;
+  if (Array.isArray(base) || Array.isArray(over)) {
+    if (!Array.isArray(over)) return over;
+    const item = over.reduce(
+      overlay,
+      Array.isArray(base) ? base[0] : undefined,
+    );
+    return item === undefined ? [] : [item];
+  }
+  if (!isObj(base) || !isObj(over)) return over;
+  const out: Obj = { ...base };
+  for (const [k, v] of Object.entries(over)) out[k] = overlay(out[k], v);
+  return out;
+}
+
+const escapeStep = (key: string) =>
+  key.replace(/~/g, "~0").replace(/\//g, "~1");
+
+/** A field's path inside a JSON body; "[]" stands for the items of a list. */
+export const fieldPath = (parent: string, key: string) =>
+  `${parent}/${escapeStep(key)}`;
+export const itemPath = (parent: string) => `${parent}/[]`;
+
+/** The path of every field in a JSON value. */
+function fieldPaths(value: unknown, parent = ""): string[] {
+  if (Array.isArray(value))
+    return value.length ? fieldPaths(value[0], itemPath(parent)) : [];
+  if (!isObj(value)) return [];
+  return Object.entries(value).flatMap(([key, v]) => {
+    const path = fieldPath(parent, key);
+    return [path, ...fieldPaths(v, path)];
+  });
 }
 
 // ---------- servers ----------
@@ -529,13 +579,21 @@ function formRows(
   return out;
 }
 
+interface SpecBody {
+  body: BodyConfig;
+  /** Its media type; none for a request without a body. */
+  type?: string;
+  /** See OpenApiImport.bodies. */
+  json?: unknown;
+}
+
 function bodyFromMedia(
   mediaType: string,
   media: Obj,
   r: Resolver,
   name: string,
   warn: (m: string) => void,
-): BodyConfig {
+): SpecBody {
   const body = emptyBody();
   let example: unknown = media.example;
   if (example === undefined && isObj(media.examples)) {
@@ -547,12 +605,12 @@ function bodyFromMedia(
   if (mediaType === "application/x-www-form-urlencoded") {
     body.mode = "urlencoded";
     body.urlencoded = formRows(example, media.schema, r, name, warn);
-    return body;
+    return { body, type: mediaType };
   }
   if (mediaType === "multipart/form-data") {
     body.mode = "form-data";
     body.formData = formRows(example, media.schema, r, name, warn);
-    return body;
+    return { body, type: mediaType };
   }
   const language: RawLanguage = /json/.test(mediaType)
     ? "json"
@@ -572,7 +630,9 @@ function bodyFromMedia(
   else if (example !== undefined && language === "xml")
     warn(`"${name}": an XML example body couldn't be made from the schema.`);
   else if (example !== undefined) body.raw = str(example);
-  return body;
+  if (language !== "json") return { body, type: mediaType };
+  const all = exampleFor(media.schema, r, new Set(), 0, true);
+  return { body, type: mediaType, json: overlay(all, example) };
 }
 
 // ---------- operations ----------
@@ -608,8 +668,13 @@ function paramExample(p: Param, r: Resolver): string {
   return v === undefined || v === "string" ? "" : str(v);
 }
 
+/** The kind of auth, without its values, to tell whether a spec changed it. */
+export const authKind = (auth: AuthConfig): string =>
+  auth.type === "apikey" ? `apikey:${auth.addTo}:${auth.key}` : auth.type;
+
 interface Built {
   request: RequestDraft;
+  json?: unknown;
   tag?: string;
   pathVars: Map<string, string>;
   authVars: string[];
@@ -644,7 +709,7 @@ function buildOperation(
   const query: KeyValue[] = [];
   const headers: KeyValue[] = [];
   const pathVars = new Map<string, string>();
-  let body = emptyBody();
+  let content: SpecBody = { body: emptyBody() };
   const formParams: Param[] = [];
   let bodyParam: Param | undefined;
   for (const p of params.values()) {
@@ -672,7 +737,7 @@ function buildOperation(
     ).map(str);
     if (bodyParam) {
       const type = pickMedia(consumes) ?? "application/json";
-      body = bodyFromMedia(
+      content = bodyFromMedia(
         /form/.test(type) ? "application/json" : type,
         { schema: bodyParam.schema },
         r,
@@ -694,10 +759,16 @@ function buildOperation(
         }
         rows.push(row(p.name, paramExample(p, r), !!p.required, p.description));
       }
-      body = emptyBody();
+      const body = emptyBody();
       body.mode = multipart ? "form-data" : "urlencoded";
       if (multipart) body.formData = rows;
       else body.urlencoded = rows;
+      content = {
+        body,
+        type: multipart
+          ? "multipart/form-data"
+          : "application/x-www-form-urlencoded",
+      };
     }
   } else {
     const rb = r.deref<Obj>(op.requestBody);
@@ -705,7 +776,7 @@ function buildOperation(
       const type = pickMedia(Object.keys(rb.content));
       const media = type ? r.deref<Obj>(rb.content[type]) : undefined;
       if (type && isObj(media)) {
-        body = bodyFromMedia(type, media, r, name, warn);
+        content = bodyFromMedia(type, media, r, name, warn);
         const standard = [
           "application/json",
           "application/xml",
@@ -727,8 +798,34 @@ function buildOperation(
   const assertion = options.schemaAssertions
     ? schemaAssertion(op, r, swagger)
     : undefined;
+  const { body, type, json } = content;
+  const operationId = str(op.operationId).trim();
+  const keys = (rows: KeyValue[]) => rows.map((h) => h.key);
+  const spec: SpecOperation = {
+    method: METHOD,
+    path,
+    ...(operationId ? { operationId } : {}),
+    query: keys(query),
+    // Content-Type follows the body's type.
+    headers: keys(headers).filter((k) => !/^content-type$/i.test(k)),
+    auth: authKind(auth),
+    ...(type
+      ? {
+          body: {
+            type,
+            fields:
+              body.mode === "raw"
+                ? fieldPaths(json)
+                : keys([...body.formData, ...body.urlencoded]),
+          },
+        }
+      : {}),
+    ...(assertion ? { schema: hashText(assertion.expected) } : {}),
+  };
   return {
+    json,
     request: newRequest({
+      spec,
       name,
       method: METHOD,
       url,
@@ -792,6 +889,7 @@ export function fromOpenApi(
         });
   const pathVars = new Map<string, string>();
   const authVars = new Set<string>();
+  const bodies = new Map<string, unknown>();
 
   const paths = isObj(doc.paths) ? doc.paths : {};
   if (!Object.keys(paths).length && !isObj(doc.webhooks))
@@ -822,6 +920,7 @@ export function fromOpenApi(
         if (!pathVars.has(k) || (!pathVars.get(k) && v)) pathVars.set(k, v);
       built.authVars.forEach((v) => authVars.add(v));
       const id = uid();
+      if (built.json !== undefined) bodies.set(id, built.json);
       const node: CollectionNode = {
         id,
         type: "request",
@@ -856,6 +955,7 @@ export function fromOpenApi(
     environment: { name: title, variables },
     version,
     warnings,
+    bodies,
   };
 }
 
@@ -876,7 +976,7 @@ export interface OpenApiExport {
 }
 
 /** {{baseUrl}}/users/{{id}} -> { server: "{{baseUrl}}", path: "/users/{{id}}" } */
-function splitServer(url: string): { server: string; path: string } {
+export function splitServer(url: string): { server: string; path: string } {
   const { base } = splitUrl(url);
   const variable = /^\{\{\s*([\w.$-]+)\s*\}\}/.exec(base);
   if (variable)

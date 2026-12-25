@@ -24,6 +24,7 @@ import {
 import { signIn } from "@/lib/oauthPopup";
 import { sendDraft } from "@/lib/sendDraft";
 import { previousEntry } from "@/lib/compare";
+import { fetchText } from "@/lib/fetchText";
 import { readLiveResponse } from "@/lib/sse";
 import {
   exampleFromResponse,
@@ -183,6 +184,33 @@ export const selectTabs = (
   );
 
 /**
+ * A tab whose request has no unsaved edits follows a change to the saved copy; one
+ * with edits
+ * keeps them. A request that is gone leaves its tab unsaved.
+ */
+export function followSaved(
+  tab: RequestTab,
+  before: CollectionFolder[],
+  after: CollectionFolder[],
+): RequestTab {
+  const savedId = tab.draft.savedId;
+  if (!savedId) return tab;
+  const old = findNode(before, savedId);
+  const clean =
+    old?.type === "request" &&
+    draftSnapshot(old.request) === draftSnapshot(tab.draft);
+  const node = findNode(after, savedId);
+  if (node?.type !== "request") {
+    const draft: RequestDraft = { ...tab.draft, savedId: undefined };
+    // Without a saved copy, an empty baseline marks it as unsaved.
+    return { ...tab, draft, draftBaseline: clean ? draftSnapshot(draft) : "" };
+  }
+  if (!clean) return tab;
+  const draft = { ...structuredClone(node.request), savedId };
+  return { ...tab, draft, draftBaseline: draftSnapshot(draft) };
+}
+
+/**
  * Make persisted state consistent: data saved before tabs (or with a
  * missing active tab) gets one tab holding the saved draft.
  */
@@ -290,6 +318,8 @@ export interface AppState {
   collections: CollectionFolder[];
   addCollection: (name: string) => string;
   importCollection: (collection: CollectionFolder) => void;
+  /** Replace a collection by its synced version (#144). */
+  replaceCollection: (collection: CollectionFolder) => void;
   addFolder: (parentId: string, name: string) => string;
   /** Set a folder's or collection's variables (#55). */
   setFolderVariables: (id: string, variables: KeyValue[]) => void;
@@ -391,6 +421,14 @@ export interface AppState {
   fetchGraphqlSchema: (draft: RequestDraft) => Promise<void>;
   /** The folder or collection whose auth dialog is open (not persisted). */
   folderAuthId: string | null;
+  /** The collection whose Sync with spec dialog is open (#144). */
+  syncingId: string | null;
+  syncWithSpec: (id: string | null) => void;
+  /**
+   * Read a text document, such as an API spec, through the proxy. The URL can
+   * use {{variables}}, including those of the collection `nodeId`.
+   */
+  fetchDocument: (url: string, nodeId?: string) => Promise<string>;
   /** Which tab of the folder settings dialog opens. */
   folderSettingsTab: FolderSettingsTab;
   editFolderAuth: (id: string | null) => void;
@@ -920,8 +958,8 @@ export const useAppStore = create<AppState>()(
           set((s) => ({ oauthTokens: { ...s.oauthTokens, [key]: token } })),
       };
 
-      /** How a token endpoint is reached: through the proxy. */
-      const tokenTransport =
+      /** How token endpoints and API specs are reached: through the proxy. */
+      const proxyTransport =
         (signal?: AbortSignal) =>
         async (request: ProxyRequest): Promise<ProxyResult> => {
           const res = await fetch("/api/proxy", {
@@ -959,7 +997,7 @@ export const useAppStore = create<AppState>()(
                 resolveOAuth(sent.auth, variables),
                 tokenStore,
                 {
-                  transport: tokenTransport(signal),
+                  transport: proxyTransport(signal),
                   insecure: sent.skipTlsVerify,
                   timeoutMs: sent.timeoutMs,
                 },
@@ -1142,6 +1180,23 @@ export const useAppStore = create<AppState>()(
         },
         importCollection: (collection) =>
           set((s) => ({ collections: [...s.collections, collection] })),
+        replaceCollection: (collection) =>
+          set((s) => {
+            const collections = s.collections.map((c) =>
+              c.id === collection.id ? collection : c,
+            );
+            const tabs = selectTabs(s).map((t) =>
+              followSaved(t, s.collections, collections),
+            );
+            const active = tabs.find((t) => t.id === s.activeTabId);
+            return {
+              collections,
+              tabs,
+              ...(active
+                ? { draft: active.draft, draftBaseline: active.draftBaseline }
+                : {}),
+            };
+          }),
         addFolder: (parentId, name) => {
           const folder: CollectionFolder = {
             id: uid(),
@@ -1519,6 +1574,21 @@ export const useAppStore = create<AppState>()(
         result: null,
         sendingIds: [],
         graphqlSchemas: {},
+        syncingId: null,
+        syncWithSpec: (id) => set({ syncingId: id }),
+        fetchDocument: (url, nodeId) =>
+          fetchText(
+            url,
+            layeredVariableMap(
+              variableLayers({
+                globals: get().globals,
+                collections: get().collections,
+                environment: selectActiveEnvironment(get()),
+                nodeId,
+              }),
+            ),
+            proxyTransport(),
+          ),
         folderAuthId: null,
         folderSettingsTab: "auth",
         editFolderAuth: (id) =>
@@ -1538,7 +1608,7 @@ export const useAppStore = create<AppState>()(
               : grantParams(config);
           const token = await requestToken(config, params, {
             ...options,
-            transport: tokenTransport(signal),
+            transport: proxyTransport(signal),
           });
           set((s) => ({
             oauthTokens: { ...s.oauthTokens, [tokenKey(config)]: token },

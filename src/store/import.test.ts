@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixture } from "@/lib/formats/__fixtures__/read";
 import { parseBackup } from "@/lib/formats/backup";
 import { parseCurl } from "@/lib/formats/curl";
-import { useAppStore } from "./useAppStore";
+import { prepareImport } from "@/lib/formats/detect";
+import { flattenRequests, updateNode } from "@/lib/tree";
+import { isDraftDirty, useAppStore } from "./useAppStore";
 
 const initial = useAppStore.getState();
 const store = () => useAppStore.getState();
@@ -56,5 +58,60 @@ describe("restoreBackup", () => {
       expect.objectContaining({ method: "PUT" }),
     );
     vi.useRealTimers();
+  });
+});
+
+describe("syncing with a spec (#144)", () => {
+  const imported = () => {
+    const plan = prepareImport(
+      JSON.stringify({
+        openapi: "3.0.3",
+        info: { title: "A" },
+        paths: { "/a": { get: {} }, "/b": { get: {} } },
+      }),
+    );
+    if (plan.format !== "openapi") throw new Error("not OpenAPI");
+    store().importCollection(plan.collection);
+    return flattenRequests([plan.collection]).map((r) => r.node.id);
+  };
+
+  it("updates open tabs, except ones with unsaved edits", () => {
+    const [a, b] = imported();
+    store().openRequest(a);
+    store().openRequest(b);
+    store().setUrl("https://edited.test");
+    let tree = store().collections;
+    for (const id of [a, b])
+      tree = updateNode(tree, id, (n) =>
+        n.type === "request"
+          ? { ...n, request: { ...n.request, method: "PUT" } }
+          : n,
+      );
+    store().replaceCollection(tree[0]);
+    expect(store().draft).toMatchObject({
+      url: "https://edited.test",
+      method: "GET",
+    });
+    store().openRequest(a);
+    expect(store().draft.method).toBe("PUT");
+    expect(isDraftDirty(store())).toBe(false);
+  });
+
+  it("reads a spec through the proxy with the collection's variables", async () => {
+    imported();
+    const { id } = store().collections[0];
+    store().setFolderVariables(id, [
+      { id: "v", key: "host", value: "https://specs.test", enabled: true },
+    ]);
+    const fetch = vi.fn(async () =>
+      Response.json({ ok: true, status: 200, body: "text" }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    expect(await store().fetchDocument("{{host}}/api.json", id)).toBe("text");
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/proxy");
+    expect(JSON.parse(init.body as string).url).toBe(
+      "https://specs.test/api.json",
+    );
   });
 });
