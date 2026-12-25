@@ -71,7 +71,7 @@ async function handle(request: Request, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url);
   const tctx = {
     method,
-    path,
+    path: `/${parts.join("/")}`,
     params,
     query: url.searchParams,
     headers: request.headers,

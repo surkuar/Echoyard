@@ -151,6 +151,20 @@ describe("/api/mock/<server>/...", () => {
     expect(res.headers.get("x-echoyard-mock")).toBe("Get%20user");
   });
 
+  it("serves literal Unicode and spaces and renders the decoded path", async () => {
+    await save({
+      ...store,
+      routes: [
+        newMockRoute({
+          path: "/café/hello world/:id",
+          body: "{{path}}|{{params.id}}",
+        }),
+      ],
+    });
+    const res = await call("GET", "store", ["café", "hello world", "100%"]);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("/café/hello world/100%|100%");
+  });
   it("sandboxes mock responses, even when a route sets those headers", async () => {
     await save({
       id: "h1",

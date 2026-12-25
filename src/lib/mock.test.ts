@@ -44,6 +44,11 @@ describe("matchPath", () => {
     expect(matchPath("/users", "/posts")).toBeNull();
     expect(matchPath("/", "/")).toEqual({});
   });
+  it("keeps an encoded slash within its segment and decodes only once", () => {
+    expect(matchPath("/a/b", "/a%2Fb")).toBeNull();
+    expect(matchPath("/:value", "/a%2Fb")).toEqual({ value: "a/b" });
+    expect(matchPath("/café", "/caf%25C3%25A9")).toBeNull();
+  });
   it("captures the rest with a trailing *", () => {
     expect(matchPath("/files/*", "/files/a/b.txt")).toEqual({
       "*": "a/b.txt",
@@ -162,6 +167,19 @@ describe("planMockRequest", () => {
     ).toEqual({
       url: "http://localhost:3000/api/mock/store/users/1?x=1",
       mock: { server: "Store", route: "One" },
+    });
+  });
+  it("keeps escaped literal paths on the mock server with passthrough on", () => {
+    const route = newMockRoute({ name: "Café", path: "/café/hello world" });
+    const plan = planMockRequest({
+      ...base,
+      servers: [{ ...server, routes: [route] }],
+      settings: { serverId: "s1", passthrough: true },
+      url: "https://a.test/caf%C3%A9/hello%20world?q=one",
+    });
+    expect(plan).toEqual({
+      url: "http://localhost:3000/api/mock/store/caf%C3%A9/hello%20world?q=one",
+      mock: { server: "Store", route: "Café" },
     });
   });
   it("handles unmatched requests per the passthrough setting", () => {
