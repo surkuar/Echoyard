@@ -155,7 +155,7 @@ Write Markdown in a request's **Docs** tab, or **Docs…** in a collection's or 
 
 ### Import
 
-One Import dialog takes a file (drop or choose) or pasted text, detects the format, and previews what it found before adding anything: Postman collections and environments, OpenAPI 3.0/3.1 and Swagger 2.0 (JSON or YAML), Insomnia exports (v4 JSON and v5 YAML, with environments), HAR files saved from browser dev tools (a folder per host), Echoyard backups, and cURL commands (bash or Windows cmd, as browsers' "Copy as cURL" produce), which open as a new request. Files over 10 MB are refused.
+One Import dialog takes a file (drop or choose), a URL or pasted text, detects the format, and previews what it found before adding anything: Postman collections and environments, OpenAPI 3.0/3.1 and Swagger 2.0 (JSON or YAML), Insomnia exports (v4 JSON and v5 YAML, with environments), HAR files saved from browser dev tools (a folder per host), Echoyard backups, and cURL commands (bash or Windows cmd, as browsers' "Copy as cURL" produce), which open as a new request. Files over 10 MB are refused.
 
 ### Postman import/export
 
@@ -164,6 +164,16 @@ Export any collection as Postman Collection v2.1 JSON, and import v2.0/v2.1 coll
 ### OpenAPI
 
 An imported spec becomes a collection with a folder per tag and a request per operation, with parameters, example bodies (from examples or generated from schemas) and auth. Its server goes into a new environment as `baseUrl`, and path parameters and credentials become `{{variables}}`. Only local `$ref`s are followed. Any collection can also be exported as a basic OpenAPI 3.0 document in YAML or JSON.
+
+**Sync with spec…** in a collection's menu brings in what changed in its spec. A spec imported from a URL is fetched again (through the proxy); for a file, choose the new version. The preview lists **Added**, **Changed** and **Removed** operations, and you tick what to apply:
+
+- A changed request gets the params, headers, form and JSON body fields, auth, method and path the spec added, changed or removed, and nothing else. Your values, extra headers, scripts, assertions and docs stay, and where your own edit is in the way the preview says so and leaves it.
+- Removed operations are kept unless you tick them. An operation you deleted from the collection is listed, but not ticked.
+- With the schema assertions option, the assertions it made follow the spec too, unless you edited them.
+- When a JSON body gains or loses a field, the whole body is written out again with its own indentation, so inline arrays may be spread over several lines. Your values, `{{variables}}` and numbers are kept as written.
+- Changed descriptions, examples, servers and `required` flags aren't synced, and neither are the fields of XML or text bodies.
+
+A collection from elsewhere, or from before this feature, can be linked by giving its spec's URL or file: requests are matched by method and path, and that first sync only adds. A request you made yourself for the same method and path is matched too, and can gain the spec's missing params, headers and body fields, so untick it in the preview if you don't want that. The URL is saved with the collection, also in workspace files, so put a token in it as a `{{variable}}`. `echoyard sync` does the same from the [command line](cli.md#sync-with-openapi-specs).
 
 ### History as HAR
 

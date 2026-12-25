@@ -5,6 +5,7 @@ import { looksLikeCurl, parseCurl } from "./curl";
 import { fromHar, isHar } from "./har";
 import { fromInsomnia, isInsomnia } from "./insomnia";
 import { fromOpenApi, isOpenApi, type OpenApiOptions } from "./openapi";
+import { specSource } from "./openapiSync";
 import { fromPostman } from "./postman";
 import {
   fromPostmanEnvironment,
@@ -103,6 +104,8 @@ export type ImportPlan =
       environment: { name: string; variables: KeyValue[] };
       /** e.g. "OpenAPI 3.1.0" */
       version: string;
+      /** See OpenApiImport. */
+      bodies: Map<string, unknown>;
       warnings: string[];
     }
   | { format: "har"; collection: CollectionFolder; warnings: string[] }
@@ -155,11 +158,15 @@ export function prepareImport(
         throw new Error(
           "This looks like an OpenAPI document, but it isn't valid JSON or YAML.",
         );
-      const { collection, environment, version, warnings } = fromOpenApi(
-        doc,
+      const { collection, environment, version, bodies, warnings } =
+        fromOpenApi(doc, options);
+      collection.source = specSource(
+        text,
+        filename ? { file: filename } : {},
+        collection,
         options,
       );
-      return { format, collection, environment, version, warnings };
+      return { format, collection, environment, version, bodies, warnings };
     }
     case "har": {
       const doc = parseDocument(text);

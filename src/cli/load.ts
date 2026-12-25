@@ -24,7 +24,7 @@ export interface Source {
   defaultEnvironment?: Environment;
 }
 
-async function readText(file: string): Promise<string> {
+export async function readText(file: string): Promise<string> {
   try {
     return await readFile(file, "utf8");
   } catch (err) {

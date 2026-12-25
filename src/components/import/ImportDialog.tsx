@@ -13,13 +13,13 @@ import { countNodes } from "@/lib/formats/backup";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/useAppStore";
 
-type Source = "file" | "paste";
+type Source = "file" | "url" | "paste";
 
 const plural = (n: number, one: string, many = `${one}s`) =>
   `${n} ${n === 1 ? one : many}`;
 
 /**
- * Import a file or pasted text: Postman collections and environments, Echoyard
+ * Import a file, a URL or pasted text: Postman collections and environments, Echoyard
  * backups and cURL commands. The format is detected, and a preview shows what
  * will be added before anything is.
  */
@@ -41,6 +41,14 @@ export default function ImportDialog({
   const [file, setFile] = useState<{ name: string; text: string } | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [pasted, setPasted] = useState("");
+  const fetchDocument = useAppStore((s) => s.fetchDocument);
+  const [url, setUrl] = useState("");
+  const [fetching, setFetching] = useState(false);
+  const [fetched, setFetched] = useState<{
+    url: string;
+    text?: string;
+    error?: string;
+  } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [done, setDone] = useState<string[] | null>(null);
   const [schemaAssertions, setSchemaAssertions] = useState(false);
@@ -55,15 +63,25 @@ export default function ImportDialog({
     error?: string;
   } | null => {
     if (source === "file" && fileError) return { error: fileError };
-    const text = source === "file" ? file?.text : pasted;
+    if (source === "url" && fetched?.error) return { error: fetched.error };
+    const text = { file: file?.text, url: fetched?.text, paste: pasted }[
+      source
+    ];
     if (!text?.trim()) return null;
     try {
       const name = source === "file" ? file?.name : "";
-      return { plan: prepareImport(text, name, { schemaAssertions }) };
+      const plan = prepareImport(text, name, { schemaAssertions });
+      // So that Sync with spec can read it again.
+      if (source === "url" && fetched && plan.format === "openapi")
+        plan.collection.source = {
+          ...plan.collection.source!,
+          url: fetched.url,
+        };
+      return { plan };
     } catch (err) {
       return { error: (err as Error).message };
     }
-  }, [source, file, fileError, pasted, schemaAssertions]);
+  }, [source, file, fileError, fetched, pasted, schemaAssertions]);
 
   const readFile = async (f: File) => {
     setFile(null);
@@ -78,6 +96,19 @@ export default function ImportDialog({
       setFile({ name: f.name, text: await f.text() });
     } catch (err) {
       setFileError(`Couldn't read ${f.name}: ${(err as Error).message}`);
+    }
+  };
+
+  const readUrl = async () => {
+    const from = url.trim();
+    if (!from || fetching) return;
+    setFetching(true);
+    try {
+      setFetched({ url: from, text: await fetchDocument(from) });
+    } catch (err) {
+      setFetched({ url: from, error: (err as Error).message });
+    } finally {
+      setFetching(false);
     }
   };
 
@@ -223,6 +254,7 @@ export default function ImportDialog({
               {(
                 [
                   ["file", "File"],
+                  ["url", "URL"],
                   ["paste", "Paste text or cURL"],
                 ] as const
               ).map(([id, label]) => (
@@ -297,6 +329,41 @@ export default function ImportDialog({
                   {MAX_IMPORT_BYTES / 1024 / 1024} MB.
                 </p>
               </div>
+            ) : source === "url" ? (
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void readUrl();
+                }}
+              >
+                <div className="flex gap-2">
+                  <input
+                    autoFocus
+                    value={url}
+                    onChange={(e) => {
+                      setUrl(e.target.value);
+                      setFetched(null);
+                    }}
+                    aria-label="URL to import"
+                    placeholder="https://api.example.com/openapi.json"
+                    spellCheck={false}
+                    className="min-w-0 flex-1 rounded-md border border-line-strong bg-transparent px-2 py-1.5 font-mono text-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!url.trim() || fetching}
+                    className="rounded-md border border-line-strong px-3 py-1 text-sm hover:bg-hover disabled:opacity-50"
+                  >
+                    {fetching ? "Fetching…" : "Fetch"}
+                  </button>
+                </div>
+                <p className="text-xs text-muted">
+                  An OpenAPI spec imported from a URL can be read again later
+                  with Sync with spec. The URL is saved as typed, so keep any
+                  token in it as a {"{{variable}}"}.
+                </p>
+              </form>
             ) : (
               <textarea
                 autoFocus

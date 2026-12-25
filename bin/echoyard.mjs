@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // `echoyard` (or `echoyard start`) serves the app; `echoyard run` is the
-// command-line collection runner.
+// command-line collection runner, and `echoyard sync` updates collections from
+// their OpenAPI specs.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +18,8 @@ Usage:
   echoyard [start] [options]   Serve the app (default http://localhost:3000)
   echoyard run <collection>    Run a collection's requests and assertions
                                (echoyard run --help lists its options)
+  echoyard sync <workspace>    Update collections from their OpenAPI specs
+                               (echoyard sync --help lists its options)
 
 Options for start:
   -p, --port <n>    Port to listen on (default: PORT or 3000)
@@ -78,7 +81,7 @@ async function start(args) {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-if (command === "run") {
+if (command === "run" || command === "sync") {
   const { main } = await runner();
   process.exitCode = await main(process.argv.slice(2), {
     out: (text) => console.log(text),

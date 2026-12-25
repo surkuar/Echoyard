@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import { ECHO_PORT } from "../playwright.config";
 import { clickSend } from "./send";
@@ -491,4 +493,93 @@ test("exports history as a HAR file", async ({ page }) => {
     response: { status: 404 },
   });
   expect(har.log.entries[1].time).toBeGreaterThanOrEqual(0);
+});
+
+test("imports a spec from a URL and syncs what changed in it", async ({
+  page,
+}) => {
+  const operation = (summary: string, ...params: string[]) => ({
+    get: {
+      summary,
+      parameters: params.map((name) => ({
+        name,
+        in: "query",
+        required: true,
+        schema: { type: "string", example: "1" },
+      })),
+    },
+  });
+  let paths: object = {
+    "/users": operation("List users", "page"),
+    "/old": operation("Old one"),
+  };
+  const server = http.createServer((_, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(
+      JSON.stringify({
+        openapi: "3.0.3",
+        info: { title: "Synced API", version: "1" },
+        servers: [{ url: ECHO }],
+        paths,
+      }),
+    );
+  });
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/openapi.json`;
+  try {
+    const dialog = await openImport(page);
+    await dialog.getByRole("tab", { name: "URL", exact: true }).click();
+    await dialog.getByLabel("URL to import").fill(url);
+    await dialog.getByRole("button", { name: "Fetch" }).click();
+    await expect(dialog.getByLabel("Import preview")).toContainText(
+      "found 2 requests",
+    );
+    await dialog.getByRole("button", { name: "Import", exact: true }).click();
+    await dialog.getByRole("button", { name: "Done" }).click();
+
+    // An edit of the user's own, saved.
+    await item(page, "List users").click();
+    const address = page.getByLabel("Request URL");
+    await address.fill("{{baseUrl}}/users?page=5");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+
+    paths = {
+      "/users": operation("List users", "page", "size"),
+      "/orders": operation("List orders"),
+    };
+    const api = item(page, "Synced API");
+    const openSync = async () => {
+      await api.locator("> div").hover();
+      await page
+        .getByRole("button", { name: "Actions for Synced API" })
+        .click();
+      await page.getByRole("menuitem", { name: "Sync with spec…" }).click();
+      return page.getByRole("dialog", {
+        name: "Sync Synced API with its spec",
+      });
+    };
+    const sync = await openSync();
+    const changes = sync.getByLabel("Spec changes");
+    await expect(changes.getByLabel("List orders")).toBeChecked();
+    await expect(changes.getByLabel("List users")).toBeChecked();
+    await expect(changes).toContainText("Add query param size");
+    await expect(changes.getByLabel("Old one")).not.toBeChecked();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await changes.getByLabel("Old one").check();
+    await sync.getByRole("button", { name: "Update collection" }).click();
+    await expect(sync.getByRole("status")).toContainText(
+      "Added 1 request, updated 1 and removed 1.",
+    );
+    await sync.getByRole("button", { name: "Done" }).click();
+
+    await expect(address).toHaveValue("{{baseUrl}}/users?page=5&size=1");
+    await expect(item(page, "List orders")).toBeVisible();
+    await expect(item(page, "Old one")).toHaveCount(0);
+
+    await expect((await openSync()).getByLabel("Spec changes")).toHaveText(
+      "The collection matches the spec.",
+    );
+  } finally {
+    server.close();
+  }
 });

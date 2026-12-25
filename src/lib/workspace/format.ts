@@ -21,6 +21,8 @@ import {
   type RequestDraft,
   type OAuth2Auth,
   type Scripts,
+  type SpecOperation,
+  type SpecSource,
 } from "../types";
 import { paramsFromUrl, splitUrl, urlWithParams } from "../url";
 import { isCredentialHeader, keptInFiles } from "./secrets";
@@ -716,6 +718,44 @@ const examplesField = (value: unknown, owner: string) => {
 };
 
 /** Whether a file describes a request Echoyard can show. */
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+
+/** The OpenAPI operation a request came from (#144), if the comment has it. */
+function specFrom(value: unknown): { spec?: SpecOperation } {
+  const s = obj(value);
+  if (typeof s.method !== "string" || typeof s.path !== "string") return {};
+  const body = isObj(s.body) ? s.body : undefined;
+  return {
+    spec: {
+      method: s.method as HttpMethod,
+      path: s.path,
+      ...opt("operationId", str(s.operationId)),
+      query: strings(s.query),
+      headers: strings(s.headers),
+      auth: str(s.auth) || "none",
+      ...(body
+        ? { body: { type: str(body.type), fields: strings(body.fields) } }
+        : {}),
+      ...opt("schema", str(s.schema)),
+    },
+  };
+}
+
+/** The OpenAPI document a collection came from (#144). */
+function sourceFrom(value: unknown): { source?: SpecSource } {
+  if (!isObj(value)) return {};
+  return {
+    source: {
+      ...opt("url", str(value.url)),
+      ...opt("file", str(value.file)),
+      hash: str(value.hash),
+      operations: strings(value.operations),
+      ...opt("schemaAssertions", value.schemaAssertions === true),
+    },
+  };
+}
+
 export const isRequestDoc = (doc: Doc): boolean =>
   [doc.http, doc.graphql, doc.websocket, doc.grpc].some(isObj);
 
@@ -876,6 +916,7 @@ export function requestToContent(
     id,
     ...(request.sendCookies === false ? { sendCookies: false } : {}),
     ...(request.skipTlsVerify ? { skipTlsVerify: true } : {}),
+    ...(request.spec ? { spec: request.spec } : {}),
   };
 
   let info = put(obj(existing.info), "name", request.name);
@@ -1045,6 +1086,7 @@ export function requestFromContent(
     ...scriptsFrom(runtime.scripts),
     ...docsFrom(doc.docs),
     ...examplesField(doc.examples, id),
+    ...specFrom(meta.spec),
     savedId: id,
   };
 }
@@ -1054,7 +1096,7 @@ export function requestFromContent(
 /** A folder's own settings; its children are files of their own. */
 export type FolderSettings = Pick<
   CollectionFolder,
-  "name" | "auth" | "variables" | "scripts" | "docs"
+  "name" | "auth" | "variables" | "scripts" | "docs" | "source"
 >;
 
 export function folderToContent(
@@ -1067,6 +1109,9 @@ export function folderToContent(
   const meta: Meta = {
     id,
     ...(folder.auth?.type === "none" ? { authNone: true } : {}),
+    ...(kind === "collection" && folder.source
+      ? { source: folder.source }
+      : {}),
   };
   let info = put(obj(existing.info), "name", folder.name);
   if (kind === "folder") {
@@ -1108,6 +1153,7 @@ export function folderFromContent(
     ...(variables.length ? { variables } : {}),
     ...scriptsFrom(request.scripts),
     ...docsFrom(doc.docs),
+    ...sourceFrom(meta.source),
   };
 }
 
