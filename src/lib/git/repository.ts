@@ -1,4 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { type FileHandle, lstat, open } from "node:fs/promises";
 import path from "node:path";
 import { exclusive } from "../workspace/files";
 import {
@@ -111,15 +112,26 @@ async function committed(
   return found;
 }
 
+/** Open the file itself, not what a link points to; never wait on a pipe. */
+const READ_FLAGS =
+  constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+
 /** A file's text now; undefined if it's gone, a link or too big. */
 async function current(dir: string, rel: string): Promise<string | undefined> {
   const full = path.join(/* turbopackIgnore: true */ dir, rel);
+  let file: FileHandle | undefined;
   try {
-    const stat = await lstat(full);
+    // Opened once, so what is checked is what is read.
+    file = await open(full, READ_FLAGS);
+    const stat = await file.stat();
     if (!stat.isFile() || stat.size > MAX_FILE_BYTES) return undefined;
-    return await readFile(full, "utf8");
+    // Windows has no O_NOFOLLOW.
+    if ((await lstat(full)).isSymbolicLink()) return undefined;
+    return await file.readFile("utf8");
   } catch {
     return undefined;
+  } finally {
+    await file?.close();
   }
 }
 

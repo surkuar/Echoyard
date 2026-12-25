@@ -5,6 +5,7 @@ import {
   mkdtemp,
   readFile,
   rm,
+  symlink,
   unlink,
   writeFile,
 } from "node:fs/promises";
@@ -168,6 +169,18 @@ describe("/api/git/diff (#143)", () => {
     await write("secret.txt", "s", repo);
     for (const rel of ["../../secret.txt", "secret.txt", "/etc/hosts", USERS])
       expect((await diff(rel)).status).toBe(404);
+  });
+});
+
+describe("/api/git and links (#143)", () => {
+  it("never reads what a link points to", async () => {
+    await write("secret.txt", "info: {name: Leaked, type: http}\n", repo);
+    await mkdir(path.join(dir, "collections/Team API"), { recursive: true });
+    await symlink(path.join(repo, "secret.txt"), path.join(dir, USERS));
+    expect((await status()).changes).toMatchObject([{ name: "List users" }]);
+    const res = await diff(USERS);
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toContain("is a link");
   });
 });
 
