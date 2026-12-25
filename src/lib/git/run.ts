@@ -65,6 +65,12 @@ export function runGit(
       try {
         // The whole group, so ssh and hooks stop too.
         if (detached && child.pid) process.kill(-child.pid);
+        else if (child.pid)
+          // Windows has no groups: stop the process and everything it started.
+          spawn("taskkill", ["/pid", String(child.pid), "/t", "/f"], {
+            stdio: "ignore",
+            windowsHide: true,
+          }).on("error", () => child.kill());
         else child.kill();
       } catch {
         // It ended just now.
