@@ -138,7 +138,8 @@ export function applyWorkspace(
   });
 }
 
-async function readError(res: Response): Promise<string> {
+/** Why a request to the server failed. */
+export async function readError(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { error?: string };
     if (body.error) return body.error;
@@ -147,6 +148,11 @@ async function readError(res: Response): Promise<string> {
   }
   return `HTTP ${res.status}`;
 }
+
+let syncNow: (() => Promise<void>) | undefined;
+
+/** Exchange changes with the folder now instead of in a moment. */
+export const syncWorkspace = async (): Promise<void> => syncNow?.();
 
 /** Start syncing; call once the saved state is loaded. Returns a stop. */
 export function startWorkspaceSync(
@@ -335,8 +341,15 @@ export function startWorkspaceSync(
   document.addEventListener("visibilitychange", onVisible);
   window.addEventListener("focus", onVisible);
 
+  const now = () => {
+    clearTimeout(timer);
+    return check();
+  };
+  syncNow = now;
+
   function stop() {
     stopped = true;
+    if (syncNow === now) syncNow = undefined;
     clearTimeout(timer);
     clearInterval(poll);
     unsubscribe();

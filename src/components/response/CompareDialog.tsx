@@ -2,11 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, X } from "lucide-react";
-import { MergeView } from "@codemirror/merge";
-import { json } from "@codemirror/lang-json";
-import { EditorState } from "@codemirror/state";
-import { EditorView, lineNumbers } from "@codemirror/view";
-import { codeHighlight } from "@/components/ui/CodeEditor";
+import TextDiff from "@/components/ui/TextDiff";
 import { comparableBody, compareHeaders } from "@/lib/compare";
 import { loadResponse } from "@/lib/responseStore";
 import type { HistoryEntry, ProxyResult } from "@/lib/types";
@@ -50,46 +46,6 @@ function useSide(choice: string): ProxyResult | null | undefined {
   if (entry.error)
     return { ok: false, error: entry.error, timeMs: entry.timeMs ?? 0 };
   return loaded?.id === choice ? loaded.result : null;
-}
-
-/** Two read-only bodies with their differences marked. */
-function BodyDiff({
-  left,
-  right,
-  isJson,
-}: {
-  left: string;
-  right: string;
-  isJson: boolean;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const extensions = [
-      lineNumbers(),
-      codeHighlight,
-      EditorView.lineWrapping,
-      EditorState.readOnly.of(true),
-      EditorView.editable.of(false),
-      ...(isJson ? [json()] : []),
-    ];
-    const side = (doc: string, label: string) => ({
-      doc,
-      extensions: [
-        ...extensions,
-        EditorView.contentAttributes.of({ "aria-label": label }),
-      ],
-    });
-    const view = new MergeView({
-      a: side(left, "Left body"),
-      b: side(right, "Right body"),
-      parent: ref.current!,
-      collapseUnchanged: { margin: 3, minSize: 6 },
-      // Gives up on exactness for huge, very different bodies.
-      diffConfig: { scanLimit: 500 },
-    });
-    return () => view.destroy();
-  }, [left, right, isJson]);
-  return <div ref={ref} className="ey-code ey-merge text-xs" />;
 }
 
 function Differences({
@@ -181,7 +137,13 @@ function Differences({
           {(left.cutForHistory || right.cutForHistory) &&
             " (only the first part of a large saved body is compared)"}
         </h3>
-        <BodyDiff left={a.text} right={b.text} isJson={a.json && b.json} />
+        <TextDiff
+          left={a.text}
+          right={b.text}
+          leftLabel="Left body"
+          rightLabel="Right body"
+          isJson={a.json && b.json}
+        />
       </section>
     </div>
   );

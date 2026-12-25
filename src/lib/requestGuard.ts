@@ -7,11 +7,11 @@
  *
  * - Host: only loopback names (plus ECHOYARD_ALLOWED_HOSTS) are served. This
  *   stops DNS rebinding, where an attacker's domain is pointed at 127.0.0.1.
- * - Origin: the proxy, /api/ws, /api/grpc, /api/mocks, /api/settings and /api/workspace
- *   only answer pages from Echoyard's own origin. Mock servers themselves stay
+ * - Origin: the proxy, /api/ws, /api/grpc, /api/mocks, /api/settings,
+ *   /api/workspace and /api/git only answer pages from Echoyard's own origin. Mock servers themselves stay
  *   callable from any origin.
  *
- * The proxy and saving settings or the workspace also require a JSON
+ * The proxy, Git actions and saving settings or the workspace also require a JSON
  * Content-Type, which a plain cross-site form or "simple" fetch can't send without a CORS preflight.
  */
 
@@ -69,6 +69,8 @@ function isControlRoute(pathname: string): boolean {
     pathname.startsWith("/api/grpc/") ||
     pathname === "/api/workspace" ||
     pathname.startsWith("/api/workspace/") ||
+    pathname === "/api/git" ||
+    pathname.startsWith("/api/git/") ||
     pathname.startsWith("/api/mocks/")
   );
 }
@@ -104,7 +106,8 @@ export function checkApiRequest(input: GuardInput): GuardRejection | null {
   const method = input.method.toUpperCase();
   if (
     ((input.pathname === "/api/proxy" && method === "POST") ||
-      (/^\/api\/(ws|grpc)(\/|$)/.test(input.pathname) && method === "POST") ||
+      (/^\/api\/(ws|grpc|git)(\/|$)/.test(input.pathname) &&
+        method === "POST") ||
       ((input.pathname === "/api/settings" ||
         input.pathname === "/api/workspace") &&
         method === "PUT")) &&

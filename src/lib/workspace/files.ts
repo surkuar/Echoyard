@@ -623,6 +623,13 @@ async function apply(
 /** One write at a time, so a version check holds until the write is done. */
 let queue: Promise<unknown> = Promise.resolve();
 
+/** Run something that needs the files to itself, after any write. */
+export function exclusive<T>(run: () => Promise<T>): Promise<T> {
+  const result = queue.then(run);
+  queue = result.catch(() => {});
+  return result;
+}
+
 /**
  * Make the folder match `data`. Returns undefined, writing nothing, when the
  * files changed since `baseVersion` was read: the files win.
@@ -632,14 +639,11 @@ export function writeWorkspace(
   data: WorkspaceData,
   baseVersion: string,
 ): Promise<{ version: string; warnings: string[] } | undefined> {
-  const run = async () => {
+  return exclusive(async () => {
     const previous = await scan(root);
     if (previous.workspace.version !== baseVersion) return undefined;
     await apply(root, previous, plan(previous, data));
     const { version, warnings } = await readWorkspace(root);
     return { version, warnings };
-  };
-  const result = queue.then(run, run);
-  queue = result.catch(() => {});
-  return result;
+  });
 }
