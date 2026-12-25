@@ -165,6 +165,7 @@ describe("/api/mock/<server>/...", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("/café/hello world/100%|100%");
   });
+
   it("sandboxes mock responses, even when a route sets those headers", async () => {
     await save({
       id: "h1",
