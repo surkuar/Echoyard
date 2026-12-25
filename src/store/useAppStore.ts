@@ -99,7 +99,7 @@ export const STORAGE_KEY = "echoyard";
 /** The side of a comparison that is the open tab's response (#96). */
 export const CURRENT_RESPONSE = "current";
 
-export type SidebarTab = "collections" | "history" | "mocks";
+export type SidebarTab = "collections" | "history" | "mocks" | "git";
 
 /** Two responses being compared: history ids, CURRENT_RESPONSE or "". */
 export interface Comparison {

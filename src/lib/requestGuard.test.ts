@@ -138,6 +138,19 @@ describe("checkApiRequest for the workspace (#51)", () => {
   });
 });
 
+describe("checkApiRequest for Git (#143)", () => {
+  it("only answers Echoyard's own pages, and takes JSON", () => {
+    expect(check({ pathname: "/api/git" })).toBeNull();
+    for (const pathname of ["/api/git", "/api/git/diff"])
+      expect(
+        check({ pathname, method: "GET", origin: "https://evil.test" })?.status,
+      ).toBe(403);
+    expect(
+      check({ pathname: "/api/git", contentType: "text/plain" })?.status,
+    ).toBe(415);
+  });
+});
+
 describe("checkApiRequest for WebSockets (#57)", () => {
   it("keeps the relay for Echoyard's own pages", () => {
     for (const pathname of ["/api/ws", "/api/ws/abc"]) {
