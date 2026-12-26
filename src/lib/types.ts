@@ -395,6 +395,8 @@ export interface ProxyResponse {
   url: string;
   /** Redirects followed before this response, oldest first. */
   redirects?: RedirectHop[];
+  /** Cookies set by Digest auth challenges, each paired with the URL that set it. */
+  challengeCookies?: { cookie: ResponseCookie; url: string }[];
   /** A gRPC answer (#98): `status` is its code, 0 meaning OK. */
   grpc?: boolean;
   /** The server's certificate was not checked. */

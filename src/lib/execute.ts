@@ -358,7 +358,7 @@ async function forward(
   let upstream: Response;
   // Cleared once a redirect leaves the original origin.
   let authHere = auth;
-  const challengeCookies: ResponseCookie[] = [];
+  const challengeCookies: { cookie: ResponseCookie; url: string }[] = [];
   const send = async (sent: Headers): Promise<Response> => {
     const dispatcher = await connections.dispatcherFor(url);
     const init = { method, body, redirect: "manual", signal } as const;
@@ -424,7 +424,7 @@ async function forward(
       sent.set("authorization", digestHeader(authHere, challenge, method, url));
       // Some servers tie the nonce to a cookie set with the challenge.
       for (const cookie of responseCookies(res)) {
-        challengeCookies.push(cookie);
+        challengeCookies.push({ cookie, url: url.href });
         jar.push({ cookie, host: url.hostname });
       }
       const cookie = mergeCookies(userCookie, cookieHeaderFor(url, jar));
@@ -516,7 +516,7 @@ async function forward(
 
   // Cookies from every hop, oldest first, so a login 302's session shows up.
   const cookies = [
-    ...challengeCookies,
+    ...challengeCookies.map((c) => c.cookie),
     ...redirects.flatMap((r) => r.cookies),
     ...responseCookies(upstream),
   ];
@@ -529,6 +529,7 @@ async function forward(
     cookies,
     contentType,
     url: url.href,
+    ...(challengeCookies.length ? { challengeCookies } : {}),
     ...(redirects.length ? { redirects } : {}),
     ...(url.origin === insecureOrigin ? { insecure: true } : {}),
   } satisfies Partial<ProxyResponse>;

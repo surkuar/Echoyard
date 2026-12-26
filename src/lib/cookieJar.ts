@@ -155,11 +155,13 @@ export function responseCookieSources(
     }
     for (const cookie of cookies) out.push({ cookie, url });
   };
+  const challenge = response.challengeCookies ?? [];
+  for (const { cookie, url } of challenge) add([cookie], url);
   const hops = response.redirects ?? [];
   for (const hop of hops) add(hop.cookies, hop.url);
-  // The final response's own cookies are the ones after the redirects'.
+  // The final response's own cookies follow both challenge and redirect cookies.
   const own = response.cookies.slice(
-    hops.reduce((n, h) => n + h.cookies.length, 0),
+    challenge.length + hops.reduce((n, h) => n + h.cookies.length, 0),
   );
   add(own, finalUrl);
   return out;

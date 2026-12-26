@@ -241,6 +241,28 @@ describe("responseCookieSources", () => {
       ),
     ).toEqual(["hop@login.test", "final@app.test"]);
   });
+
+  it("keeps Digest challenge cookies on their own URL when a redirect follows", () => {
+    const response = {
+      url: "https://b.com/done",
+      cookies: [c("c", "1"), c("h", "2"), c("o", "3")],
+      challengeCookies: [{ cookie: c("c", "1"), url: "https://a.com/login" }],
+      redirects: [
+        {
+          status: 302,
+          statusText: "Found",
+          url: "https://a.com/login",
+          location: "https://b.com/done",
+          cookies: [c("h", "2")],
+        },
+      ],
+    } as unknown as ProxyResponse;
+    expect(
+      responseCookieSources(response, response.url).map(
+        (s) => `${s.cookie.name}@${s.url.host}`,
+      ),
+    ).toEqual(["c@a.com", "h@a.com", "o@b.com"]);
+  });
 });
 
 it("makes cookies by hand", () => {
