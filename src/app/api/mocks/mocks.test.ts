@@ -216,10 +216,13 @@ describe("/api/mock/<server>/...", () => {
   });
 
   it("explains unmatched requests and unknown servers", async () => {
-    const res = await call("PUT", "store", ["nope"]);
+    const res = await call("PUT", "store", ["café", "hello world", "%2F"]);
     expect(res.status).toBe(404);
     expect(res.headers.get("x-echoyard-mock")).toBe("unmatched");
-    const body = (await res.json()) as { routes: string[] };
+    const body = (await res.json()) as { error: string; routes: string[] };
+    expect(body.error).toBe(
+      'No mock route matches PUT /café/hello world/%2F on "Store".',
+    );
     expect(body.routes).toContain("GET /users/:id");
 
     const unknown = await call("GET", "missing");

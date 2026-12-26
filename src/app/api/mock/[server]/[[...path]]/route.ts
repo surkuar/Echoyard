@@ -26,7 +26,6 @@ const NO_BODY = new Set([204, 205, 304]);
 
 async function handle(request: Request, ctx: Ctx): Promise<Response> {
   const { server: slug, path: parts = [] } = await ctx.params;
-  const path = `/${parts.map(encodeURIComponent).join("/")}`;
   const method = request.method.toUpperCase();
 
   const server = await getMockServerBySlug(slug);
@@ -39,7 +38,9 @@ async function handle(request: Request, ctx: Ctx): Promise<Response> {
       },
     );
 
-  const match = findRoute(server.routes, method, path);
+  const encodedPath = `/${parts.map(encodeURIComponent).join("/")}`;
+  const displayPath = `/${parts.join("/")}`;
+  const match = findRoute(server.routes, method, encodedPath);
   if (!match) {
     if (method === "OPTIONS") {
       // Answer CORS preflights for routes that exist under other methods.
@@ -56,7 +57,7 @@ async function handle(request: Request, ctx: Ctx): Promise<Response> {
     }
     return Response.json(
       {
-        error: `No mock route matches ${method} ${path} on "${server.name}".`,
+        error: `No mock route matches ${method} ${displayPath} on "${server.name}".`,
         routes: server.routes
           .filter((r) => r.enabled)
           .map((r) => `${r.method} ${r.path}`),
@@ -71,7 +72,7 @@ async function handle(request: Request, ctx: Ctx): Promise<Response> {
   const url = new URL(request.url);
   const tctx = {
     method,
-    path: `/${parts.join("/")}`,
+    path: displayPath,
     params,
     query: url.searchParams,
     headers: request.headers,
