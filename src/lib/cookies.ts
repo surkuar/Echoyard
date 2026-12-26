@@ -15,6 +15,7 @@ export function parseSetCookie(header: string): ResponseCookie | null {
     secure: false,
   };
 
+  let hasMaxAge = false;
   for (const attr of parts) {
     const i = attr.indexOf("=");
     const k = (i === -1 ? attr : attr.slice(0, i)).trim().toLowerCase();
@@ -27,12 +28,15 @@ export function parseSetCookie(header: string): ResponseCookie | null {
         cookie.path = v;
         break;
       case "expires":
-        cookie.expires = v;
+        if (!hasMaxAge) cookie.expires = v;
         break;
       case "max-age": {
-        const secs = Number(v);
-        if (!Number.isNaN(secs)) {
-          cookie.expires = new Date(Date.now() + secs * 1000).toUTCString();
+        if (/^-?\d+$/.test(v)) {
+          const secs = Number(v);
+          hasMaxAge = true;
+          cookie.expires = (
+            secs <= 0 ? new Date(0) : new Date(Date.now() + secs * 1000)
+          ).toUTCString();
         }
         break;
       }

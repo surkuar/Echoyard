@@ -31,6 +31,32 @@ describe("parseSetCookie", () => {
     vi.useRealTimers();
   });
 
+  it("lets Max-Age take precedence over Expires regardless of order", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    expect(
+      parseSetCookie("a=1; Max-Age=0; Expires=Wed, 01 Jan 2099 00:00:00 GMT")
+        ?.expires,
+    ).toBe("Thu, 01 Jan 1970 00:00:00 GMT");
+    expect(
+      parseSetCookie("a=1; Max-Age=-5; Expires=Wed, 01 Jan 2099 00:00:00 GMT")
+        ?.expires,
+    ).toBe("Thu, 01 Jan 1970 00:00:00 GMT");
+    expect(
+      parseSetCookie("a=1; Max-Age=60; Expires=Wed, 01 Jan 2099 00:00:00 GMT")
+        ?.expires,
+    ).toBe("Thu, 01 Jan 2026 00:01:00 GMT");
+    expect(
+      parseSetCookie("a=1; Expires=Wed, 01 Jan 2099 00:00:00 GMT; Max-Age=60")
+        ?.expires,
+    ).toBe("Thu, 01 Jan 2026 00:01:00 GMT");
+    expect(
+      parseSetCookie("a=1; Expires=Wed, 01 Jan 2099 00:00:00 GMT; Max-Age=abc")
+        ?.expires,
+    ).toBe("Wed, 01 Jan 2099 00:00:00 GMT");
+    vi.useRealTimers();
+  });
+
   it("returns null for malformed headers", () => {
     expect(parseSetCookie("")).toBeNull();
     expect(parseSetCookie("novalue")).toBeNull();
