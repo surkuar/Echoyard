@@ -19,6 +19,26 @@ describe("SseParser", () => {
     const parser = new SseParser();
     expect([...text].flatMap((c) => parser.push(c))).toEqual(want);
   });
+
+  it("drops events with an empty data buffer and strips a leading BOM", () => {
+    expect(parseSse("data:\n\n")).toEqual([]);
+    expect(parseSse("data: \n\n")).toEqual([]);
+    expect(parseSse("data:\ndata:\n\n")).toEqual([
+      { event: "message", id: "", data: "\n" },
+    ]);
+    expect(parseSse("event: ping\ndata:\n\ndata: real\n\n")).toEqual([
+      { event: "message", id: "", data: "real" },
+    ]);
+    expect(parseSse("\uFEFFdata: hello\n\n")).toEqual([
+      { event: "message", id: "", data: "hello" },
+    ]);
+    const parser = new SseParser();
+    expect(parser.push("")).toEqual([]);
+    expect(parser.push("\uFEFF")).toEqual([]);
+    expect(parser.push("data: split\n\n")).toEqual([
+      { event: "message", id: "", data: "split" },
+    ]);
+  });
 });
 
 describe("event streams", () => {
