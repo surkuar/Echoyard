@@ -11,7 +11,16 @@
     "websocket",
     "mock-server",
     "api-testing",
-    "postman-alternative"
+    "postman-alternative",
+    "api-client",
+    "rest-client",
+    "http-client",
+    "openapi",
+    "api-mocking",
+    "test-runner",
+    "cli",
+    "ci-cd",
+    "local-first"
   ],
   "license": "MIT",
   "author": "surkuar",

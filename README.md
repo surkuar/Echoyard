@@ -8,6 +8,7 @@ Build requests, organise them in collections, test them with assertions and scri
 
 [![CI](https://github.com/surkuar/Echoyard/actions/workflows/ci.yml/badge.svg)](https://github.com/surkuar/Echoyard/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/echoyard?logo=npm&color=cb3837)](https://www.npmjs.com/package/echoyard)
+[![npm downloads](https://img.shields.io/npm/dm/echoyard?logo=npm&color=cb3837)](https://www.npmjs.com/package/echoyard)
 [![Docker](https://img.shields.io/badge/docker-ghcr.io%2Fsurkuar%2Fechoyard-2496ed?logo=docker&logoColor=white)](https://github.com/surkuar/Echoyard/pkgs/container/echoyard)
 [![Node](https://img.shields.io/node/v/echoyard?logo=node.js&logoColor=white)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -18,22 +19,29 @@ Build requests, organise them in collections, test them with assertions and scri
 
 </div>
 
-## Why Echoyard
-
-- **No account, no cloud.** Collections, environments and history live in your browser, or as YAML files in your repository. Nothing is sent anywhere except the APIs you call.
-- **One tool from first request to CI.** Explore an API in the app, add assertions, then run the same collection with `npx echoyard run` in your pipeline.
-- **Git-friendly.** A [workspace folder](docs/workspace.md) stores each request as an [OpenCollection](https://www.opencollection.com/) YAML file you can review in pull requests. Secrets are never written to disk.
-- **Brings your existing work.** Imports collections and environments from other API clients, OpenAPI specs, HAR files and cURL commands.
-
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22.19 or later.
 
 ```bash
-npx echoyard
+npx echoyard                 # open the app at http://localhost:3000, nothing to install
+npm install -g echoyard      # or install it once
+echoyard                     # and start it
 ```
 
-Then open <http://localhost:3000>. To install it once instead, run `npm install -g echoyard`, then `echoyard`.
+Or run an API description from the command line, without the app. Save this as `api.yml`:
+
+```yaml
+openapi: 3.0.0
+info: { title: Demo, version: "1" }
+servers: [{ url: "https://registry.npmjs.org" }]
+paths:
+  { /echoyard/latest: { get: { responses: { "200": { description: OK } } } } }
+```
+
+```bash
+npx echoyard run api.yml
+```
 
 | Option          | Default     | What it does                                              |
 | --------------- | ----------- | --------------------------------------------------------- |
@@ -71,6 +79,13 @@ npm run dev
 ```
 
 See [Development](docs/development.md) for scripts, tests and CI.
+
+## Why Echoyard
+
+- **No account, no cloud.** Collections, environments and history live in your browser, or as YAML files in your repository. Nothing is sent anywhere except the APIs you call.
+- **One tool from first request to CI.** Explore an API in the app, add assertions, then run the same collection with `npx echoyard run` in your pipeline.
+- **Git-friendly.** A [workspace folder](docs/workspace.md) stores each request as an [OpenCollection](https://www.opencollection.com/) YAML file you can review in pull requests. Secrets are never written to disk.
+- **Brings your existing work.** Imports collections and environments from other API clients, OpenAPI specs, HAR files and cURL commands.
 
 ## Features
 

@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Release Please releases "fix" commits, so updates to what the package
+    # depends on ship, and development-only updates don't.
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -19,3 +25,15 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Stay on the Node version CI builds with; Compatibility tests newer ones.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: fix

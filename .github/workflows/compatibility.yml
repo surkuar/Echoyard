@@ -1,0 +1,75 @@
+name: Compatibility
+
+# Every Monday, test against current Node.js releases, so a new runtime that
+# breaks Echoyard shows up without waiting for someone to push.
+on:
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/compatibility.yml"]
+
+permissions:
+  contents: read
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  source:
+    name: Source on Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest version package.json's "engines" allows, the LTS lines
+        # after it, and whatever is newest.
+        node: ["22.19.0", "24", "latest"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          check-latest: true
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Pack (runs the build)
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+      - name: Install the package and use it
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir smoke && cd smoke && npm init -y > /dev/null
+          npm install --no-audit --no-fund "$RUNNER_TEMP"/echoyard-*.tgz
+          npx echoyard --version
+          npx echoyard run --help > /dev/null
+          npx echoyard --port 3200 &
+          curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3200/
+
+  published:
+    # What people get from the registry today, with freshly resolved dependencies.
+    name: Published package on ${{ matrix.os }}, latest Node
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: latest
+          check-latest: true
+      - name: Install from npm and use it
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir smoke && cd smoke && npm init -y > /dev/null
+          npm install --no-audit --no-fund echoyard@latest
+          npx echoyard --version
+          npx echoyard run --help > /dev/null
+          npx echoyard --port 3200 &
+          curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://localhost:3200/

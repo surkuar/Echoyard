@@ -4,6 +4,9 @@ coverage
 playwright-report
 test-results
 package-lock.json
+# Written by Release Please.
+CHANGELOG.md
+.release-please-manifest.json
 next-env.d.ts
 AGENTS.md
 src/lib/formats/__fixtures__
