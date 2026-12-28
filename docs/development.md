@@ -50,4 +50,6 @@ After each merge to `main`, the Release workflow opens or updates a pull request
 
 This needs **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** turned on.
 
+GitHub holds CI and CodeQL on the release pull request until someone clicks **Approve workflows to run** on it, again after each update. The required checks only count once they have run that way.
+
 The Compatibility workflow runs every Monday (and on demand): it tests the source on the oldest supported, LTS and newest Node.js, and the published package on Linux, Windows and macOS.

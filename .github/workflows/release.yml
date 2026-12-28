@@ -30,8 +30,6 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-      # To start CI on the release pull request (see below).
-      actions: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
@@ -39,14 +37,6 @@ jobs:
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
-      # Pushes made with GITHUB_TOKEN don't trigger workflows, so the release
-      # pull request would wait for its required checks forever.
-      - name: Run CI on the release pull request
-        if: steps.release.outputs.prs_created == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ fromJSON(steps.release.outputs.pr).headBranchName }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
 
   npm:
     name: Publish to npm
