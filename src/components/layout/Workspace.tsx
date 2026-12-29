@@ -23,7 +23,6 @@ import FolderSettingsDialog from "@/components/sidebar/FolderSettingsDialog";
 import SpecSyncDialog from "@/components/import/SpecSyncDialog";
 import CookieJarDialog from "@/components/cookies/CookieJarDialog";
 import CollectionRunner from "@/components/runner/CollectionRunner";
-import Shortcuts from "./Shortcuts";
 import CompareDialog from "@/components/response/CompareDialog";
 
 /** The 3-pane workspace: sidebar | (request builder / response viewer). */
@@ -87,20 +86,6 @@ export default function Workspace() {
   const setSplit = useAppStore((s) => s.setPaneSplit);
   const mainRef = useRef<HTMLElement>(null);
   const drawer = sidebar.narrow && sidebar.open;
-
-  // Ctrl/Cmd+B shows or hides the sidebar.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      // An editor that uses the keys itself has already handled them.
-      if (e.defaultPrevented || e.shiftKey || e.altKey) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
-        e.preventDefault();
-        sidebar.toggle();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
 
   // A drawer left open shouldn't come back after the window was widened.
   useEffect(() => {
@@ -199,7 +184,6 @@ export default function Workspace() {
       <CookieJarDialog />
       <CollectionRunner />
       <CompareDialog />
-      <Shortcuts />
     </div>
   );
 }

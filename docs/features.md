@@ -217,4 +217,6 @@ Light, Dark, or Auto (follows your OS setting and updates live).
 
 ### Keyboard shortcuts
 
-Ctrl/⌘+K opens a command palette that finds requests, environments and actions as you type. Ctrl/⌘+Enter sends, Ctrl/⌘+L goes to the URL bar, and Ctrl/⌘+/ lists every shortcut (inside a code editor it toggles a comment instead). Browsers keep Ctrl/⌘+T, Ctrl/⌘+W and tab switching for themselves, so use Alt+T, Alt+W and Alt+PageDown/PageUp there.
+By default, Ctrl/⌘+K opens the command palette, Ctrl/⌘+Enter sends the request, Ctrl/⌘+L focuses the URL bar and Ctrl/⌘+/ opens **Keyboard shortcuts**. In a code editor, Ctrl/⌘+/ still toggles a comment. If the browser takes the tab shortcuts, try Alt+T, Alt+W and Alt+PageDown/PageUp.
+
+Open **Keyboard shortcuts** from the palette or the keyboard button in the header. Choose an action and press a combination with Ctrl, ⌘ or Alt to replace its keys. Escape cancels recording. If another action uses that combination, change or disable it first. You can disable an action, reset its keys or choose **Reset all**. The new bindings apply outside code editors. They stay in this browser and do not change workspace files.

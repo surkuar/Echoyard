@@ -12,6 +12,7 @@ import {
   Square,
 } from "lucide-react";
 import { withEffectiveAuth } from "@/lib/auth";
+import { actionFor, shortcutTitle } from "@/lib/shortcuts";
 import { findNode } from "@/lib/tree";
 import {
   COMMON_HEADERS,
@@ -117,10 +118,11 @@ export default function RequestPane() {
     } else setSaving(true);
   };
 
-  // Ctrl/Cmd+S saves.
+  const shortcuts = useAppStore((s) => s.shortcutOverrides);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if (e.defaultPrevented || document.querySelector("dialog[open]")) return;
+      if (actionFor(e, shortcuts) === "save") {
         e.preventDefault();
         save();
       }
@@ -129,12 +131,12 @@ export default function RequestPane() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  // Ctrl/Cmd+Enter sends from anywhere in the request pane. It listens in the
+  // Send from anywhere in the request pane. Listen in the
   // capture phase, so the editors don't get to add a line first.
   const paneRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Enter" || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (actionFor(e, shortcuts) !== "send") return;
       // In a WebSocket's message editor it already sends the message.
       if (live || document.querySelector("dialog[open]")) return;
       const target = e.target as Node;
@@ -194,7 +196,7 @@ export default function RequestPane() {
           dirty && (
             <span
               className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400"
-              title="Save with Ctrl/⌘+S"
+              title={shortcutTitle("Save", "save", shortcuts)}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
               Unsaved changes
@@ -206,7 +208,7 @@ export default function RequestPane() {
         <button
           onClick={newDraft}
           className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-hover hover:text-fg"
-          title="New request"
+          title={shortcutTitle("New request", "new", shortcuts)}
         >
           <FilePlus2 className="h-3.5 w-3.5" />
           New
@@ -214,6 +216,17 @@ export default function RequestPane() {
       </div>
       <form
         className="flex gap-2 px-3 pt-1.5 pb-3"
+        onKeyDown={(e) => {
+          // Firefox can still submit the URL form after Send is disabled or rebound.
+          if (
+            !live &&
+            shortcuts.send !== undefined &&
+            e.key === "Enter" &&
+            (e.ctrlKey || e.metaKey) &&
+            !actionFor(e.nativeEvent, shortcuts)
+          )
+            e.preventDefault();
+        }}
         onSubmit={(e) => {
           e.preventDefault();
           if (!live) void send();
@@ -314,7 +327,7 @@ export default function RequestPane() {
             key="send"
             type="submit"
             disabled={!draft.url.trim()}
-            title="Send (Ctrl/⌘+Enter)"
+            title={shortcutTitle("Send", "send", shortcuts)}
             className="flex w-[5.75rem] shrink-0 items-center justify-center gap-1.5 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
           >
             <Send className="h-4 w-4" />
@@ -324,9 +337,11 @@ export default function RequestPane() {
         <button
           type="button"
           onClick={save}
-          title={
-            isSaved ? "Save (Ctrl/⌘+S)" : "Save to a collection (Ctrl/⌘+S)"
-          }
+          title={shortcutTitle(
+            isSaved ? "Save" : "Save to a collection",
+            "save",
+            shortcuts,
+          )}
           className="flex items-center gap-1.5 rounded-md border border-line-strong px-3 text-sm hover:bg-hover"
         >
           {savedFlash ? (

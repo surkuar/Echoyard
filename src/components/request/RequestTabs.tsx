@@ -2,11 +2,13 @@
 
 import { useMemo, useRef } from "react";
 import { Loader2, Plus, X } from "lucide-react";
+import { shortcutTitle } from "@/lib/shortcuts";
 import { cn, methodBadge } from "@/lib/utils";
 import { isTabDirty, selectTabs, useAppStore } from "@/store/useAppStore";
 
 /** The strip of open requests above the request builder (#24). */
 export default function RequestTabs() {
+  const shortcuts = useAppStore((s) => s.shortcutOverrides);
   const stored = useAppStore((s) => s.tabs);
   const activeId = useAppStore((s) => s.activeTabId);
   const draft = useAppStore((s) => s.draft);
@@ -112,7 +114,11 @@ export default function RequestTabs() {
                   closeTab(tab.id);
                 }}
                 aria-label={`Close ${name}`}
-                title={dirty ? "Unsaved changes. Close" : "Close"}
+                title={shortcutTitle(
+                  dirty ? "Unsaved changes. Close" : "Close",
+                  "close",
+                  shortcuts,
+                )}
                 className="relative grid h-5 w-5 shrink-0 place-items-center rounded hover:bg-thumb"
               >
                 {dirty && (
@@ -137,7 +143,7 @@ export default function RequestTabs() {
         type="button"
         onClick={newDraft}
         aria-label="New tab"
-        title="New request in a new tab"
+        title={shortcutTitle("New request in a new tab", "new", shortcuts)}
         className="grid w-8 shrink-0 place-items-center text-muted hover:bg-hover hover:text-fg"
       >
         <Plus className="h-3.5 w-3.5" />

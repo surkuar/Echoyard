@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { keysFor, type Action } from "@/lib/shortcuts";
 import { fuzzyScore } from "@/lib/search";
 import type { CollectionNode } from "@/lib/types";
 import { cn, methodBadge } from "@/lib/utils";
@@ -13,6 +14,7 @@ interface Entry {
   detail: string;
   /** More text the search looks at. */
   search?: string;
+  shortcut?: Action;
   badge?: { label: string; color: string };
   run: () => void;
 }
@@ -41,7 +43,7 @@ function requestEntries(
   );
 }
 
-/** Ctrl/⌘+K: find a saved request or run a command (#97). */
+/** Find a saved request or run a command (#97). */
 export default function CommandPalette({
   onClose,
   onImport,
@@ -53,6 +55,7 @@ export default function CommandPalette({
   onShortcuts: () => void;
   onToggleSidebar: () => void;
 }) {
+  const overrides = useAppStore((s) => s.shortcutOverrides);
   const collections = useAppStore((s) => s.collections);
   const environments = useAppStore((s) => s.environments);
   const [query, setQuery] = useState("");
@@ -71,8 +74,8 @@ export default function CommandPalette({
       id: string,
       label: string,
       run: () => void,
-      detail = "Command",
-    ): Entry => ({ id, label, detail, run });
+      shortcut?: Action,
+    ): Entry => ({ id, label, shortcut, detail: "Command", run });
     /** Commands that close the palette before acting. */
     const then = (action: () => void) => () => {
       onClose();
@@ -82,20 +85,26 @@ export default function CommandPalette({
       ...requestEntries(collections, [], (id) =>
         then(() => s.openRequest(id))(),
       ),
-      command("new", "New request", then(s.newDraft)),
+      command("new", "New request", then(s.newDraft), "new"),
       command(
         "close",
         "Close tab",
         then(() => s.closeTab(s.activeTabId)),
+        "close",
       ),
       command("import", "Import…", onImport),
-      command("sidebar", "Show or hide the sidebar", then(onToggleSidebar)),
+      command(
+        "sidebar",
+        "Show or hide the sidebar",
+        then(onToggleSidebar),
+        "sidebar",
+      ),
       command(
         "cookies",
         "Manage cookies",
         then(() => s.openCookieManager(true)),
       ),
-      command("shortcuts", "Keyboard shortcuts", onShortcuts),
+      command("shortcuts", "Keyboard shortcuts", onShortcuts, "shortcuts"),
       ...collections.map((c) =>
         command(
           `run-${c.id}`,
@@ -222,7 +231,9 @@ export default function CommandPalette({
             )}
             <span className="min-w-0 flex-1 truncate">{entry.label}</span>
             <span className="max-w-[45%] shrink-0 truncate text-xs text-muted">
-              {entry.detail}
+              {(entry.shortcut &&
+                keysFor(entry.shortcut, overrides).join(" · ")) ||
+                entry.detail}
             </span>
           </li>
         ))}

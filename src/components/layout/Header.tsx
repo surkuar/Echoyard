@@ -29,6 +29,8 @@ import NetworkSettingsDialog from "@/components/settings/NetworkSettingsDialog";
 import Menu from "@/components/ui/Menu";
 import { useMediaQuery } from "@/components/ui/useMediaQuery";
 import { WIDE_QUERY } from "@/lib/layout";
+import Shortcuts from "./Shortcuts";
+import { shortcutTitle } from "@/lib/shortcuts";
 import { useSidebar } from "./useSidebar";
 
 function backUp(includeSecrets: boolean) {
@@ -62,6 +64,7 @@ export default function Header() {
   const [restoring, setRestoring] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const sidebar = useSidebar();
+  const shortcuts = useAppStore((s) => s.shortcutOverrides);
   const workspaceDir = useWorkspaceStore((s) => s.dir);
   const wide = useMediaQuery(WIDE_QUERY);
   const sideBySide = useAppStore((s) => s.sideBySide);
@@ -79,7 +82,11 @@ export default function Header() {
           aria-label="Toggle sidebar"
           aria-controls="sidebar"
           aria-expanded={sidebar.open}
-          title="Show or hide the sidebar (Ctrl/⌘+B)"
+          title={shortcutTitle(
+            "Show or hide the sidebar",
+            "sidebar",
+            shortcuts,
+          )}
           className="-ml-2 rounded-md p-2 text-fg-soft hover:bg-hover"
         >
           <PanelLeft className="h-4 w-4" />
@@ -219,6 +226,7 @@ export default function Header() {
             </button>
           ))}
         </div>
+        <Shortcuts />
         <Menu
           label="Backup and restore"
           items={[

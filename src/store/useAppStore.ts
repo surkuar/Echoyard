@@ -1,5 +1,6 @@
 "use client";
 
+import type { ShortcutOverrides } from "@/lib/shortcuts";
 import { summarize } from "@/lib/assertions";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -244,6 +245,8 @@ export const schemaKey = (draft: RequestDraft, environmentId: string | null) =>
   `${environmentId ?? ""}\n${draft.url}`;
 
 export interface AppState {
+  shortcutOverrides: ShortcutOverrides;
+  setShortcutOverrides: (shortcutOverrides: ShortcutOverrides) => void;
   /** Whether the sidebar column is shown on wide enough windows (#22). */
   sidebarShown: boolean;
   setSidebarShown: (shown: boolean) => void;
@@ -1039,6 +1042,8 @@ export const useAppStore = create<AppState>()(
       return {
         sidebarTab: "collections",
         setSidebarTab: (sidebarTab) => set({ sidebarTab }),
+        shortcutOverrides: {},
+        setShortcutOverrides: (shortcutOverrides) => set({ shortcutOverrides }),
         sidebarShown: true,
         setSidebarShown: (sidebarShown) => set({ sidebarShown }),
         sidebarDrawerOpen: false,
@@ -1835,6 +1840,7 @@ export const useAppStore = create<AppState>()(
       version: 3,
       storage: createJSONStorage(() => appStorage),
       partialize: (s) => ({
+        shortcutOverrides: s.shortcutOverrides,
         sidebarShown: s.sidebarShown,
         sidebarWidth: s.sidebarWidth,
         sideBySide: s.sideBySide,
