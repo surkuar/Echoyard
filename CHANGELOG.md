@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/surkuar/Echoyard/compare/v0.2.0...v0.2.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* require markdown-it 15.2.1 and release built-in dependency updates ([#169](https://github.com/surkuar/Echoyard/issues/169)) ([49b36b7](https://github.com/surkuar/Echoyard/commit/49b36b73edfe680adb493dd18a4fa0c66ad54ec6))
+
 ## [0.2.0](https://github.com/surkuar/Echoyard/compare/v0.1.0...v0.2.0) (2026-12-28)
 
 
