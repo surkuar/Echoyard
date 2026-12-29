@@ -5,11 +5,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    # Release Please releases "fix" commits, so updates to what the package
-    # depends on ship, and development-only updates don't.
+    # Release Please releases "fix" commits. Development dependencies too: most
+    # libraries here are built into the published package.
     commit-message:
       prefix: fix
-      prefix-development: chore
       include: scope
     groups:
       minor-and-patch:
