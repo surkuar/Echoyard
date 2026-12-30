@@ -25,6 +25,7 @@ const MODES: { value: BodyConfig["mode"]; label: string }[] = [
 export default function BodyEditor() {
   const body = useAppStore((s) => s.draft.body);
   const method = useAppStore((s) => s.draft.method);
+  const draftId = useAppStore((s) => s.draft.id);
   const updateDraft = useAppStore((s) => s.updateDraft);
   const [error, setError] = useState<string | null>(null);
   const vars = useVariables();
@@ -114,6 +115,7 @@ export default function BodyEditor() {
       )}
       {body.mode === "form-data" && (
         <KeyValueEditor
+          key={`${draftId}-form`}
           bulkEdit
           files
           variables={vars}
@@ -124,6 +126,7 @@ export default function BodyEditor() {
       )}
       {body.mode === "urlencoded" && (
         <KeyValueEditor
+          key={`${draftId}-urlencoded`}
           bulkEdit
           variables={vars}
           label="URL-encoded form"

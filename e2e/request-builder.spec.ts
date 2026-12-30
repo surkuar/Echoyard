@@ -289,3 +289,39 @@ test("keeps bulk edit in sync across URL edits, tabs, and colon keys (#146)", as
   await page.getByRole("button", { name: "Key-value edit" }).click();
   await expect(url).toHaveValue("http://a.test/?filter:name=x");
 });
+
+test("does not carry form files between tabs in bulk edit", async ({
+  page,
+}) => {
+  async function attach(file: string) {
+    await page.getByLabel("Request URL").fill(`${ECHO}/upload`);
+    await page.getByRole("tab", { name: /^Body/ }).click();
+    await page.getByRole("radio", { name: "form-data" }).check();
+    await page.getByLabel("Form data key 1").fill("avatar");
+    await page.getByLabel("Form data type 1").selectOption("file");
+    await page.getByLabel("Form data file 1").setInputFiles({
+      name: file,
+      mimeType: "text/plain",
+      buffer: Buffer.from(file),
+    });
+    await expect(page.getByText(file)).toBeVisible();
+  }
+  const tabs = page
+    .getByRole("tablist", { name: "Open requests" })
+    .getByRole("tab");
+
+  await attach("A.txt");
+  await page.getByRole("button", { name: "New tab" }).click();
+  await attach("B.txt");
+
+  await tabs.first().click();
+  await page.getByRole("button", { name: "Bulk edit" }).click();
+  await tabs.last().click();
+  const editor = page.getByLabel("Form data bulk editor");
+  if (await editor.isVisible()) {
+    await editor.fill("avatar: @file\nextra: 1");
+    await page.getByRole("button", { name: "Key-value edit" }).click();
+  }
+  await expect(page.getByText("B.txt")).toBeVisible();
+  await expect(page.getByText("A.txt")).toHaveCount(0);
+});
