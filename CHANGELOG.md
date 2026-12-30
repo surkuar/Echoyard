@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/surkuar/Echoyard/compare/v0.2.1...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* **openapi:** create one environment per server ([#139](https://github.com/surkuar/Echoyard/issues/139)) ([#172](https://github.com/surkuar/Echoyard/issues/172)) ([ecf6939](https://github.com/surkuar/Echoyard/commit/ecf693915157e5319b64ddcccdc6920c4ded388c))
+* **runner:** retry failed requests and honor Retry-After ([#138](https://github.com/surkuar/Echoyard/issues/138)) ([#171](https://github.com/surkuar/Echoyard/issues/171)) ([1f022c6](https://github.com/surkuar/Echoyard/commit/1f022c60433bda1689ac9fb04ca4ca52d1432d76))
+* **ui:** add bulk edit toggle for params, headers and form fields ([#173](https://github.com/surkuar/Echoyard/issues/173)) ([c103257](https://github.com/surkuar/Echoyard/commit/c1032577aa95db07d4aec174766364a801d38175))
+* **ui:** customize workspace keyboard shortcuts ([#174](https://github.com/surkuar/Echoyard/issues/174)) ([7cc6e5a](https://github.com/surkuar/Echoyard/commit/7cc6e5a6cd9b1dcbc99945df947da126efcfb68e)), refs [#151](https://github.com/surkuar/Echoyard/issues/151)
+
+
+### Bug Fixes
+
+* keep form files with their own request in bulk edit ([#176](https://github.com/surkuar/Echoyard/issues/176)) ([e4a1064](https://github.com/surkuar/Echoyard/commit/e4a1064d725d5aadfbb1e5210196d43b2c669bf1))
+
 ## [0.2.1](https://github.com/surkuar/Echoyard/compare/v0.2.0...v0.2.1) (2026-12-29)
 
 
