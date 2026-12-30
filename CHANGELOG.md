@@ -3,6 +3,8 @@
 ## [0.3.0](https://github.com/surkuar/Echoyard/compare/v0.2.1...v0.3.0) (2026-12-30)
 
 
+> **Note:** for OpenAPI specs with several servers, environments are now named after each server instead of the API. Update any `--env` value that used the API title.
+
 ### Features
 
 * **openapi:** create one environment per server ([#139](https://github.com/surkuar/Echoyard/issues/139)) ([#172](https://github.com/surkuar/Echoyard/issues/172)) ([ecf6939](https://github.com/surkuar/Echoyard/commit/ecf693915157e5319b64ddcccdc6920c4ded388c))
