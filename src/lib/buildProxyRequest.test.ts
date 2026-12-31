@@ -19,6 +19,20 @@ describe("buildProxyRequest", () => {
     );
   });
 
+  it.each([
+    ["localhost:3000/users", "http://localhost:3000/users"],
+    ["127.0.0.1?debug=1", "http://127.0.0.1?debug=1"],
+    ["[::1]:8080/x", "http://[::1]:8080/x"],
+    ["LOCALHOST#marker", "http://LOCALHOST#marker"],
+    ["localhost", "http://localhost"],
+    ["localhost.example:3000", "https://localhost.example:3000"],
+    ["127.0.0.10", "https://127.0.0.10"],
+    ["localhost:80@example.test", "https://localhost:80@example.test"],
+    ["https://localhost:3000", "https://localhost:3000"],
+  ])("chooses the default scheme by host for %s (#112)", (url, expected) => {
+    expect(buildProxyRequest(newRequest({ url })).url).toBe(expected);
+  });
+
   it("doesn't add https:// in front of an unresolved variable", () => {
     expect(buildProxyRequest(newRequest({ url: "{{baseUrl}}/x" })).url).toBe(
       "{{baseUrl}}/x",

@@ -299,12 +299,16 @@ describe("sending with scripts (#47)", () => {
     ]);
   });
 
-  it("adds https:// to a bare host in sendRequest, like the URL bar (#106)", async () => {
+  it("applies the URL bar defaults to bare hosts in sendRequest (#106, #112)", async () => {
     const { sent } = await send([
-      { name: "C", pre: 'await sendRequest({ url: "localhost:9/a" })' },
+      {
+        name: "C",
+        pre: 'await sendRequest({ url: "localhost:9/a" }); await sendRequest({ url: "example.test/a" })',
+      },
     ]);
     expect(sent.map((r) => r.url)).toEqual([
-      "https://localhost:9/a",
+      "http://localhost:9/a",
+      "https://example.test/a",
       "https://x.test/login",
     ]);
   });

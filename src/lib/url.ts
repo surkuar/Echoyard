@@ -92,14 +92,18 @@ export function paramsFromUrl(url: string, previous: KeyValue[]): KeyValue[] {
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 
+// Match the whole authority, not names that merely start with a loopback host.
+const LOOPBACK_HOST =
+  /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:[/?#]|$)/i;
+
 /**
- * https:// for a bare host, as typed in the URL bar. An unresolved
- * {{variable}} at the start is left alone: it may hold the scheme.
+ * A bare local loopback host defaults to HTTP; other bare hosts use HTTPS.
+ * An unresolved leading {{variable}} may itself supply the scheme.
  */
-export const withDefaultScheme = (url: string): string =>
-  url && !url.startsWith("{{") && !HAS_SCHEME.test(url)
-    ? `https://${url}`
-    : url;
+export function withDefaultScheme(url: string): string {
+  if (!url || url.startsWith("{{") || HAS_SCHEME.test(url)) return url;
+  return `${LOOPBACK_HOST.test(url) ? "http" : "https"}://${url}`;
+}
 
 /** A {{variable}} at the very start of the URL, e.g. {{baseUrl}}. */
 const LEADING_VARIABLE = /^\{\{\s*[\w.$-]+\s*\}\}/;

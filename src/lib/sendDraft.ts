@@ -186,7 +186,7 @@ const scriptSend =
   async ({ method, url, headers, body }) => {
     const request: ProxyRequest = {
       method: method as ProxyRequest["method"],
-      // As in the URL bar, a bare host gets https:// (#106).
+      // Use the same default scheme as the URL bar (#106).
       url: withDefaultScheme(url),
       headers,
       ...(body !== undefined ? { body: { type: "text", text: body } } : {}),
