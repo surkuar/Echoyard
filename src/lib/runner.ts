@@ -63,6 +63,8 @@ export interface RunResult {
   attempts?: number;
   /** The full response, kept in memory to view; not in exported reports. */
   response?: ProxyResponse;
+  /** True when the response body was dropped to stay within the memory cap. */
+  responseDropped?: boolean;
 }
 
 export interface RunTotals {
@@ -100,6 +102,8 @@ export interface RunOptions {
   retryDelayMs?: number;
   /** HTTP status codes to retry (default 429, 502, 503, 504). */
   retryStatuses?: number[];
+  /** Cap on total response body bytes retained in memory during a run. */
+  maxRetainedResponseBytes?: number;
   stopOnFailure?: boolean;
   signal?: AbortSignal;
   name: string;
@@ -118,6 +122,7 @@ export interface RunOptions {
 }
 
 export const MAX_ITERATIONS = 1000;
+export const MAX_RETAINED_RESPONSE_BYTES = 50 * 1024 * 1024;
 export const MAX_RETRIES = 5;
 export const DEFAULT_RETRY_STATUSES = [429, 502, 503, 504];
 export const MAX_RETRY_AFTER_MS = 60_000;
@@ -203,10 +208,16 @@ export async function runCollection(options: RunOptions): Promise<RunReport> {
   const now = options.now ?? (() => new Date());
   const wait = options.sleep ?? sleep;
   const items = options.items.filter((i) => i.enabled);
-  const rows = options.data?.length ? options.data : undefined;
+  const rows = options.data?.length
+    ? options.data.slice(0, MAX_ITERATIONS)
+    : undefined;
   const iterations = rows
     ? rows.length
     : Math.max(1, Math.min(MAX_ITERATIONS, Math.floor(options.iterations)));
+  const maxRetainedBytes = Math.max(
+    0,
+    options.maxRetainedResponseBytes ?? MAX_RETAINED_RESPONSE_BYTES,
+  );
   const maxRetries = Math.max(
     0,
     Math.min(MAX_RETRIES, Math.floor(options.retries ?? 0)),
@@ -218,6 +229,7 @@ export async function runCollection(options: RunOptions): Promise<RunReport> {
   const total = items.length * iterations;
   const startedAt = now().toISOString();
   const results: RunResult[] = [];
+  let retainedBytes = 0;
   let stopped: RunReport["stopped"];
 
   run: for (let i = 1; i <= iterations; i++) {
@@ -268,6 +280,29 @@ export async function runCollection(options: RunOptions): Promise<RunReport> {
       }
       const result = toResult(item, i, sent, attempts, totalTimeMs);
       results.push(result);
+      if (result.response) {
+        retainedBytes +=
+          result.response.sizeBytes ?? result.response.body.length;
+        while (retainedBytes > maxRetainedBytes) {
+          let evict = results.findIndex(
+            (r, idx) => idx < results.length - 1 && r.passed && r.response,
+          );
+          if (evict === -1) {
+            evict = results.findIndex(
+              (r, idx) => idx < results.length - 1 && r.response,
+            );
+          }
+          if (evict === -1) break;
+          const prev = results[evict];
+          const bytes = prev.response!.sizeBytes ?? prev.response!.body.length;
+          results[evict] = {
+            ...prev,
+            response: undefined,
+            responseDropped: true,
+          };
+          retainedBytes -= bytes;
+        }
+      }
       options.onResult?.(result, results.length, total);
       if (!result.passed && options.stopOnFailure) {
         stopped = "failure";

@@ -637,7 +637,10 @@ function ResultDetail({ result }: { result: RunResult }) {
         aria-label="Result response body"
         className="min-h-0 flex-1 overflow-auto px-4 py-2 font-mono text-xs whitespace-pre-wrap"
       >
-        {result.error ?? body}
+        {result.error ??
+          (result.responseDropped
+            ? "(Response body was dropped to save memory during this run.)"
+            : body)}
       </pre>
     </div>
   );

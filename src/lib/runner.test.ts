@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  MAX_ITERATIONS,
   parseCsv,
   parseDataFile,
   parseRetryAfterMs,
@@ -478,5 +479,45 @@ describe("reports", () => {
     expect(reportFilename("!!", "json", d)).toBe(
       "collection-run-2026-12-11.json",
     );
+  });
+});
+
+describe("response memory and data-row caps (#131)", () => {
+  it("caps data-file iterations at MAX_ITERATIONS", async () => {
+    const rows = Array.from({ length: MAX_ITERATIONS + 5 }, (_, i) => ({
+      i: String(i),
+    }));
+    const r = await run(
+      async () => ok(),
+      { data: rows },
+      runItems(folder).slice(0, 1),
+    );
+    expect(r.iterations).toBe(MAX_ITERATIONS);
+    expect(r.results).toHaveLength(MAX_ITERATIONS);
+  });
+
+  it("drops oldest passing response bodies first while keeping failures within budget", async () => {
+    const items = runItems(folder).slice(0, 1);
+    const r = await run(
+      async (_item, _vars, iteration) => {
+        const res = ok(
+          iteration === 1
+            ? [{ id: "1", name: "fail", passed: false, message: "boom" }]
+            : [],
+        );
+        return { ...res, body: "x".repeat(10), sizeBytes: 10 };
+      },
+      { iterations: 4, maxRetainedResponseBytes: 25 },
+      items,
+    );
+    // Budget 25 keeps 2 of 4 (10 B each): failed iter 1 + newest iter 4.
+    expect(r.results[0].passed).toBe(false);
+    expect(r.results[0].response).toBeDefined();
+    expect(r.results[1].response).toBeUndefined();
+    expect(r.results[1].responseDropped).toBe(true);
+    expect(r.results[2].response).toBeUndefined();
+    expect(r.results[2].responseDropped).toBe(true);
+    expect(r.results[3].response).toBeDefined();
+    expect(r.results[3].responseDropped).toBeUndefined();
   });
 });
