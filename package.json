@@ -1,6 +1,6 @@
 {
   "name": "echoyard",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "A local API testing client: requests, collections, environments, mock servers and a command-line runner, in your browser.",
   "keywords": [
     "api",
