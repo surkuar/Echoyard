@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/surkuar/Echoyard/compare/v0.4.0...v0.5.0) (2027-01-01)
+
+
+### Features
+
+* add assertions directly from response values ([#180](https://github.com/surkuar/Echoyard/issues/180)) ([4681de4](https://github.com/surkuar/Echoyard/commit/4681de4d6106cd7dbcf5906c33d17b7079cc8d7a))
+
 ## [0.4.0](https://github.com/surkuar/Echoyard/compare/v0.3.0...v0.4.0) (2027-01-01)
 
 
