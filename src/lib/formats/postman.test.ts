@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { chai, describe, expect, it } from "vitest";
 import { inheritedAuth, withEffectiveAuth } from "../auth";
 import { fromPostman, POSTMAN_SCHEMA, toPostman } from "./postman";
-import type { CollectionFolder, CollectionRequest } from "../types";
+import type { Assertion, CollectionFolder, CollectionRequest } from "../types";
+import { newAssertion } from "../assertions";
 import { newRequest } from "../utils";
 
 const row = (key: string, value: string, enabled = true) => ({
@@ -685,5 +686,210 @@ describe("dynamic variables on import (#141)", () => {
     expect(warnings).toEqual([
       "Dynamic variables Echoyard doesn't have are sent as text: {{$randomCatsImage}}, {{$randomFoo}}",
     ]);
+  });
+});
+
+describe("assertions and capture rules on export (#111)", () => {
+  it("exports enabled assertions and captures as Postman test scripts", () => {
+    const col: CollectionFolder = {
+      id: "c1",
+      type: "folder",
+      name: "Rules",
+      children: [
+        {
+          id: "r1",
+          type: "request",
+          request: newRequest({
+            name: "Get user",
+            url: "https://api.test/users/1",
+            scripts: { pre: "", post: 'console.log("done");' },
+            assertions: [
+              {
+                id: "a1",
+                enabled: true,
+                target: "res.status",
+                operator: "eq",
+                expected: "200",
+              },
+              {
+                id: "a2",
+                enabled: false,
+                target: "res.status",
+                operator: "eq",
+                expected: "404",
+              },
+              {
+                id: "a3",
+                enabled: true,
+                target: "res.headers.content-type",
+                operator: "contains",
+                expected: "json",
+              },
+              {
+                id: "a4",
+                enabled: true,
+                target: "res.body.data.id",
+                operator: "isDefined",
+                expected: "",
+              },
+              {
+                id: "a5",
+                enabled: true,
+                target: "res.body",
+                operator: "matchesSchema",
+                expected: '{"type":"object"}',
+              },
+            ],
+            captures: [
+              {
+                id: "k1",
+                enabled: true,
+                name: "token",
+                target: "res.body.data.token",
+                scope: "environment",
+              },
+              {
+                id: "k2",
+                enabled: true,
+                name: "reqId",
+                target: "res.headers.x-request-id",
+                scope: "collection",
+              },
+              {
+                id: "k3",
+                enabled: true,
+                name: "tmp",
+                target: "res.responseTime",
+                scope: "runtime",
+              },
+              {
+                id: "k4",
+                enabled: false,
+                name: "ignored",
+                target: "res.body.ignored",
+                scope: "environment",
+              },
+            ],
+          }),
+        },
+      ],
+    };
+    const pm = toPostman(col);
+    const events = pm.item[0].event ?? [];
+    expect(events).toHaveLength(1);
+    expect(events[0].listen).toBe("test");
+    const exec = events[0].script?.exec;
+    const script = Array.isArray(exec) ? exec.join("\n") : (exec ?? "");
+    expect(script).toContain('console.log("done");');
+    expect(script).toContain('pm.test("res.status eq 200"');
+    expect(script).toContain("pm.expect(pm.response.code).to.eql(200)");
+    expect(script).not.toContain("404");
+    expect(script).toContain('pm.response.headers.get("content-type")');
+    expect(script).toContain('.to.include("json")');
+    expect(script).toContain('pm.response.json()?.["data"]?.["id"]');
+    expect(script).toContain("to.not.be.undefined");
+    expect(script).toContain("matchesSchema");
+    expect(script).toContain(
+      'pm.environment.set("token", pm.response.json()?.["data"]?.["token"])',
+    );
+    expect(script).toContain(
+      'pm.collectionVariables.set("reqId", pm.response.headers.get("x-request-id"))',
+    );
+    expect(script).toContain(
+      'pm.variables.set("tmp", pm.response.responseTime)',
+    );
+    expect(script).not.toContain("ignored");
+  });
+
+  it("omits event when a request has no scripts, assertions, or captures", () => {
+    const col: CollectionFolder = {
+      id: "c2",
+      type: "folder",
+      name: "Plain",
+      children: [
+        {
+          id: "r1",
+          type: "request",
+          request: newRequest({ url: "https://api.test" }),
+        },
+      ],
+    };
+    expect(toPostman(col).item[0].event).toBeUndefined();
+  });
+});
+
+describe("exported assertion scripts (#111)", () => {
+  const script = (assertion: Partial<Assertion>): string => {
+    const col: CollectionFolder = {
+      id: "c",
+      type: "folder",
+      name: "C",
+      children: [
+        {
+          id: "r",
+          type: "request",
+          request: newRequest({
+            url: "https://api.test",
+            assertions: [newAssertion({ target: "res.body.v", ...assertion })],
+          }),
+        },
+      ],
+    };
+    const exec = toPostman(col).item[0].event?.[0].script?.exec;
+    return Array.isArray(exec) ? exec.join("\n") : (exec ?? "");
+  };
+
+  /** Runs the script against a body of {"v": value}; throws if it fails. */
+  const run = (assertion: Partial<Assertion>, value: unknown) => {
+    const pm = {
+      expect: chai.expect,
+      test: (_name: string, body: () => void) => body(),
+      response: { json: () => ({ v: value }) },
+    };
+    new Function("pm", `"use strict";\n${script(assertion)}`)(pm);
+  };
+
+  it.each(["\n", "\r", "\u2028", "\u2029"])(
+    "keeps a schema target containing %j inside its comment",
+    (end) => {
+      const code = script({
+        target: `res.body${end}throw new Error("injected")//`,
+        operator: "matchesSchema",
+      });
+      expect(() => new Function(code)()).not.toThrow();
+    },
+  );
+
+  it("compares a number with leading zeros by the value's type", () => {
+    expect(() => run({ expected: "007" }, "007")).not.toThrow();
+    expect(() => run({ expected: "007" }, 7)).not.toThrow();
+    expect(() => run({ expected: "007" }, "7")).toThrow();
+    expect(() => run({ operator: "neq", expected: "007" }, 7)).toThrow();
+    expect(() => run({ expected: "09" }, "09")).not.toThrow();
+  });
+
+  it.each([
+    ["200", "200", 200],
+    ["1.50", "1.50", 1.5],
+    ["true", "true", true],
+    ["false", "false", false],
+    ["null", "null", null],
+  ])("matches %s as text or as a value", (expected, text, value) => {
+    for (const actual of [text, value]) {
+      expect(() => run({ expected }, actual)).not.toThrow();
+      expect(() => run({ operator: "neq", expected }, actual)).toThrow();
+    }
+  });
+
+  it("does not round integers past the safe range", () => {
+    const expected = "9007199254740993";
+    expect(() => run({ expected }, expected)).not.toThrow();
+    expect(() => run({ expected }, "9007199254740992")).toThrow();
+    // Parsed JSON has already rounded these, so neither operator may pass.
+    const rounded = Number(expected);
+    expect(() => run({ expected }, rounded)).toThrow("too large");
+    expect(() => run({ operator: "neq", expected }, rounded)).toThrow(
+      "too large",
+    );
   });
 });
