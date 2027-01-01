@@ -62,12 +62,19 @@ export interface JarCookie {
 
 /**
  * The Cookie header value to send to `url`, from cookies set earlier in a
- * redirect chain. Later cookies with the same name win. Simplified matching:
+ * redirect chain, merged with the original request's Cookie header. Later
+ * cookies with the same name win, including deletions. Simplified matching:
  * domain (or the exact host that set it), path prefix and Secure.
  */
-export function cookieHeaderFor(url: URL, jar: JarCookie[]): string {
+export function cookieHeaderFor(
+  url: URL,
+  jar: JarCookie[],
+  user: string | null = null,
+): string {
   const host = url.hostname.toLowerCase();
+  const now = Date.now();
   const pairs = new Map<string, string>();
+  const expired = new Set<string>();
   for (const { cookie, host: setBy } of jar) {
     const domain = cookie.domain?.replace(/^\./, "").toLowerCase();
     const domainOk = domain
@@ -77,21 +84,38 @@ export function cookieHeaderFor(url: URL, jar: JarCookie[]): string {
     const secureOk = !cookie.secure || url.protocol === "https:";
     if (domainOk && pathOk && secureOk) {
       pairs.delete(cookie.name);
-      pairs.set(cookie.name, cookie.value);
+      // Keep track of deletion so an older value from the original request
+      // cannot reappear after omitting the expired cookie from the jar.
+      if (cookie.expires && Date.parse(cookie.expires) <= now) {
+        expired.add(cookie.name);
+      } else {
+        expired.delete(cookie.name);
+        pairs.set(cookie.name, cookie.value);
+      }
     }
   }
-  return [...pairs].map(([k, v]) => `${k}=${v}`).join("; ");
+  return mergeCookies(
+    user,
+    [...pairs].map(([k, v]) => `${k}=${v}`).join("; "),
+    expired,
+  );
 }
 
 /**
  * The request's Cookie header plus cookies set during redirects. A cookie
  * set again by a redirect replaces the request's one of the same name, so
- * a fresh session id isn't sent after a stale one.
+ * a fresh session id isn't sent after a stale one. Expired cookies remove
+ * the corresponding original values as well.
  */
-export function mergeCookies(user: string | null, fromJar: string): string {
-  const set = new Set(
-    fromJar ? fromJar.split("; ").map((p) => p.split("=")[0]) : [],
-  );
+export function mergeCookies(
+  user: string | null,
+  fromJar: string,
+  expired: Iterable<string> = [],
+): string {
+  const set = new Set(expired);
+  if (fromJar) {
+    for (const pair of fromJar.split("; ")) set.add(pair.split("=")[0]);
+  }
   const kept = (user ?? "")
     .split(";")
     .map((p) => p.trim())

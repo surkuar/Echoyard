@@ -39,6 +39,17 @@ beforeAll(async () => {
         res.setHeader("Set-Cookie", "session=s1; Path=/; HttpOnly");
         return redirect(302, "/echo");
       }
+      if (req.url === "/session-then-logout") {
+        res.setHeader("Set-Cookie", ["session=s1; Path=/", "keep=1; Path=/"]);
+        return redirect(302, "/logout");
+      }
+      if (req.url === "/logout") {
+        res.setHeader(
+          "Set-Cookie",
+          "session=deleted; Path=/; Max-Age=0; Expires=Wed, 01 Jan 2099 00:00:00 GMT",
+        );
+        return redirect(302, "/echo");
+      }
       if (req.url === "/loop") return redirect(302, "/loop");
       if (req.url === "/see-other") return redirect(303, "/echo");
       if (req.url === "/temporary") return redirect(307, "/echo");
@@ -311,6 +322,29 @@ describe("POST /api/proxy", () => {
       expect(JSON.parse(json.body).headers.cookie).toBe("session=s1");
     });
 
+    it("does not send a cookie deleted by a redirect", async () => {
+      const { json } = await call({
+        method: "GET",
+        url: `${base}/session-then-logout`,
+      });
+      expect(json.status).toBe(200);
+      expect(JSON.parse(json.body).headers.cookie).toBe("keep=1");
+      expect(json.redirects?.[1].cookies[0]).toMatchObject({
+        name: "session",
+        expires: "Thu, 01 Jan 1970 00:00:00 GMT",
+      });
+    });
+
+    it("does not fall back to the original Cookie header after a redirect deletes it", async () => {
+      const { json } = await call({
+        method: "GET",
+        url: `${base}/logout`,
+        headers: [["Cookie", "session=original; theme=dark"]],
+      });
+      expect(json.status).toBe(200);
+      expect(JSON.parse(json.body).headers.cookie).toBe("theme=dark");
+    });
+
     it("shows the 3xx response itself when following is off", async () => {
       const { json } = await call({
         method: "GET",
@@ -421,9 +455,14 @@ describe("Digest and AWS auth (#53)", () => {
           const ha1 = md5("ada:r:pw");
           const ha2 = md5(`${req.method}:${req.url}`);
           const good = md5(`${ha1}:n1:${p.nc}:${p.cnonce}:auth:${ha2}`);
-          if (p.response !== good || req.headers.cookie !== "nonce=n1") {
+          const logout = req.url === "/digest-logout";
+          const expectedCookie = logout ? undefined : "nonce=n1";
+          if (p.response !== good || req.headers.cookie !== expectedCookie) {
             res.statusCode = 401;
-            res.setHeader("Set-Cookie", "nonce=n1");
+            res.setHeader(
+              "Set-Cookie",
+              logout ? "session=gone; Max-Age=0" : "nonce=n1",
+            );
             res.setHeader(
               "WWW-Authenticate",
               'Digest realm="r", nonce="n1", qop="auth"',
@@ -465,6 +504,18 @@ describe("Digest and AWS auth (#53)", () => {
       [true, "hello"],
     ]);
     expect(json.cookies.map((c) => c.name)).toEqual(["nonce"]);
+  });
+
+  it("removes the Cookie header when the Digest challenge deletes its last cookie", async () => {
+    const { json } = await call({
+      method: "GET",
+      url: `${at}/digest-logout`,
+      headers: [["Cookie", "session=old"]],
+      auth: digest("pw"),
+    });
+    expect(json.status).toBe(200);
+    expect(JSON.parse(json.body).headers.cookie).toBeUndefined();
+    expect(seen).toHaveLength(2);
   });
 
   it("shows the 401 after one try when the password is wrong", async () => {
