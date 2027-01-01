@@ -849,6 +849,42 @@ describe("exported assertion scripts (#111)", () => {
     new Function("pm", `"use strict";\n${script(assertion)}`)(pm);
   };
 
+  it.each([
+    "res.body[0].id",
+    "res.body[0]['id']",
+    "body[0].id",
+    'res.body[1]["a.b"]',
+    'res.body[1].data["content type"]',
+    "res.body[1].list[0]",
+    "res.body[1].list.0",
+  ])("reads %s from the body as the app does", (target) => {
+    const body = [
+      { id: "x" },
+      { "a.b": "x", data: { "content type": "x" }, list: ["x"] },
+    ];
+    const pm = {
+      expect: chai.expect,
+      test: (_name: string, check: () => void) => check(),
+      response: { json: () => body },
+    };
+    const exported = (operator: "eq" | "neq") =>
+      new Function("pm", script({ target, operator, expected: "x" }));
+    expect(() => exported("eq")(pm)).not.toThrow();
+    expect(() => exported("neq")(pm)).toThrow();
+  });
+
+  it("reads status, time and headers without the res. prefix", () => {
+    expect(script({ target: "status", expected: "200" })).toContain(
+      "pm.expect(pm.response.code)",
+    );
+    expect(script({ target: "responseTime", operator: "lt" })).toContain(
+      "pm.response.responseTime",
+    );
+    expect(script({ target: "headers.x-id", expected: "a" })).toContain(
+      'pm.response.headers.get("x-id")',
+    );
+  });
+
   it.each(["\n", "\r", "\u2028", "\u2029"])(
     "keeps a schema target containing %j inside its comment",
     (end) => {
