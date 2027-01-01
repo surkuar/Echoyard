@@ -14,6 +14,7 @@ import type {
   Scripts,
 } from "../types";
 import { HTTP_METHODS } from "../types";
+import { parsePath } from "../assertions";
 import { fromPostmanScript, toPostmanScript } from "./postmanScripts";
 import { namedFileRef } from "../fileStore";
 import { paramsFromUrl } from "../url";
@@ -140,25 +141,24 @@ function ownScripts(scripts: Scripts | undefined): { event?: PmEvent[] } {
   return event.length ? { event } : {};
 }
 
+/** Reads targets as assertions do: "res." is optional, paths use parsePath. */
 function postmanTargetExpr(target: string): string {
-  const t = target.trim();
-  if (t === "res.status") return "pm.response.code";
-  if (t === "res.responseTime") return "pm.response.responseTime";
-  if (t.startsWith("res.headers.")) {
-    return `pm.response.headers.get(${JSON.stringify(t.slice("res.headers.".length))})`;
+  const t = target.trim().replace(/^res\./, "");
+  if (t === "status") return "pm.response.code";
+  if (t === "responseTime") return "pm.response.responseTime";
+  if (t.startsWith("headers.")) {
+    return `pm.response.headers.get(${JSON.stringify(t.slice("headers.".length))})`;
   }
-  if (t === "res.body") return "pm.response.json()";
-  if (t.startsWith("res.body.")) {
-    const segs = t
-      .slice("res.body.".length)
-      .split(/\.|\[|\]/)
-      .filter(Boolean);
-    const chain = segs
-      .map((s) => (/^\d+$/.test(s) ? `[${s}]` : `[${JSON.stringify(s)}]`))
-      .join("?.");
-    return `pm.response.json()?.${chain}`;
+  if (t === "body") return "pm.response.json()";
+  if (t.startsWith("body.") || t.startsWith("body[")) {
+    const keys = parsePath(t.slice("body".length));
+    if (keys) {
+      // A quoted index reads an array too, so every key is written the same way.
+      const chain = keys.map((k) => `?.[${JSON.stringify(k)}]`).join("");
+      return `pm.response.json()${chain}`;
+    }
   }
-  return `undefined /* unsupported target: ${t.replaceAll("*/", "* /")} */`;
+  return `undefined /* unsupported target: ${target.trim().replaceAll("*/", "* /")} */`;
 }
 
 const NUMBER_TEXT = /^-?\d+(?:\.\d+)?$/;
