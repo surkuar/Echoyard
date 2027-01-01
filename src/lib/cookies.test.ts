@@ -82,6 +82,79 @@ describe("cookieHeaderFor", () => {
     expect(cookieHeaderFor(new URL("http://x.test/"), jar)).toBe("a=3");
   });
 
+  it("omits cookies deleted or expired during redirects", () => {
+    const jar = [
+      { cookie: c("session", "old"), host: "x.test" },
+      { cookie: c("keep", "1"), host: "x.test" },
+      {
+        cookie: parseSetCookie(
+          "session=gone; Max-Age=0; Expires=Wed, 01 Jan 2099 00:00:00 GMT",
+        )!,
+        host: "x.test",
+      },
+      {
+        cookie: c("past", "2", { expires: "Thu, 01 Jan 1970 00:00:00 GMT" }),
+        host: "x.test",
+      },
+    ];
+    expect(cookieHeaderFor(new URL("http://x.test/"), jar)).toBe("keep=1");
+  });
+
+  it("allows a later fresh cookie to replace an expired one", () => {
+    const jar = [
+      {
+        cookie: c("session", "gone", {
+          expires: "Thu, 01 Jan 1970 00:00:00 GMT",
+        }),
+        host: "x.test",
+      },
+      { cookie: c("session", "new"), host: "x.test" },
+    ];
+    expect(cookieHeaderFor(new URL("http://x.test/"), jar)).toBe("session=new");
+  });
+
+  it("stops sending a cookie when it reaches its expiration time", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+      const jar = [
+        { cookie: parseSetCookie("session=new; Max-Age=60")!, host: "x.test" },
+      ];
+      const url = new URL("http://x.test/");
+      expect(cookieHeaderFor(url, jar)).toBe("session=new");
+      vi.advanceTimersByTime(60_000);
+      expect(cookieHeaderFor(url, jar)).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("ignores deletions outside their matching scope and invalid expiration dates", () => {
+    const jar = [
+      { cookie: c("session", "old"), host: "x.test" },
+      {
+        cookie: c("session", "gone", {
+          expires: "Thu, 01 Jan 1970 00:00:00 GMT",
+        }),
+        host: "other.test",
+      },
+      {
+        cookie: c("session", "gone", {
+          path: "/admin",
+          expires: "Thu, 01 Jan 1970 00:00:00 GMT",
+        }),
+        host: "x.test",
+      },
+      {
+        cookie: c("invalid-date", "1", { expires: "invalid" }),
+        host: "x.test",
+      },
+    ];
+    expect(cookieHeaderFor(new URL("http://x.test/"), jar)).toBe(
+      "session=old; invalid-date=1",
+    );
+  });
+
   it("matches Domain, Path and Secure", () => {
     const jar = [
       { cookie: c("d", "1", { domain: ".x.test" }), host: "x.test" },

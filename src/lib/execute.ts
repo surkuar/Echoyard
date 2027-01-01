@@ -8,12 +8,7 @@ import {
   DEFAULT_TIMEOUT_MS,
   MAX_TIMEOUT_MS,
 } from "./timeout";
-import {
-  cookieHeaderFor,
-  mergeCookies,
-  parseSetCookie,
-  type JarCookie,
-} from "./cookies";
+import { cookieHeaderFor, parseSetCookie, type JarCookie } from "./cookies";
 import {
   awsHeaders,
   awsUrl,
@@ -433,8 +428,9 @@ async function forward(
         challengeCookies.push({ cookie, url: url.href });
         jar.push({ cookie, host: url.hostname });
       }
-      const cookie = mergeCookies(userCookie, cookieHeaderFor(url, jar));
+      const cookie = cookieHeaderFor(url, jar, userCookie);
       if (cookie) sent.set("cookie", cookie);
+      else sent.delete("cookie");
       await res.body?.cancel();
       res = await send(sent);
     }
@@ -510,8 +506,7 @@ async function forward(
       authHere = undefined;
     }
 
-    const fromJar = cookieHeaderFor(next, jar);
-    const cookie = mergeCookies(userCookie, fromJar);
+    const cookie = cookieHeaderFor(next, jar, userCookie);
     if (cookie) headers.set("cookie", cookie);
     else headers.delete("cookie");
 
