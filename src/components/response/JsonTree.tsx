@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Variable } from "lucide-react";
+import { ChevronDown, ChevronRight, Variable, CircleCheck } from "lucide-react";
 import {
   entries,
   isContainer,
@@ -9,6 +9,8 @@ import {
   matchingPaths,
   type Json,
 } from "@/lib/jsonTree";
+
+import { bodyAssertionPick, type AssertionPick } from "@/lib/responseAssertion";
 
 interface Props {
   data: Json;
@@ -19,6 +21,7 @@ interface Props {
   onToggle: (path: string) => void;
   /** Offered on each value: keep it as a variable (#89). */
   onPick?: Pick;
+  onAssert?: (picked: AssertionPick) => void;
 }
 
 type Pick = (keys: (string | number)[], value: Json) => void;
@@ -80,6 +83,7 @@ function Node({
   last,
   keys,
   onPick,
+  onAssert,
 }: {
   name: string | null;
   value: Json;
@@ -91,6 +95,7 @@ function Node({
   last: boolean;
   keys: (string | number)[];
   onPick?: Pick;
+  onAssert?: (picked: AssertionPick) => void;
 }) {
   const [shown, setShown] = useState(PAGE);
   const label =
@@ -116,6 +121,19 @@ function Node({
     </button>
   );
 
+  const assertion = onAssert && bodyAssertionPick(keys, value);
+  const assert = assertion && (
+    <button
+      type="button"
+      onClick={() => onAssert?.(assertion)}
+      aria-label={`Add assertion for ${keys.at(-1) ?? "root"}`}
+      title="Add assertion…"
+      className="ml-1 align-middle text-subtle opacity-0 group-hover/value:opacity-100 hover:text-brand-600 focus:opacity-100"
+    >
+      <CircleCheck className="h-3.5 w-3.5" />
+    </button>
+  );
+
   if (!isContainer(value)) {
     return (
       <div className="group/value pl-4">
@@ -123,6 +141,7 @@ function Node({
         <Primitive value={value} search={search} />
         {comma}
         {pick}
+        {assert}
       </div>
     );
   }
@@ -135,13 +154,14 @@ function Node({
 
   if (items.length === 0) {
     return (
-      <div className="pl-4">
+      <div className="group/value pl-4">
         {label}
         <span className="text-syn-punct">
           {open}
           {close}
         </span>
         {comma}
+        {assert}
       </div>
     );
   }
@@ -168,6 +188,7 @@ function Node({
         {label}
         <span className="text-syn-punct">{open}</span>
         {pick}
+        {assert}
       </span>
       {isCollapsed ? (
         <>
@@ -203,6 +224,7 @@ function Node({
                 last={i === items.length - 1}
                 keys={[...keys, isArray ? i : k]}
                 onPick={onPick}
+                onAssert={onAssert}
               />
             ))}
             {items.length > shown && (
@@ -230,6 +252,7 @@ export default function JsonTree({
   collapsed,
   onToggle,
   onPick,
+  onAssert,
 }: Props) {
   const { paths } = useMemo(() => matchingPaths(data, search), [data, search]);
   return (
@@ -249,6 +272,7 @@ export default function JsonTree({
         last
         keys={[]}
         onPick={onPick}
+        onAssert={onAssert}
       />
     </div>
   );

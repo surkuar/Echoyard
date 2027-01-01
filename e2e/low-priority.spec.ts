@@ -199,3 +199,64 @@ test("shows an event stream as it arrives, and cancels it (#92)", async ({
   await page.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByText("Cancelled · 2 events")).toBeVisible();
 });
+
+test("adds response assertions without replacing existing rows (#137)", async ({
+  page,
+}) => {
+  await page.getByLabel("Request URL").fill(`${ECHO}/capture?id=42`);
+  await clickSend(page);
+  await page.getByRole("button", { name: "Add assertion for id" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add assertion" });
+  await expect(
+    dialog.getByText("res.body.query.id", { exact: true }),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Operator")).toHaveValue("eq");
+  await expect(dialog.getByLabel("Expected value")).toHaveValue("42");
+  await dialog.getByRole("button", { name: "Add assertion" }).click();
+
+  await page.getByRole("button", { name: "Add status assertion" }).click();
+  await dialog.getByLabel("Operator").selectOption("isType");
+  await expect(dialog.getByLabel("Expected value")).toHaveValue("number");
+  await dialog.getByRole("button", { name: "Add assertion" }).click();
+
+  await page.getByRole("tab", { name: /^Headers \(/ }).click();
+  await page
+    .getByRole("button", { name: /Add assertion for header content-type/i })
+    .click();
+  await dialog.getByLabel("Operator").selectOption("contains");
+  await dialog.getByLabel("Expected value").fill("json");
+  await dialog.getByRole("button", { name: "Add assertion" }).click();
+
+  await page.getByRole("button", { name: "Add status assertion" }).click();
+  await dialog.getByLabel("Operator").selectOption("isDefined");
+  await expect(dialog.getByLabel("Expected value")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("tab", { name: "Assertions 3" }).click();
+  await expect(page.getByLabel("Assertion target 1")).toHaveValue(
+    "res.body.query.id",
+  );
+  await expect(page.getByLabel("Assertion target 2")).toHaveValue("res.status");
+  await expect(page.getByLabel("Assertion target 3")).toHaveValue(
+    "res.headers.content-type",
+  );
+  await clickSend(page);
+  await expect(page.getByRole("tab", { name: /^Tests/ })).toHaveText(
+    "Tests3/3",
+  );
+});
+
+test("warns about placeholders in a picked assertion's expected value", async ({
+  page,
+}) => {
+  await page
+    .getByLabel("Request URL")
+    .fill(`${ECHO}/capture?id=${encodeURIComponent("{{$guid}}")}`);
+  await clickSend(page);
+  await page.getByRole("button", { name: "Add assertion for id" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add assertion" });
+  await expect(dialog.getByLabel("Expected value")).toHaveValue("{{$guid}}");
+  await expect(dialog.getByRole("alert")).toContainText("substituted");
+  await dialog.getByLabel("Expected value").fill("literal");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+});

@@ -85,6 +85,8 @@ Besides the environment, variables can be **global** (Globals in the Environment
 
 An Assertions tab checks the response after each send, with no code: a target (`res.status`, `res.responseTime`, `res.headers.<name>`, `res.cookies.<name>`, `res.body` or a JSON path such as `res.body.items[0].id`), an operator (`eq`, `neq`, `gt`, `lt`, `contains`, `matches`, `isDefined`, `isType`, `matchesSchema`) and an expected value that can use `{{variables}}`. Results show in the response's Tests tab, and history keeps the pass count.
 
+**Add assertion** beside the status, a response header or a value in the unfiltered JSON tree pre-fills the target and expected value from that response. Choose equals, is defined, is of type or contains, and edit the expected value before adding the row to the current request. Expected values travel with the request, including exports, so don't put secrets in them. As in the Assertions editor, placeholders in expected values are substituted on send; Add assertion warns about them. A JSON key containing a variable placeholder cannot be picked as an exact literal target.
+
 ### JSON Schema
 
 `matchesSchema` checks a value against a schema, written as JSON or held in a `{{variable}}`, and lists each mismatch with its path. It works in the app, the runner and the command line, and scripts have `assert.schema(value, schema)`. When importing OpenAPI, you can tick **Add assertions that check responses against their schemas**.

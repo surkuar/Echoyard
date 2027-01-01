@@ -50,6 +50,11 @@ import SocketLog from "./SocketLog";
 import { isStreaming } from "@/lib/grpc/request";
 import CodeEditor from "@/components/ui/CodeEditor";
 import JsonTree from "./JsonTree";
+import AddAssertionDialog from "./AddAssertionDialog";
+import {
+  responseAssertionPick,
+  type AssertionPick,
+} from "@/lib/responseAssertion";
 import SetVariableDialog, { type PickedValue } from "./SetVariableDialog";
 import SaveExampleDialog from "./SaveExampleDialog";
 import EventLog from "./EventLog";
@@ -104,6 +109,18 @@ function HttpResponse() {
   const [mockTarget, setMockTarget] = useState<MockRouteTarget | null>(null);
   const [picked, setPicked] = useState<PickedValue | null>(null);
   const [savingExample, setSavingExample] = useState(false);
+  const [assertion, setAssertion] = useState<
+    (AssertionPick & { tabId: string; draftId: string }) | null
+  >(null);
+  const onAssert = (picked: AssertionPick) => {
+    const { activeTabId, draft } = useAppStore.getState();
+    setAssertion({ ...picked, tabId: activeTabId, draftId: draft.id });
+  };
+  const pickAssertion = (target: string) => {
+    if (!result?.ok) return;
+    const picked = responseAssertionPick(result, target);
+    if (picked) onAssert(picked);
+  };
 
   if (!result) {
     return (
@@ -244,6 +261,15 @@ function HttpResponse() {
           >
             {result.status} {result.statusText}
           </span>
+          <button
+            type="button"
+            aria-label="Add status assertion"
+            title="Add assertion…"
+            onClick={() => pickAssertion("res.status")}
+            className="rounded p-0.5 text-subtle hover:bg-hover hover:text-brand-600"
+          >
+            <CircleCheck className="h-3.5 w-3.5" />
+          </button>
           <ResponseTime result={result} />
           <span
             className="tabular flex items-center gap-1 text-muted"
@@ -315,6 +341,7 @@ function HttpResponse() {
             key={`${result.url}|${result.timeMs}|${result.sizeBytes}`}
             result={result}
             onPick={setPicked}
+            onAssert={onAssert}
           />
         )}
         {tab === "Headers" && (
@@ -329,7 +356,18 @@ function HttpResponse() {
                     <td className="px-3 py-1.5 font-mono break-all text-muted">
                       {v}
                     </td>
-                    <td className="w-8 px-2 text-right">
+                    <td className="w-16 px-2 text-right">
+                      <button
+                        type="button"
+                        aria-label={`Add assertion for header ${k}`}
+                        title="Add assertion…"
+                        onClick={() =>
+                          pickAssertion(`res.headers.${k.toLowerCase()}`)
+                        }
+                        className="rounded p-0.5 text-subtle hover:bg-hover hover:text-brand-600"
+                      >
+                        <CircleCheck className="h-3.5 w-3.5" />
+                      </button>
                       <PickButton
                         label={`Set header ${k} as variable`}
                         onClick={() =>
@@ -362,6 +400,14 @@ function HttpResponse() {
           <ConsoleView logs={result.logs} />
         )}
       </div>
+      {assertion && (
+        <AddAssertionDialog
+          picked={assertion}
+          tabId={assertion.tabId}
+          draftId={assertion.draftId}
+          onClose={() => setAssertion(null)}
+        />
+      )}
       {picked && (
         <SetVariableDialog picked={picked} onClose={() => setPicked(null)} />
       )}
@@ -489,9 +535,11 @@ function mockFromResponse(result: ProxyResponse): MockRouteTarget {
 function BodyView({
   result,
   onPick,
+  onAssert,
 }: {
   result: ProxyResponse;
   onPick: (picked: PickedValue) => void;
+  onAssert: (picked: AssertionPick) => void;
 }) {
   const large = !!result.truncated || result.sizeBytes > LARGE_RESPONSE_BYTES;
   // Large bodies open in Raw: CodeMirror only draws what's on screen, while
@@ -768,6 +816,7 @@ function BodyView({
               search={search}
               collapsed={collapsed}
               onToggle={toggle}
+              onAssert={shownData === json.data ? onAssert : undefined}
               // A filtered view's paths aren't the body's.
               onPick={
                 shownData === json.data

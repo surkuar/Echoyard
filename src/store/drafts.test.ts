@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { newAssertion } from "@/lib/assertions";
 import { findNode } from "@/lib/tree";
 import { newRequest } from "@/lib/utils";
 import type { CollectionFolder, ProxyResult } from "@/lib/types";
@@ -616,4 +617,22 @@ describe("executeRequest for the collection runner (#49)", () => {
     store().openRunner(null);
     expect(store().runnerTargetId).toBeNull();
   });
+});
+
+it("appends response assertions to the matching active draft only (#137)", () => {
+  store().setUrl("https://one.test");
+  const tab = store().activeTabId;
+  const draft = store().draft.id;
+  const existing = newAssertion({ target: "res.status", expected: "200" });
+  const row = newAssertion({ target: "res.body.id", expected: "42" });
+  store().updateDraft({ assertions: [existing] });
+  expect(store().appendResponseAssertion(tab, draft, row)).toBe(true);
+  expect(store().draft.assertions).toEqual([existing, row]);
+  expect(isDraftDirty(store())).toBe(true);
+  expect(store().appendResponseAssertion(tab, "other-draft", row)).toBe(false);
+  store().newDraft();
+  expect(store().appendResponseAssertion(tab, draft, row)).toBe(false);
+  expect(store().draft.assertions ?? []).toEqual([]);
+  store().activateTab(tab);
+  expect(store().draft.assertions).toEqual([existing, row]);
 });

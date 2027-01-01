@@ -39,6 +39,7 @@ import type { GrpcCall } from "@/lib/grpc/types";
 import { scriptChain, tidyScripts } from "@/lib/scripts/chain";
 import type { SchemaHandle } from "@/lib/graphqlSchema";
 import type {
+  Assertion,
   AuthConfig,
   CollectionFolder,
   CollectionNode,
@@ -374,6 +375,12 @@ export interface AppState {
 
   /** Save a value picked from the open tab's response (#89). */
   setVariableFromResponse: (value: Captured) => void;
+  /** Append only to the exact request that supplied the picked response. */
+  appendResponseAssertion: (
+    tabId: string,
+    draftId: string,
+    row: Assertion,
+  ) => boolean;
 
   /** The compare dialog's choices; null while it's closed. Not persisted. */
   compare: Comparison | null;
@@ -1431,6 +1438,13 @@ export const useAppStore = create<AppState>()(
           keepVariables(get().draft, get().activeEnvironmentId ?? undefined, [
             value,
           ]),
+
+        appendResponseAssertion: (tabId, draftId, row) => {
+          const s = get();
+          if (s.activeTabId !== tabId || s.draft.id !== draftId) return false;
+          s.updateDraft({ assertions: [...(s.draft.assertions ?? []), row] });
+          return true;
+        },
 
         compare: null,
         setCompare: (compare) => set({ compare }),
