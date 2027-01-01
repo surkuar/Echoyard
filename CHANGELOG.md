@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.0](https://github.com/surkuar/Echoyard/compare/v0.3.0...v0.4.0) (2027-01-01)
+
+
+### Features
+
+* **postman:** export assertions and capture rules as test scripts ([#177](https://github.com/surkuar/Echoyard/issues/177)) ([9c09637](https://github.com/surkuar/Echoyard/commit/9c09637cc9f1168fa9f791fab8bf8e13ba5147ba))
+
+
+### Bug Fixes
+
+* default bare loopback hosts to HTTP ([#181](https://github.com/surkuar/Echoyard/issues/181)) ([586a2b5](https://github.com/surkuar/Echoyard/commit/586a2b56be7ad78befff2bb623267e9265a83aa5))
+* **deps-dev:** bump the minor-and-patch group with 2 updates ([#179](https://github.com/surkuar/Echoyard/issues/179)) ([dd17a46](https://github.com/surkuar/Echoyard/commit/dd17a46bbfcfc8490b8d3de96b293a430799b1cc))
+* **postman:** read assertion and capture paths as the app does ([#183](https://github.com/surkuar/Echoyard/issues/183)) ([b24a263](https://github.com/surkuar/Echoyard/commit/b24a2635d894bda6ad44b2640f05e69d3554fa86))
+
 ## [0.3.0](https://github.com/surkuar/Echoyard/compare/v0.2.1...v0.3.0) (2026-12-30)
 
 
